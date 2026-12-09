@@ -157,17 +157,21 @@ export function workbenchPageCategories(tools: WorkbenchTool[]) {
     return [...known, ...unknown].map((value) => ({ value, label: PAGE_USE_CASES.get(value) || workbenchCategoryLabel(value) }));
 }
 
-export function workbenchQuickTools(tools: WorkbenchTool[], limit = 6) {
-    const ranked = sortWorkbenchTools(tools).filter((tool) => !isCommerceWorkbenchTool(tool));
-    const categories = new Set<string>();
-    return ranked
-        .filter((tool) => {
-            const useCase = workbenchUseCase(tool);
-            if (categories.has(useCase)) return false;
-            categories.add(useCase);
-            return true;
-        })
-        .slice(0, limit);
+export const WORKBENCH_TEMPLATE_BATCH_SIZE = 3;
+
+export function workbenchTemplateBatch(tools: readonly WorkbenchTool[], previous: readonly WorkbenchTool[] = []) {
+    const previousIds = new Set(previous.map((tool) => tool.id));
+    const fresh = tools.filter((tool) => !previousIds.has(tool.id));
+    const repeats = tools.filter((tool) => previousIds.has(tool.id));
+    const batch: WorkbenchTool[] = [];
+    const size = Math.min(WORKBENCH_TEMPLATE_BATCH_SIZE, tools.length);
+
+    while (batch.length < size) {
+        const pool = fresh.length ? fresh : repeats;
+        const index = Math.floor(Math.random() * pool.length);
+        batch.push(...pool.splice(index, 1));
+    }
+    return batch;
 }
 
 export type SceneTone = "product" | "people" | "scene" | "detail" | "marketing" | "video" | "creative";

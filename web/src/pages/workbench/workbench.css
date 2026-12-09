@@ -2504,6 +2504,13 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+}
+.wb-quick-templates-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
 }
 .wb-quick-templates-list {
     display: grid;

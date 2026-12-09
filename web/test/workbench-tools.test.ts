@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { filterWorkbenchTools, workbenchTaskSnapshot } from "../src/pages/workbench/image-workbench-page";
-import { workbenchPageCategories, workbenchQuickTools } from "../src/pages/workbench/workbench-presets";
+import { workbenchPageCategories } from "../src/pages/workbench/workbench-presets";
 import type { GenerationTask } from "@/services/api/task-center";
 import type { WorkbenchTool } from "@/services/api/workbench";
 
@@ -53,7 +53,7 @@ describe("filterWorkbenchTools", () => {
         expect(filterWorkbenchTools(tools, "all", "  ")).toHaveLength(2);
     });
 
-    test("groups tools by intent and keeps recommended commerce tools out of general shortcuts", () => {
+    test("groups tools by intent, including commerce tools from other categories", () => {
         const [portrait, product] = tools as [WorkbenchTool, WorkbenchTool];
         const templates: WorkbenchTool[] = [
             { ...product, recommended: true },
@@ -72,6 +72,5 @@ describe("filterWorkbenchTools", () => {
         ];
         expect(workbenchPageCategories(templates).map((category) => category.label)).toEqual(["改照片", "人物与角色", "让照片动起来", "商品营销"]);
         expect(filterWorkbenchTools(templates, "ecommerce", "").map((item) => item.id)).toEqual(["product", "ad"]);
-        expect(workbenchQuickTools(templates).map((item) => item.id)).toEqual(["face", "replace-bg", "animate"]);
     });
 });

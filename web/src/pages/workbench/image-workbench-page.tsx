@@ -47,7 +47,7 @@ import {
 import { ChoiceChips, ComposerCard, ComposerFooter, ComposerParamBar, CountStepper, SwitchRow, videoRatioOptions, type WorkbenchReference } from "./workbench-composer";
 import { type GalleryActions, type GalleryBatch, type GalleryFilter, type GalleryTile } from "./workbench-gallery";
 import { missingWorkbenchInput, workbenchPromptRequired, workbenchVideoOperation } from "./workbench-input";
-import { isCommerceWorkbenchTool, isModelIdLike, workbenchQuickTools, workbenchRatioUsage } from "./workbench-presets";
+import { isCommerceWorkbenchTool, isModelIdLike, workbenchRatioUsage } from "./workbench-presets";
 import { WorkbenchQueue } from "./workbench-queue";
 import { SceneLibraryModal } from "./workbench-scene-library";
 import { WorkbenchStage, type WorkbenchStageTab } from "./workbench-stage";
@@ -255,7 +255,6 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
     const plan = useMemo(() => planWorkbenchBatch(kind, requestedCount, maxOutputsPerTask), [kind, maxOutputsPerTask, requestedCount]);
     const promptMaxChars = kind === "image" ? imageProfile?.references.promptMaxChars || 32000 : videoProfile?.references.promptMaxChars || 8000;
     const unslottedLimit = kind === "image" ? imageProfile?.references.maxImages || 0 : (videoProfile?.references.maxImages || 0) + (videoProfile?.references.maxVideos || 0) + (videoProfile?.references.maxAudios || 0);
-    const quickTools = useMemo(() => workbenchQuickTools(tools, 3), [tools]);
     const promptRequired = workbenchPromptRequired(tool);
     const missingInput = missingWorkbenchInput(tool, references);
     const kindLabel = kind === "image" ? "图片" : "视频";
@@ -996,9 +995,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
               ? "请移除上传失败的素材后重试"
               : missingInput
                 ? `请添加「${missingInput.name || "必填素材"}」`
-                : promptRequired && !prompt.trim()
-                  ? "写一句描述即可生成"
-                  : settingsError || undefined;
+                : settingsError || undefined;
 
     const buildBatchRequest = (): BatchRequest | string => {
         if (incomingResourceId || handoffLoading) return disabledReason || "正在读取带入的参考图";
@@ -1803,6 +1800,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
                             taskCount={plan.length}
                             estimate={estimateLabel}
                             busy={busy}
+                            disabled={promptRequired && !prompt.trim()}
                             disabledReason={handoffLoading ? "正在带入图片" : disabledReason || (incomingResourceId ? "正在带入图片" : undefined)}
                             onSubmit={() => void submit()}
                         />
@@ -1815,7 +1813,6 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
                     onStageTabChange={setStageTab}
                     tools={tools}
                     selectedTool={tool}
-                    quickTools={quickTools}
                     directoryLoading={directoryLoading}
                     directoryError={directoryError}
                     onRetryDirectory={() => loadDirectory()}

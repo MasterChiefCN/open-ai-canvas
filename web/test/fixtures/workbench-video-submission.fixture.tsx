@@ -3,6 +3,7 @@ import { mock } from "bun:test";
 import { Window } from "happy-dom";
 import type { AiConfig } from "../../src/stores/use-config-store";
 import type { ModelQuoteRequest } from "../../src/services/api/logical-models";
+import type { WorkbenchKind, WorkbenchTool } from "../../src/services/api/workbench";
 const dom = new Window({ url: "http://localhost/" });
 for (const [key, value] of Object.entries({
     window: dom,
@@ -35,7 +36,19 @@ const requests: Parameters<typeof api.createWorkbenchTask>[0][] = [];
 let resolveHandoff: ((src: string) => void) | undefined;
 mock.module("@/services/api/workbench", () => ({
     ...api,
-    listWorkbenchTools: async () => ({ tools: [] }),
+    listWorkbenchTools: async (kind: WorkbenchKind) => ({
+        tools: Array.from({ length: kind === "image" ? 5 : 7 }, (_, index): WorkbenchTool => ({
+            id: `${kind}-template-${index}`,
+            kind,
+            categoryId: index === 0 ? "product" : "scene",
+            name: `${kind} 模板 ${index}`,
+            subtitle: "",
+            description: "",
+            sortOrder: index,
+            enabled: true,
+            presets: [],
+        })),
+    }),
     listWorkbenchTasks: async () => [],
     resolveWorkbenchResourceURL: () =>
         new Promise<string>((resolve) => {
@@ -56,13 +69,14 @@ mock.module("@/services/api/logical-models", () => ({
     },
 }));
 const composer = await import("../../src/pages/workbench/workbench-composer");
+const OriginalComposerFooter = composer.ComposerFooter;
 let submit: undefined | (() => void);
 let setPrompt: undefined | ((value: string) => void);
 mock.module("../../src/pages/workbench/workbench-composer", () => ({
     ...composer,
-    ComposerFooter: (props: { onSubmit(): void }) => {
+    ComposerFooter: (props: Parameters<typeof OriginalComposerFooter>[0]) => {
         submit = props.onSubmit;
-        return null;
+        return <OriginalComposerFooter {...props} />;
     },
 }));
 mock.module("@/components/canvas/canvas-resource-mention-textarea", () => ({
@@ -75,6 +89,32 @@ const { useCreationPreferencesStore } = await import("../../src/stores/use-creat
 const { useUserStore } = await import("../../src/stores/use-user-store");
 const { defaultModelCapabilityConfig } = await import("../../src/lib/model-capabilities");
 const { WorkbenchPage } = await import("../../src/pages/workbench/image-workbench-page");
+
+async function checkQuickTemplates(host: HTMLElement, kind: WorkbenchKind) {
+    const cards = () => Array.from(host.querySelectorAll<HTMLButtonElement>(".wb-quick-template"));
+    const names = () => cards().map((card) => card.querySelector("strong")?.textContent);
+    const checkBatch = (batch: ReturnType<typeof names>) => {
+        assert.equal(new Set(batch).size, 3);
+        assert.ok(batch.every((name) => name?.startsWith(`${kind} 模板 `) && name !== `${kind} 模板 0`));
+    };
+
+    assert.ok(host.querySelector<HTMLButtonElement>(".wb-submit")?.disabled);
+    assert.doesNotMatch(host.textContent || "", /写一句描述即可生成/);
+    const initial = names();
+    checkBatch(initial);
+    const refresh = Array.from(host.querySelectorAll(".wb-quick-templates-head button")).find((button) => button.textContent?.trim() === "换一批");
+    assert.ok(refresh);
+    await act(async () => refresh.click());
+    const changed = names();
+    checkBatch(changed);
+    assert.equal(changed.filter((name) => initial.includes(name)).length, kind === "image" ? 2 : 0);
+
+    await act(async () => cards()[0]!.click());
+    assert.equal(host.querySelector(".wb-active-scene-name")?.textContent, changed[0]);
+    await act(async () => host.querySelector<HTMLButtonElement>(".wb-active-scene-clear")!.click());
+    assert.deepEqual(names(), changed);
+}
+
 useUserStore.setState({ features: { ...useUserStore.getState().features, creditsEnabled: true } });
 try {
     for (const { supportedAudio, handoff, frameRole } of [
@@ -125,6 +165,7 @@ try {
             assert.ok(submit);
             assert.match(host.textContent || "", /我的作品/);
             assert.match(host.textContent || "", handoff?.includes("commerce") ? /展示商品细节/ : /猫咪眨眼/);
+            if (!handoff) await checkQuickTemplates(host, "video");
             await act(async () => setPrompt!("测试提示词"));
             if (handoff) {
                 assert.ok(resolveHandoff);
@@ -184,9 +225,11 @@ try {
             ),
         );
         assert.match(host.textContent || "", /你想画什么/);
+        await checkQuickTemplates(host, "image");
         const example = Array.from(host.querySelectorAll("button")).find((button) => button.textContent === "做读书会封面");
         assert.ok(example);
         await act(async () => example.click());
+        assert.equal(host.querySelector<HTMLButtonElement>(".wb-submit")?.disabled, false);
         await act(async () => submit!());
         const request = requests.pop();
         assert.ok(request, errors.join(";"));

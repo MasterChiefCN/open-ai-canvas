@@ -859,12 +859,30 @@ export function CountStepper({ kind, value, max, onChange }: { kind: WorkbenchKi
     );
 }
 
-export function ComposerFooter({ kind, count, taskCount, estimate, busy, disabledReason, onSubmit }: { kind: WorkbenchKind; count: number; taskCount: number; estimate: string; busy: boolean; disabledReason?: string; onSubmit: () => void }) {
+export function ComposerFooter({
+    kind,
+    count,
+    taskCount,
+    estimate,
+    busy,
+    disabled,
+    disabledReason,
+    onSubmit,
+}: {
+    kind: WorkbenchKind;
+    count: number;
+    taskCount: number;
+    estimate: string;
+    busy: boolean;
+    disabled?: boolean;
+    disabledReason?: string;
+    onSubmit: () => void;
+}) {
     const unit = kind === "image" ? "张" : "条";
     const actionLabel = count > 1 ? `立即生成 ${count} ${unit}` : kind === "image" ? "立即生成图片" : "立即生成视频";
     const metaText = estimate || (taskCount > 1 ? `${count} ${unit} · ${taskCount} 个任务` : "");
     const button = (
-        <Button className="wb-submit is-full" type="primary" size="large" loading={busy} disabled={Boolean(disabledReason)} aria-describedby={disabledReason ? "wb-submit-reason" : undefined} onClick={onSubmit}>
+        <Button className="wb-submit is-full" type="primary" size="large" loading={busy} disabled={disabled || Boolean(disabledReason)} aria-describedby={disabledReason ? "wb-submit-reason" : undefined} onClick={onSubmit}>
             <ArrowUp />
             <span className="wb-submit-main">{actionLabel}</span>
             {metaText ? <span className="wb-submit-meta">{metaText}</span> : null}

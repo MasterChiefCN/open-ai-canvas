@@ -1,6 +1,6 @@
 import { Button } from "antd";
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleAlert, Clapperboard, Copy, Download, ImageOff, ImagePlus, LoaderCircle, Maximize2, Plus, RotateCcw, SquarePen, Star } from "lucide-react";
-import { useEffect, useState } from "react";
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleAlert, Clapperboard, Copy, Download, ImageOff, ImagePlus, LoaderCircle, Maximize2, Plus, RefreshCw, RotateCcw, SquarePen, Star } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 
 import { SegmentedControl } from "@/components/ui/base/segmented-control/segmented-control";
 import { AntTooltip as Tooltip } from "@/components/ui/base/tooltip/ant-tooltip";
@@ -11,6 +11,7 @@ import type { WorkbenchKind, WorkbenchTool } from "@/services/api/workbench";
 import type { WorkbenchOutput } from "./workbench-batches";
 import { SceneGlyph } from "./workbench-composer";
 import type { GalleryActions, GalleryBatch } from "./workbench-gallery";
+import { isCommerceWorkbenchTool, WORKBENCH_TEMPLATE_BATCH_SIZE, workbenchTemplateBatch } from "./workbench-presets";
 import { sceneRequirement, WorkbenchSceneGrid } from "./workbench-scene-library";
 
 export type WorkbenchStageTab = "preview" | "scenes" | "favorites";
@@ -21,7 +22,6 @@ export function WorkbenchStage({
     onStageTabChange,
     tools,
     selectedTool,
-    quickTools,
     directoryLoading,
     directoryError,
     onRetryDirectory,
@@ -42,7 +42,6 @@ export function WorkbenchStage({
     onStageTabChange: (tab: WorkbenchStageTab) => void;
     tools: WorkbenchTool[];
     selectedTool: WorkbenchTool | null;
-    quickTools: WorkbenchTool[];
     directoryLoading: boolean;
     directoryError: string;
     onRetryDirectory: () => void;
@@ -60,6 +59,12 @@ export function WorkbenchStage({
 }) {
     const [promptOpen, setPromptOpen] = useState(false);
     const [failedOutputKeys, setFailedOutputKeys] = useState<ReadonlySet<string>>(() => new Set());
+    const [quickTemplates, setQuickTemplates] = useState<WorkbenchTool[]>([]);
+    const templatePool = useMemo(() => tools.filter((tool) => tool.kind === kind && !isCommerceWorkbenchTool(tool)), [kind, tools]);
+
+    useEffect(() => {
+        setQuickTemplates(workbenchTemplateBatch(templatePool));
+    }, [templatePool]);
 
     useEffect(() => {
         setPromptOpen(false);
@@ -397,16 +402,23 @@ export function WorkbenchStage({
                                 返回创作
                             </Button>
                         </div>
-                        {quickTools.length ? (
+                        {quickTemplates.length ? (
                             <div className="wb-quick-templates">
                                 <div className="wb-quick-templates-head">
                                     <strong>试试模板</strong>
-                                    <Button size="small" type="text" onClick={() => onStageTabChange("scenes")}>
-                                        全部模板
-                                    </Button>
+                                    <div className="wb-quick-templates-actions">
+                                        {templatePool.length > WORKBENCH_TEMPLATE_BATCH_SIZE ? (
+                                            <Button size="small" type="text" icon={<RefreshCw className="size-3.5" />} onClick={() => setQuickTemplates(workbenchTemplateBatch(templatePool, quickTemplates))}>
+                                                换一批
+                                            </Button>
+                                        ) : null}
+                                        <Button size="small" type="text" onClick={() => onStageTabChange("scenes")}>
+                                            全部模板
+                                        </Button>
+                                    </div>
                                 </div>
-                                <div className="wb-quick-templates-list">
-                                    {quickTools.map((item) => (
+                                <div className="wb-quick-templates-list" aria-live="polite">
+                                    {quickTemplates.map((item) => (
                                         <button key={item.id} type="button" className="wb-quick-template" onClick={() => onChooseTool(item)}>
                                             <SceneGlyph tool={item} kind={kind} size="sm" />
                                             <span>
