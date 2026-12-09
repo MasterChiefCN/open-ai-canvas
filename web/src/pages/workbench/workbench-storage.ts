@@ -104,8 +104,9 @@ export function toggleFavoriteBatchKey(userId: string | undefined, kind: Workben
     return next;
 }
 
-export function loadQueueCollapsed(userId: string | undefined): boolean {
-    return readStorage(queueCollapsedKey(userId)) === "1";
+export function loadQueueCollapsed(userId: string | undefined): boolean | undefined {
+    const value = readStorage(queueCollapsedKey(userId));
+    return value === "1" ? true : value === "0" ? false : undefined;
 }
 
 export function saveQueueCollapsed(userId: string | undefined, collapsed: boolean): void {

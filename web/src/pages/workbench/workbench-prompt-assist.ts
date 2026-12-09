@@ -12,7 +12,7 @@ export type WorkbenchAiDirection = {
     guidance: string;
 };
 
-export const WORKBENCH_AI_DIRECTIONS: Record<WorkbenchKind, WorkbenchAiDirection[]> = {
+const COMMERCE_AI_DIRECTIONS: Record<WorkbenchKind, WorkbenchAiDirection[]> = {
     image: [
         {
             id: "hero",
@@ -67,7 +67,7 @@ export const WORKBENCH_AI_DIRECTIONS: Record<WorkbenchKind, WorkbenchAiDirection
     ],
 };
 
-export const WORKBENCH_AI_PREFERENCES: Record<WorkbenchKind, string[]> = {
+const COMMERCE_AI_PREFERENCES: Record<WorkbenchKind, string[]> = {
     image: ["保留原包装与细节", "柔和自然窗光", "一侧留白方便加字", "极简高级质感"],
     video: ["开场 3 秒露出商品", "运镜缓慢平稳", "结尾定格 1 秒", "自然环境音配乐"],
 };
@@ -87,22 +87,40 @@ export function stripPromptMarkdownFence(text: string): string {
         .trim();
 }
 
-export function computeOnboardingProgress(input: { referenceCount: number; promptLength: number; disabledReason?: string }): {
-    activeStep: 1 | 2 | 3;
-    hasRefs: boolean;
-    hasPrompt: boolean;
-    ready: boolean;
-} {
-    const hasRefs = input.referenceCount > 0;
-    const hasPrompt = input.promptLength > 0;
-    const ready = !input.disabledReason;
-    const activeStep: 1 | 2 | 3 = !hasRefs && !hasPrompt ? 1 : !hasPrompt ? 2 : 3;
-    return { activeStep, hasRefs, hasPrompt, ready };
+const GENERAL_AI_DIRECTIONS: Record<WorkbenchKind, WorkbenchAiDirection[]> = {
+    image: [
+        { id: "follow", title: "按我的想法", description: "补充画面细节", guidance: "紧扣用户指定的主体、用途和画风，补充必要的构图、光线与氛围细节。" },
+        { id: "illustration", title: "插画", description: "强调配色和画风", guidance: "按用户的想法细化插画风格、色彩和画面层次。" },
+        { id: "photo", title: "自然照片", description: "强调真实光线和质感", guidance: "在用户的题材下使用自然光和可信的摄影细节。" },
+    ],
+    video: [
+        { id: "follow", title: "按我的想法", description: "补充动作和画面变化", guidance: "按用户的意图描述主体的动作和起止状态，保持短片可一次生成。" },
+        { id: "still", title: "固定镜头", description: "让画面里的主体动起来", guidance: "保持构图与机位稳定，突出一个自然、清晰的动作。" },
+        { id: "camera", title: "镜头移动", description: "让景别或视角自然变化", guidance: "为用户的场景选择一种缓慢且连贯的镜头移动。" },
+    ],
+};
+
+export function workbenchAssistOptions(kind: WorkbenchKind, commerce: boolean) {
+    return {
+        directions: (commerce ? COMMERCE_AI_DIRECTIONS : GENERAL_AI_DIRECTIONS)[kind],
+        preferences: commerce ? COMMERCE_AI_PREFERENCES[kind] : kind === "image" ? ["保留主体外观", "自然光", "一侧留白"] : ["动作自然", "保持原构图", "镜头平稳"],
+    };
+}
+
+export function workbenchAssistInstructions(kind: WorkbenchKind, commerce: boolean, maxChars: number) {
+    const format = kind === "image" ? "一段可直接用于生成图片的画面描述" : "一段可直接用于生成视频的画面描述";
+    const role = commerce ? "你是商品营销内容的视觉策划。保留商品外观，使用已知卖点，避免虚构品牌、规格或功效。" : "你帮助用户创作图片或视频。尊重用户的题材、风格和用途，参考素材只用于用户希望保留或修改的内容。";
+    const details = kind === "image" ? "写清主体、背景、构图与需要保留或修改的细节。" : "写清主体动作、镜头与画面变化；按用户需求组织单个短镜头。";
+    return {
+        systemPrompt: `${role}请输出${format}。${details}只输出正文；如果输入包含素材引用，请原样保留合适的 @名称。总字数不超过 ${Math.min(kind === "image" ? 1800 : 2400, maxChars)} 字。`,
+        defaultIdea: commerce ? "根据参考素材构思一段商品展示画面。" : kind === "image" ? "根据参考素材构思画面，保留主体特征。" : "根据参考素材构思一个自然、连贯的动作，保持主体特征。",
+    };
 }
 
 export async function generateWorkbenchPromptAssist(input: {
     kind: WorkbenchKind;
     idea: string;
+    commerce: boolean;
     direction: WorkbenchAiDirection;
     preferences: string[];
     tool: WorkbenchTool | null;
@@ -118,7 +136,7 @@ export async function generateWorkbenchPromptAssist(input: {
 
     const readyRefs = input.references.filter((item) => item.resourceId && !item.uploading && !item.error);
     const idea = input.idea.trim();
-    if (!idea && !readyRefs.length) throw new Error("请先上传商品素材，或简单填写一句你的想法");
+    if (!idea && !readyRefs.length) throw new Error("请写一句想法，或添加参考素材");
 
     const imageRefs = readyRefs.filter((item) => item.kind === "image").slice(0, 4);
     const refNotes = readyRefs.map((item) => ({
@@ -127,18 +145,14 @@ export async function generateWorkbenchPromptAssist(input: {
         role: item.role,
     }));
 
-    const kindWord = input.kind === "image" ? "商业商品图片提示词" : "商业商品短视频分镜脚本";
-    const systemPrompt =
-        input.kind === "image"
-            ? `你是资深电商视觉策划师。请根据用户上传的商品素材、一句话想法和目标用途，直接输出一段可直接用于 AI 生图模型的${kindWord}。要求：1）只输出最终提示词正文，不要输出解释、标题或 Markdown 代码块；2）若提供了素材名称（如 @商品名），在描述中自然使用对应 @名称 指代该素材，不要篡改或省略 @ 前缀；3）写清主体外观保留要求、背景环境、光线、构图与质感；4）总字数不超过 ${Math.min(1800, input.maxChars)} 字。`
-            : `你是资深电商短视频智能编导。请根据用户的参考素材、一句话想法和视频方向，直接输出一段可直接用于 AI 视频模型的${kindWord}。要求：1）只输出最终脚本正文，不要输出多余说明或 Markdown 代码块；2）若提供了素材名称（如 @商品名），在脚本中自然使用对应 @名称 指代该素材，不要篡改 @ 前缀；3）明确开场、主体动作、运镜方式、光线氛围与结尾定格；4）总字数不超过 ${Math.min(2400, input.maxChars)} 字。`;
+    const { systemPrompt, defaultIdea } = workbenchAssistInstructions(input.kind, input.commerce, input.maxChars);
 
     const userPayload = {
         targetType: input.kind === "image" ? "image_prompt" : "video_script",
         direction: { title: input.direction.title, guidance: input.direction.guidance },
         preferences: input.preferences,
         ...(input.tool ? { sceneTemplate: { name: input.tool.name, description: input.tool.description } } : {}),
-        idea: idea || "请结合我上传的商品素材，自动提炼卖点并构思高质量电商画面。",
+        idea: idea || defaultIdea,
         references: refNotes,
     };
 

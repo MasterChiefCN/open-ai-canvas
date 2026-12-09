@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Window } from "happy-dom";
 
-import { starterSlotsForKind } from "../src/pages/workbench/workbench-composer";
-import { computeOnboardingProgress, resolveWorkbenchAssistTextModel, stripPromptMarkdownFence, WORKBENCH_AI_DIRECTIONS, WORKBENCH_AI_PREFERENCES } from "../src/pages/workbench/workbench-prompt-assist";
+import { resolveWorkbenchAssistTextModel, stripPromptMarkdownFence, workbenchAssistInstructions, workbenchAssistOptions } from "../src/pages/workbench/workbench-prompt-assist";
 import { deleteWorkbenchPrompt, isStarterSlotKey, loadFavoriteBatchKeys, loadQueueCollapsed, loadSavedPrompts, saveQueueCollapsed, saveWorkbenchPrompt, toggleFavoriteBatchKey } from "../src/pages/workbench/workbench-storage";
 import { createModelChannel, defaultConfig, type AiConfig } from "../src/stores/use-config-store";
 
@@ -43,10 +42,12 @@ describe("workbench-storage", () => {
         expect(loadFavoriteBatchKeys("user-b", "image")).toEqual([]);
         expect(toggleFavoriteBatchKey("user-a", "image", "batch:1")).toEqual([]);
 
-        expect(loadQueueCollapsed("user-a")).toBe(false);
+        expect(loadQueueCollapsed("user-a")).toBeUndefined();
         saveQueueCollapsed("user-a", true);
         expect(loadQueueCollapsed("user-a")).toBe(true);
-        expect(loadQueueCollapsed("user-b")).toBe(false);
+        expect(loadQueueCollapsed("user-b")).toBeUndefined();
+        saveQueueCollapsed("user-a", false);
+        expect(loadQueueCollapsed("user-a")).toBe(false);
     });
 
     test("identifies virtual starter slot keys accurately", () => {
@@ -81,35 +82,19 @@ describe("workbench-prompt-assist", () => {
         expect(resolveWorkbenchAssistTextModel({ ...baseConfig, textModel: "", model: "" })).toBe("sys::gpt-text-a");
     });
 
-    test("strips markdown code fences and computes onboarding steps", () => {
+    test("strips markdown code fences", () => {
         expect(stripPromptMarkdownFence("```text\n白色陶瓷杯，清晨窗光\n```")).toBe("白色陶瓷杯，清晨窗光");
-        expect(computeOnboardingProgress({ referenceCount: 0, promptLength: 0, disabledReason: "请填写画面描述" })).toEqual({
-            activeStep: 1,
-            hasRefs: false,
-            hasPrompt: false,
-            ready: false,
-        });
-        expect(computeOnboardingProgress({ referenceCount: 1, promptLength: 0, disabledReason: "请填写画面描述" })).toEqual({
-            activeStep: 2,
-            hasRefs: true,
-            hasPrompt: false,
-            ready: false,
-        });
-        expect(computeOnboardingProgress({ referenceCount: 1, promptLength: 24, disabledReason: undefined })).toEqual({
-            activeStep: 3,
-            hasRefs: true,
-            hasPrompt: true,
-            ready: true,
-        });
     });
 
-    test("provides starter directions and visual slots for both image and video", () => {
-        expect(WORKBENCH_AI_DIRECTIONS.image.length).toBeGreaterThanOrEqual(3);
-        expect(WORKBENCH_AI_DIRECTIONS.video.length).toBeGreaterThanOrEqual(3);
-        expect(WORKBENCH_AI_PREFERENCES.image.length).toBeGreaterThanOrEqual(3);
-        expect(WORKBENCH_AI_PREFERENCES.video.length).toBeGreaterThanOrEqual(3);
-        expect(starterSlotsForKind("image", false).map((s) => s.key)).toEqual(["__starter_product", "__starter_style"]);
-        expect(starterSlotsForKind("video", true).map((s) => s.key)).toEqual(["__starter_product", "__starter_model", "__starter_scene", "__starter_audio"]);
-        expect(starterSlotsForKind("video", false).map((s) => s.key)).toEqual(["__starter_product", "__starter_model", "__starter_scene"]);
+    test.each(["image", "video"] as const)("scopes commerce directions and reference-only fallback to explicit commerce for %s", (kind) => {
+        const general = workbenchAssistInstructions(kind, false, 100);
+        const commerce = workbenchAssistInstructions(kind, true, 100);
+        expect(general.systemPrompt).not.toMatch(/商品|卖点|广告/);
+        expect(general.defaultIdea).not.toMatch(/商品|卖点|广告/);
+        expect(general.systemPrompt).toContain("100 字");
+        expect(commerce.systemPrompt).toContain("商品营销");
+        expect(commerce.defaultIdea).toContain("商品展示");
+        expect(workbenchAssistOptions(kind, false).directions[0]?.title).toBe("按我的想法");
+        expect(workbenchAssistOptions(kind, true).directions[0]?.title).not.toBe("按我的想法");
     });
 });

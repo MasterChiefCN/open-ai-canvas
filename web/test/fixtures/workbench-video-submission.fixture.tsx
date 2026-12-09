@@ -32,10 +32,15 @@ let config: AiConfig;
 mock.module("@/stores/use-config-store", () => ({ ...stores, useEffectiveConfig: () => config }));
 const api = await import("../../src/services/api/workbench");
 const requests: Parameters<typeof api.createWorkbenchTask>[0][] = [];
+let resolveHandoff: ((src: string) => void) | undefined;
 mock.module("@/services/api/workbench", () => ({
     ...api,
     listWorkbenchTools: async () => ({ tools: [] }),
     listWorkbenchTasks: async () => [],
+    resolveWorkbenchResourceURL: () =>
+        new Promise<string>((resolve) => {
+            resolveHandoff = resolve;
+        }),
     createWorkbenchTask: async (input: Parameters<typeof api.createWorkbenchTask>[0]) => {
         requests.push(input);
         throw new Error("transport boundary reached");
@@ -72,7 +77,11 @@ const { defaultModelCapabilityConfig } = await import("../../src/lib/model-capab
 const { WorkbenchPage } = await import("../../src/pages/workbench/image-workbench-page");
 useUserStore.setState({ features: { ...useUserStore.getState().features, creditsEnabled: true } });
 try {
-    for (const supportedAudio of [false, true]) {
+    for (const { supportedAudio, handoff, frameRole } of [
+        { supportedAudio: false },
+        { supportedAudio: true, handoff: "/toolbox/video?ref=pet", frameRole: "first_frame" },
+        { supportedAudio: false, handoff: "/toolbox/video?ref=product&context=commerce", frameRole: "reference" },
+    ]) {
         const protocol = "newapi-channel-2";
         const capability = defaultModelCapabilityConfig(protocol);
         capability.video!.duration = { selection: "enum", values: [5, 10], default: 5 };
@@ -82,6 +91,7 @@ try {
         capability.video!.defaultResolution = "720p";
         capability.video!.generateAudio = { supported: supportedAudio, default: false };
         capability.video!.watermark = { supported: false, default: false };
+        if (frameRole === "reference") capability.video!.operations = ["text_to_video", "reference_to_video"];
         config = {
             ...stores.defaultConfig,
             videoGenerateAudio: "true",
@@ -106,14 +116,25 @@ try {
         try {
             await act(async () =>
                 root.render(
-                    <MemoryRouter>
+                    <MemoryRouter initialEntries={[handoff || "/toolbox/video"]}>
                         <WorkbenchPage kind="video" />
                     </MemoryRouter>,
                 ),
             );
             assert.ok(setPrompt);
             assert.ok(submit);
+            assert.match(host.textContent || "", /我的作品/);
+            assert.match(host.textContent || "", handoff?.includes("commerce") ? /展示商品细节/ : /猫咪眨眼/);
             await act(async () => setPrompt!("测试提示词"));
+            if (handoff) {
+                assert.ok(resolveHandoff);
+                const previousCount = requests.length;
+                await act(async () => submit!());
+                assert.equal(requests.length, previousCount, "a pending handoff must not submit a text-only task");
+                await act(async () => resolveHandoff!("https://example.com/photo.png"));
+                assert.ok(host.querySelector(frameRole === "first_frame" ? 'img[alt="参考图"]' : 'img[alt="商品图"]'));
+                assert.match(host.textContent || "", /想让画面怎么动/);
+            }
             await act(async () => submit!());
             const request = requests.pop();
             assert.ok(request, errors.join(";"));
@@ -123,6 +144,7 @@ try {
             assert.equal(request.parameters.resolution, expected.resolution);
             assert.equal(request.parameters.generateAudio, supportedAudio ? true : undefined);
             assert.equal(request.parameters.watermark, undefined);
+            if (frameRole) assert.equal(request.references?.[0]?.role, frameRole);
             const quote = quotes.at(-1)!;
             assert.ok(quote);
             assert.equal(quote.intent.options.videoSeconds, expected.seconds);
@@ -134,7 +156,48 @@ try {
             host.remove();
         }
     }
-    console.log("workbench video submission: passed");
+    config = {
+        ...stores.defaultConfig,
+        model: "test::image-model",
+        imageModel: "test::image-model",
+        channels: [
+            stores.createModelChannel({
+                id: "test",
+                scope: "system",
+                baseUrl: "/api",
+                apiKey: "fixture-only",
+                models: ["image-model"],
+                modelCosts: [{ model: "image-model", capability: "image", protocol: "openai", billingMode: "fixed_request", unitPriceMicrocredits: 0 }],
+            }),
+        ],
+    };
+    useCreationPreferencesStore.setState({ hydrated: true, preferences: { image: { count: "4" } } });
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    try {
+        await act(async () =>
+            root.render(
+                <MemoryRouter initialEntries={["/toolbox/image"]}>
+                    <WorkbenchPage kind="image" />
+                </MemoryRouter>,
+            ),
+        );
+        assert.match(host.textContent || "", /你想画什么/);
+        const example = Array.from(host.querySelectorAll("button")).find((button) => button.textContent === "做读书会封面");
+        assert.ok(example);
+        await act(async () => example.click());
+        await act(async () => submit!());
+        const request = requests.pop();
+        assert.ok(request, errors.join(";"));
+        assert.match(request.prompt || "", /读书会封面/);
+        assert.equal(request.parameters.count, 1);
+        assert.deepEqual(request.references, []);
+    } finally {
+        await act(async () => root.unmount());
+        host.remove();
+    }
+    console.log("workbench submission: passed");
 } finally {
     dom.happyDOM.abort();
 }

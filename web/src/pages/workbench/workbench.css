@@ -2,7 +2,7 @@
    页面只组合全站 token：表面与文字来自 --user-*，选中态来自 --control-selected-*，分类色来自 --product-accent-*。
    规范见 docs/ui-design-system.md：卡片默认无边、hover 只换表面、按钮不加渐变与发光、左侧不画竖条。 */
 
-:is(.wb-shell, .wb-library-modal, .wb-viewer-modal) {
+:is(.wb-shell, .wb-library-modal, .wb-viewer-modal, .wb-assist-modal, .wb-spec-popover) {
     --wb-page: var(--user-page-bg);
     --wb-panel: var(--user-surface);
     --wb-muted: var(--user-surface-muted);
@@ -29,7 +29,7 @@
     --wb-media-scrim: linear-gradient(to top, rgba(8, 8, 10, 0.55), rgba(8, 8, 10, 0) 46%);
     --wb-motion: var(--motion-dur-base) var(--motion-ease-out);
 }
-.dark :is(.wb-shell, .wb-library-modal, .wb-viewer-modal) {
+.dark :is(.wb-shell, .wb-library-modal, .wb-viewer-modal, .wb-assist-modal, .wb-spec-popover) {
     --wb-thumb: color-mix(in srgb, var(--user-ink) 12%, var(--user-surface-muted));
 }
 
@@ -2080,7 +2080,6 @@
     flex: 1 1 auto;
     flex-direction: column;
     gap: var(--space-3);
-    min-height: 360px;
     padding: var(--space-3);
     border-radius: var(--r-xl);
     background: var(--wb-muted);
@@ -2091,22 +2090,6 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--space-2);
-}
-.wb-unified-counter {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    min-width: 0;
-}
-.wb-unified-counter strong {
-    color: var(--wb-ink);
-    font-size: var(--fs-ui);
-    font-weight: 600;
-}
-.wb-unified-counter span {
-    color: var(--wb-ink-3);
-    font-size: var(--fs-caption);
-    font-variant-numeric: tabular-nums;
 }
 .wb-unified-clear {
     padding: 2px 6px;
@@ -2147,72 +2130,21 @@
     align-items: center;
     gap: var(--space-2);
 }
-.wb-ref.is-slot-tile,
-.wb-slot-tile {
+.wb-ref.is-slot-tile {
     width: 72px;
     height: 72px;
     flex: 0 0 auto;
     border-radius: var(--r-lg);
 }
-.wb-slot-tile {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 5px;
-    padding: var(--space-1);
-    border: 1px dashed var(--wb-line-strong);
-    background: var(--wb-panel);
-    color: var(--wb-ink-2);
-    cursor: pointer;
-    transition:
-        background-color var(--wb-motion),
-        border-color var(--wb-motion),
-        color var(--wb-motion);
+.wb-add-ref.ant-btn {
+    flex: 0 0 auto;
+    align-self: center;
+    min-height: 36px;
+    border-style: dashed;
 }
-.wb-slot-tile:hover {
-    background: var(--wb-hover);
-    border-color: var(--wb-ink-2);
-    color: var(--wb-ink);
-}
-.wb-slot-tile.is-generic {
-    border-style: solid;
-    border-color: var(--wb-line);
-}
-.wb-slot-tile.is-missing {
-    border-color: var(--product-accent-orange);
-}
-.wb-slot-tile-icon {
-    display: grid;
-    place-items: center;
-    width: 28px;
-    height: 28px;
-    border-radius: var(--r-md);
-    background: var(--wb-muted);
-    color: inherit;
-}
-.wb-slot-tile-icon svg {
-    width: 15px;
-    height: 15px;
-    stroke-width: 1.75;
-}
-.wb-slot-tile-label {
-    max-width: 100%;
-    overflow: hidden;
-    font-size: var(--fs-label);
-    line-height: 1.2;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-.wb-slot-tile-dot {
-    position: absolute;
-    top: 6px;
-    right: 6px;
-    width: 6px;
-    height: 6px;
-    border-radius: var(--r-full);
-    background: var(--product-accent-orange);
+.wb-add-ref.ant-btn svg {
+    width: 16px;
+    height: 16px;
 }
 .wb-ref-tag {
     position: absolute;
@@ -2230,11 +2162,6 @@
     white-space: nowrap;
 }
 
-.wb-unified-divider {
-    height: 1px;
-    background: var(--wb-line);
-    opacity: 0.75;
-}
 .wb-preset-row.is-compact {
     gap: 6px;
 }
@@ -2251,6 +2178,22 @@
     flex-direction: column;
     gap: var(--space-2);
     min-height: 168px;
+}
+.wb-compose-editor {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: var(--space-2);
+}
+.wb-compose-question {
+    color: var(--wb-ink);
+    font-size: var(--fs-heading);
+    font-weight: 600;
+}
+.wb-compose-examples {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
 }
 .wb-unified-prompt-bar {
     display: flex;
@@ -2341,11 +2284,6 @@
     padding: var(--space-2) var(--space-3) var(--space-3);
     background: var(--wb-panel);
 }
-.wb-param-bar {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: var(--space-2);
-}
 .wb-capsule-model,
 .wb-capsule-spec {
     display: flex;
@@ -2377,6 +2315,8 @@
     background: transparent;
 }
 .wb-capsule-spec {
+    width: 100%;
+    min-height: 36px;
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
@@ -2387,11 +2327,6 @@
 .wb-capsule-spec.has-issue {
     border-color: var(--status-warning);
 }
-.wb-capsule-spec-copy {
-    display: grid;
-    gap: 2px;
-    min-width: 0;
-}
 .wb-capsule-kicker {
     display: inline-flex;
     align-items: center;
@@ -2400,7 +2335,8 @@
     font-size: var(--fs-label);
     line-height: 1.2;
 }
-.wb-capsule-spec-copy strong {
+.wb-capsule-spec > strong {
+    flex: 1 1 auto;
     overflow: hidden;
     color: var(--wb-ink);
     font-size: var(--fs-caption);
@@ -2428,6 +2364,8 @@
     width: min(376px, calc(100vw - 32px));
     max-height: min(520px, calc(100dvh - 160px));
     overflow-y: auto;
+    display: grid;
+    gap: var(--space-3);
     padding: var(--space-4);
 }
 .wb-spec-content {
@@ -2454,12 +2392,24 @@
     font-size: var(--fs-label);
 }
 .wb-composer-dock .wb-footer {
+    display: grid;
+    gap: var(--space-1);
     padding: 0;
     border-top: 0;
     background: transparent;
 }
-.wb-composer-dock .wb-submit-wrap {
-    width: 100%;
+.wb-submit-reason {
+    margin: 0;
+    color: var(--wb-ink-2);
+    font-size: var(--fs-caption);
+}
+.wb-handoff-status {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    justify-content: space-between;
+    color: var(--wb-ink-2);
+    font-size: var(--fs-caption);
 }
 .wb-submit.is-full.ant-btn {
     width: 100%;
@@ -2505,7 +2455,7 @@
     scrollbar-width: thin;
 }
 
-/* 动态 01/03 步骤引导与 AI 策划卡片 */
+/* 结果空态与快捷模板 */
 .wb-onboard {
     display: flex;
     flex: 1 1 auto;
@@ -2543,179 +2493,44 @@
     font-size: var(--fs-caption);
     line-height: 1.5;
 }
-.wb-onboard-counter {
-    flex: 0 0 auto;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
+.wb-back-compose.ant-btn {
+    display: none;
 }
-.wb-onboard-counter strong {
-    color: var(--wb-ink);
-    font-size: 22px;
-    font-weight: 700;
-}
-.wb-onboard-counter span {
-    margin-left: 2px;
-    color: var(--wb-ink-3);
-    font-size: var(--fs-caption);
-}
-.wb-onboard-steps {
+.wb-quick-templates {
     display: grid;
     gap: var(--space-2);
 }
-.wb-onboard-step {
+.wb-quick-templates-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-3);
-    padding: var(--space-3);
-    border-radius: var(--r-xl);
-    background: transparent;
-    transition: background-color var(--wb-motion);
 }
-.wb-onboard-step.is-stack {
-    flex-direction: column;
-    align-items: stretch;
+.wb-quick-templates-list {
+    display: grid;
     gap: var(--space-2);
 }
-.wb-onboard-step.is-current {
-    background: var(--wb-panel);
-    box-shadow: 0 2px 10px color-mix(in srgb, var(--wb-ink) 6%, transparent);
-}
-.wb-step-row {
+.wb-quick-template {
     display: flex;
     align-items: center;
-    justify-content: space-between;
     gap: var(--space-3);
-}
-.wb-step-dot {
-    display: grid;
-    flex: 0 0 auto;
-    place-items: center;
-    width: 24px;
-    height: 24px;
-    border-radius: var(--r-full);
-    background: var(--wb-panel);
-    color: var(--wb-ink-2);
-    font-size: var(--fs-label);
-    font-weight: 600;
-    box-shadow: inset 0 0 0 1px var(--wb-line);
-}
-.wb-onboard-step.is-current .wb-step-dot {
-    background: var(--wb-ink);
-    color: var(--wb-panel);
-    box-shadow: none;
-}
-.wb-onboard-step.is-done .wb-step-dot {
-    background: var(--wb-selected-bg);
-    color: var(--wb-selected-fg);
-    box-shadow: inset 0 0 0 1px var(--wb-selected-line);
-}
-.wb-step-dot svg {
-    width: 13px;
-    height: 13px;
-    stroke-width: 2.3;
-}
-.wb-step-copy {
-    display: grid;
-    flex: 1 1 auto;
-    gap: 2px;
     min-width: 0;
-}
-.wb-step-copy strong {
-    color: var(--wb-ink);
-    font-size: var(--fs-ui);
-    font-weight: 600;
-}
-.wb-step-copy small {
-    color: var(--wb-ink-3);
-    font-size: var(--fs-label);
-    line-height: 1.45;
-}
-.wb-step-pill {
-    flex: 0 0 auto;
-    padding: 2px 8px;
-    border-radius: var(--r-full);
+    padding: var(--space-3);
+    border: 1px solid var(--wb-line);
+    border-radius: var(--r-lg);
     background: var(--wb-panel);
-    color: var(--wb-ink-3);
-    font-size: var(--fs-label);
-    font-weight: 500;
-    white-space: nowrap;
-}
-.wb-step-pill.is-done,
-.wb-step-pill.is-ready {
-    background: var(--wb-selected-bg);
-    color: var(--wb-selected-fg);
-}
-.wb-step-shortcuts {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 6px;
-    padding-left: 34px;
-}
-.wb-text-link-inline {
-    display: inline-flex;
-    align-items: center;
-    gap: 3px;
-    padding: 0 6px;
-    border: 0;
-    background: transparent;
-    color: var(--wb-ink-2);
-    font-size: var(--fs-caption);
-    font-weight: 500;
+    color: var(--wb-ink);
+    text-align: left;
     cursor: pointer;
 }
-.wb-text-link-inline:hover {
-    color: var(--wb-ink);
+.wb-quick-template:hover {
+    background: var(--wb-hover);
 }
-.wb-text-link-inline svg {
-    width: 13px;
-    height: 13px;
-}
-
-.wb-assist-banner {
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-    padding: var(--space-4);
-    border-radius: var(--r-2xl);
-    background: var(--wb-selected-bg);
-    box-shadow: inset 0 0 0 1px var(--wb-selected-line);
-}
-.wb-assist-banner-icon {
+.wb-quick-template > span:last-child {
     display: grid;
-    flex: 0 0 auto;
-    place-items: center;
-    width: 40px;
-    height: 40px;
-    border-radius: var(--r-xl);
-    background: var(--wb-panel);
-    color: var(--wb-selected-fg);
+    gap: var(--space-1);
 }
-.wb-assist-banner-icon svg {
-    width: 18px;
-    height: 18px;
-}
-.wb-assist-banner-copy {
-    display: grid;
-    flex: 1 1 auto;
-    gap: 3px;
-    min-width: 0;
-}
-.wb-assist-banner-copy strong {
-    color: var(--wb-ink);
-    font-size: var(--fs-ui);
-    font-weight: 600;
-}
-.wb-assist-banner-copy p {
-    margin: 0;
+.wb-quick-template > span > small {
     color: var(--wb-ink-2);
-    font-size: var(--fs-caption);
-    line-height: 1.5;
-}
-.wb-assist-banner-copy span {
-    color: var(--wb-ink-3);
-    font-size: var(--fs-label);
 }
 
 /* 中心内嵌结果舞台 */
@@ -3375,67 +3190,12 @@
     align-items: center;
     gap: var(--space-2);
 }
-.wb-assist-dialog-body {
-    display: grid;
-    grid-template-columns: 200px minmax(0, 1fr);
-    min-height: 400px;
-}
-.wb-assist-rail {
-    display: grid;
-    align-content: start;
-    gap: var(--space-3);
-    padding: var(--space-4);
-    border-right: 1px solid var(--wb-line);
-    background: var(--wb-muted);
-}
-.wb-assist-rail-item {
-    display: flex;
-    align-items: flex-start;
-    gap: var(--space-2);
-    opacity: 0.65;
-}
-.wb-assist-rail-item.is-active,
-.wb-assist-rail-item.is-done {
-    opacity: 1;
-}
-.wb-assist-rail-item > span {
-    display: grid;
-    flex: 0 0 auto;
-    place-items: center;
-    width: 22px;
-    height: 22px;
-    border-radius: var(--r-full);
-    background: var(--wb-panel);
+.wb-assist-options summary {
     color: var(--wb-ink-2);
-    font-size: var(--fs-label);
-    font-weight: 600;
-    box-shadow: inset 0 0 0 1px var(--wb-line);
+    cursor: pointer;
 }
-.wb-assist-rail-item.is-active > span {
-    background: var(--wb-ink);
-    color: var(--wb-panel);
-    box-shadow: none;
-}
-.wb-assist-rail-item.is-done > span {
-    background: var(--wb-selected-bg);
-    color: var(--wb-selected-fg);
-    box-shadow: inset 0 0 0 1px var(--wb-selected-line);
-}
-.wb-assist-rail-item > span svg {
-    width: 12px;
-    height: 12px;
-}
-.wb-assist-rail-item strong {
-    display: block;
-    color: var(--wb-ink);
-    font-size: var(--fs-caption);
-    font-weight: 600;
-}
-.wb-assist-rail-item small {
-    display: block;
-    color: var(--wb-ink-3);
-    font-size: var(--fs-label);
-    line-height: 1.4;
+.wb-assist-options[open] > .wb-assist-field {
+    margin-top: var(--space-2);
 }
 .wb-assist-main {
     display: flex;
@@ -3646,6 +3406,10 @@
     .wb-mobile-tabs {
         display: block;
     }
+    .wb-back-compose.ant-btn {
+        display: inline-flex;
+        justify-self: start;
+    }
     .wb-shell[data-mobile-tab="compose"] :is(.wb-stage, .wb-queue, .wb-gallery),
     .wb-shell[data-mobile-tab="stage"] :is(.wb-composer, .wb-queue),
     .wb-shell[data-mobile-tab="queue"] :is(.wb-composer, .wb-stage) {
@@ -3694,16 +3458,6 @@
 @media (max-width: 640px) {
     .wb-stage-body {
         padding: var(--space-2) var(--space-3) var(--space-3);
-    }
-    .wb-assist-banner {
-        flex-wrap: wrap;
-    }
-    .wb-assist-dialog-body {
-        grid-template-columns: minmax(0, 1fr);
-    }
-    .wb-assist-rail {
-        border-right: 0;
-        border-bottom: 1px solid var(--wb-line);
     }
     .wb-assist-dir-grid {
         grid-template-columns: minmax(0, 1fr);

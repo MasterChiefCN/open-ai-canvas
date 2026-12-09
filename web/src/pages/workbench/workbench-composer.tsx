@@ -32,7 +32,7 @@ import { cn } from "@/lib/utils";
 import type { WorkbenchKind, WorkbenchPromptPreset, WorkbenchReferenceSlot, WorkbenchTool } from "@/services/api/workbench";
 
 import { workbenchMediaLabel } from "./workbench-catalog";
-import { workbenchRatioUsage, workbenchSceneTone, workbenchToolSubtitle, type InspirationGroup, type SceneTone } from "./workbench-presets";
+import { WORKBENCH_EXAMPLES, workbenchRatioUsage, workbenchSceneTone, workbenchToolSubtitle, type InspirationGroup, type SceneTone } from "./workbench-presets";
 
 export type WorkbenchReference = {
     id: string;
@@ -47,31 +47,7 @@ export type WorkbenchReference = {
     slotKey?: string;
 };
 
-export type StarterSlotDefinition = {
-    key: string;
-    label: string;
-    mediaTypes: Array<"image" | "video" | "audio">;
-    icon: typeof ShoppingBag;
-};
-
-const VIDEO_STARTER_SLOTS: StarterSlotDefinition[] = [
-    { key: "__starter_product", label: "添加商品", mediaTypes: ["image"], icon: ShoppingBag },
-    { key: "__starter_model", label: "添加模特", mediaTypes: ["image"], icon: UserRound },
-    { key: "__starter_scene", label: "添加场景", mediaTypes: ["image"], icon: Images },
-    { key: "__starter_audio", label: "添加声音", mediaTypes: ["audio"], icon: Mic },
-];
-
-const IMAGE_STARTER_SLOTS: StarterSlotDefinition[] = [
-    { key: "__starter_product", label: "商品原图", mediaTypes: ["image"], icon: ShoppingBag },
-    { key: "__starter_style", label: "参考场景", mediaTypes: ["image"], icon: Images },
-];
-
-export function starterSlotsForKind(kind: WorkbenchKind, supportsAudio: boolean): StarterSlotDefinition[] {
-    if (kind === "image") return IMAGE_STARTER_SLOTS;
-    return supportsAudio ? VIDEO_STARTER_SLOTS : VIDEO_STARTER_SLOTS.filter((slot) => slot.key !== "__starter_audio");
-}
-
-const TONE_ICONS: Record<SceneTone, typeof ShoppingBag> = {
+export const TONE_ICONS: Record<SceneTone, typeof ShoppingBag> = {
     product: ShoppingBag,
     people: UserRound,
     scene: Images,
@@ -181,8 +157,22 @@ function roleLabel(role: WorkbenchReference["role"]) {
     return role === "first_frame" ? "首帧" : role === "last_frame" ? "尾帧" : "参考";
 }
 
-function ReferenceThumb({ reference, kind, badgeText, onRemove, onRoleChange }: { reference: WorkbenchReference; kind: WorkbenchKind; badgeText?: string; onRemove: () => void; onRoleChange: (role: WorkbenchReference["role"]) => void }) {
-    const canChooseRole = kind === "video" && reference.kind === "image";
+function ReferenceThumb({
+    reference,
+    kind,
+    badgeText,
+    supportsFrames = true,
+    onRemove,
+    onRoleChange,
+}: {
+    reference: WorkbenchReference;
+    kind: WorkbenchKind;
+    badgeText?: string;
+    supportsFrames?: boolean;
+    onRemove: () => void;
+    onRoleChange: (role: WorkbenchReference["role"]) => void;
+}) {
+    const canChooseRole = kind === "video" && reference.kind === "image" && supportsFrames;
     return (
         <div className={cn("wb-ref is-slot-tile", reference.error && "is-error")} title={reference.error || reference.name}>
             <span className="wb-ref-media">
@@ -228,8 +218,8 @@ function ReferenceThumb({ reference, kind, badgeText, onRemove, onRoleChange }: 
                         <ChevronDown />
                     </button>
                 </Dropdown>
-            ) : badgeText ? (
-                <span className="wb-ref-tag">{badgeText}</span>
+            ) : badgeText || (kind === "video" && reference.kind === "image") ? (
+                <span className="wb-ref-tag">{badgeText || "参考图"}</span>
             ) : null}
         </div>
     );
@@ -395,12 +385,13 @@ export function ReferenceSection({
 }
 
 /** 极简一体化卡片内的可视化槽位条：支持拖拽、直观分槽、上传与素材库合一。 */
-export function WorkbenchReferenceStrip({
+function WorkbenchReferenceStrip({
     kind,
     tool,
     references,
     unslottedLimit,
-    supportsAudio,
+    supportsFrames,
+    availableMedia,
     onOpenPicker,
     onDropFiles,
     onRemove,
@@ -410,7 +401,8 @@ export function WorkbenchReferenceStrip({
     tool: WorkbenchTool | null;
     references: WorkbenchReference[];
     unslottedLimit: number;
-    supportsAudio: boolean;
+    supportsFrames: boolean;
+    availableMedia: WorkbenchReference["kind"][];
     onOpenPicker: (slotKey?: string, acceptOverride?: Array<"image" | "video" | "audio">) => void;
     onDropFiles: (files: File[], slotKey?: string) => void;
     onRemove: (reference: WorkbenchReference) => void;
@@ -419,13 +411,7 @@ export function WorkbenchReferenceStrip({
     const [dragging, setDragging] = useState(false);
     const declaredSlots = tool?.inputContract?.slots || [];
 
-    if (!declaredSlots.length && unslottedLimit <= 0) {
-        return <p className="wb-muted-note">当前所选模型仅支持纯文字描述，无需上传参考素材。</p>;
-    }
-
-    const starters = declaredSlots.length ? [] : starterSlotsForKind(kind, supportsAudio);
-    const starterKeys = new Set(starters.map((item) => item.key));
-    const extraRefs = declaredSlots.length ? [] : references.filter((item) => !item.slotKey || !starterKeys.has(item.slotKey));
+    if (!declaredSlots.length && unslottedLimit <= 0 && !references.length) return null;
 
     return (
         <div
@@ -449,58 +435,49 @@ export function WorkbenchReferenceStrip({
                 declaredSlots.map((slot) => {
                     const items = references.filter((item) => item.slotKey === slot.key);
                     const required = slot.required || slot.minCount > 0;
-                    const missing = required && !items.some((item) => item.resourceId && !item.uploading && !item.error);
+                    const missing = items.filter((item) => item.resourceId && !item.uploading && !item.error).length < Math.max(slot.minCount, required ? 1 : 0);
                     const full = items.length >= slot.maxCount;
                     return (
                         <div key={slot.key} className="wb-strip-group">
                             {items.map((ref) => (
-                                <ReferenceThumb key={ref.id} reference={ref} kind={kind} badgeText={slot.name} onRemove={() => onRemove(ref)} onRoleChange={(role) => onRoleChange(ref, role)} />
+                                <ReferenceThumb key={ref.id} reference={ref} kind={kind} badgeText={slot.name} supportsFrames={supportsFrames} onRemove={() => onRemove(ref)} onRoleChange={(role) => onRoleChange(ref, role)} />
                             ))}
                             {!full ? (
-                                <button type="button" className={cn("wb-slot-tile", missing && "is-missing")} title={slotRequirementText(slot)} onClick={() => onOpenPicker(slot.key, slot.mediaTypes)}>
-                                    <span className="wb-slot-tile-icon">
-                                        <ImagePlus />
-                                    </span>
-                                    <span className="wb-slot-tile-label">{slot.name || "添加素材"}</span>
-                                    {required ? <span className="wb-slot-tile-dot" aria-label="必填" /> : null}
-                                </button>
+                                <Button className="wb-add-ref" danger={missing} icon={<ImagePlus />} onClick={() => onOpenPicker(slot.key, slot.mediaTypes)}>
+                                    {slot.name || "添加素材"}
+                                    {required ? "（必填）" : ""}
+                                </Button>
                             ) : null}
                         </div>
                     );
                 })
             ) : (
                 <>
-                    {starters.map((starter) => {
-                        const attached = references.filter((item) => item.slotKey === starter.key);
-                        const Icon = starter.icon;
-                        if (attached.length) {
-                            return (
-                                <div key={starter.key} className="wb-strip-group">
-                                    {attached.map((ref) => (
-                                        <ReferenceThumb key={ref.id} reference={ref} kind={kind} badgeText={starter.label.replace(/^添加/, "")} onRemove={() => onRemove(ref)} onRoleChange={(role) => onRoleChange(ref, role)} />
-                                    ))}
-                                </div>
-                            );
-                        }
-                        return (
-                            <button key={starter.key} type="button" className="wb-slot-tile" onClick={() => onOpenPicker(starter.key, starter.mediaTypes)}>
-                                <span className="wb-slot-tile-icon">
-                                    <Icon />
-                                </span>
-                                <span className="wb-slot-tile-label">{starter.label}</span>
-                            </button>
-                        );
-                    })}
-                    {extraRefs.map((ref) => (
-                        <ReferenceThumb key={ref.id} reference={ref} kind={kind} onRemove={() => onRemove(ref)} onRoleChange={(role) => onRoleChange(ref, role)} />
+                    {references.map((ref) => (
+                        <ReferenceThumb key={ref.id} reference={ref} kind={kind} supportsFrames={supportsFrames} onRemove={() => onRemove(ref)} onRoleChange={(role) => onRoleChange(ref, role)} />
                     ))}
-                    {references.length < unslottedLimit ? (
-                        <button type="button" className="wb-slot-tile is-generic" onClick={() => onOpenPicker(undefined)}>
-                            <span className="wb-slot-tile-icon">
-                                <Plus />
-                            </span>
-                            <span className="wb-slot-tile-label">点击添加</span>
-                        </button>
+                    {availableMedia.includes("image") ? (
+                        <Button className="wb-add-ref" icon={<ImagePlus />} onClick={() => onOpenPicker(undefined, ["image"])}>
+                            {kind === "image" ? "添加参考图（选填）" : references.some((ref) => ref.kind === "image") ? "再加一张照片" : "用照片做视频"}
+                        </Button>
+                    ) : null}
+                    {availableMedia.some((media) => media !== "image") ? (
+                        <Button
+                            className="wb-add-ref"
+                            icon={<Plus />}
+                            onClick={() =>
+                                onOpenPicker(
+                                    undefined,
+                                    availableMedia.filter((media) => media !== "image"),
+                                )
+                            }
+                        >
+                            添加
+                            {availableMedia
+                                .filter((media) => media !== "image")
+                                .map(workbenchMediaLabel)
+                                .join("或")}
+                        </Button>
                     ) : null}
                 </>
             )}
@@ -512,10 +489,12 @@ export function WorkbenchReferenceStrip({
 export function ComposerCard({
     kind,
     tool,
+    commerce,
     preset,
     references,
     unslottedLimit,
-    supportsAudio,
+    supportsFrames,
+    availableMedia,
     prompt,
     maxChars,
     editor,
@@ -530,13 +509,16 @@ export function ComposerCard({
     onOpenSavedPrompts,
     onOpenExpanded,
     onOpenAiAssist,
+    onUseExample,
 }: {
     kind: WorkbenchKind;
     tool: WorkbenchTool | null;
+    commerce: boolean;
     preset: WorkbenchPromptPreset | null;
     references: WorkbenchReference[];
     unslottedLimit: number;
-    supportsAudio: boolean;
+    supportsFrames: boolean;
+    availableMedia: WorkbenchReference["kind"][];
     prompt: string;
     maxChars: number;
     editor: ReactNode;
@@ -551,115 +533,103 @@ export function ComposerCard({
     onOpenSavedPrompts: () => void;
     onOpenExpanded: () => void;
     onOpenAiAssist: () => void;
+    onUseExample: (prompt: string) => void;
 }) {
-    const refTitle = kind === "image" ? "参考图" : "参考素材";
+    const examples = commerce && kind === "video" ? [{ label: "展示商品细节", prompt: "镜头缓慢靠近，展示商品的材质和细节，保持外观和文字标识一致。" }] : WORKBENCH_EXAMPLES[kind][references.some((ref) => ref.kind === "image") ? "photo" : "text"];
     return (
         <div className="wb-unified-card">
-            <div className="wb-unified-head">
-                <div className="wb-unified-counter">
-                    <strong>{refTitle}</strong>
-                    <span>
-                        {references.length} / {unslottedLimit}
-                    </span>
-                    {references.length ? (
+            <div className="wb-unified-prompt">
+                {editor}
+                {!tool && !prompt.trim() ? (
+                    <div className="wb-compose-examples" role="group" aria-label="填写示例">
+                        {examples.map((example) => (
+                            <button key={example.label} type="button" className="wb-chip" onClick={() => onUseExample(example.prompt)}>
+                                {example.label}
+                            </button>
+                        ))}
+                    </div>
+                ) : null}
+                {tool && tool.presets.length > 1 ? (
+                    <div className="wb-preset-row is-compact" role="group" aria-label="模板变体">
+                        {tool.presets.slice(0, 5).map((item) => (
+                            <button key={item.id} type="button" className="wb-preset" aria-pressed={preset?.id === item.id} title={item.summary || item.name} onClick={() => onChoosePreset(item)}>
+                                {preset?.id === item.id ? <Check /> : null}
+                                <span>{item.name}</span>
+                            </button>
+                        ))}
+                    </div>
+                ) : null}
+                <div className="wb-unified-prompt-bar">
+                    <button type="button" className="wb-ai-inline-btn" onClick={onOpenAiAssist}>
+                        <Sparkles />
+                        <span>帮我写</span>
+                    </button>
+                    <div className="wb-unified-tools">
+                        {prompt.length > maxChars * 0.9 ? (
+                            <small>
+                                {prompt.length} / {maxChars}
+                            </small>
+                        ) : null}
+                        <Tooltip title="保存描述">
+                            <button type="button" className="wb-icon-button" data-icon-only aria-label="保存描述" disabled={!prompt.trim()} onClick={onSavePrompt}>
+                                <BookmarkPlus />
+                            </button>
+                        </Tooltip>
+                        <Tooltip title="常用描述">
+                            <button type="button" className="wb-icon-button" data-icon-only aria-label="常用描述" onClick={onOpenSavedPrompts}>
+                                <ListChecks />
+                            </button>
+                        </Tooltip>
+                        <Tooltip title="放大编辑">
+                            <button type="button" className="wb-icon-button" data-icon-only aria-label="放大编辑" onClick={onOpenExpanded}>
+                                <Maximize2 />
+                            </button>
+                        </Tooltip>
+                    </div>
+                </div>
+            </div>
+            <WorkbenchReferenceStrip
+                kind={kind}
+                tool={tool}
+                references={references}
+                unslottedLimit={unslottedLimit}
+                supportsFrames={supportsFrames}
+                availableMedia={availableMedia}
+                onOpenPicker={onOpenPicker}
+                onDropFiles={onDropFiles}
+                onRemove={onRemoveRef}
+                onRoleChange={onRoleChange}
+            />
+            {references.length ? (
+                <div className="wb-unified-head">
+                    <div className="wb-mention-quick">
+                        {references.slice(0, 4).map((ref) => (
+                            <button key={ref.id} type="button" className="wb-mention-chip" onClick={() => onInsertMention(ref)}>
+                                @{ref.name}
+                            </button>
+                        ))}
+                    </div>
+                    {references.length > 1 ? (
                         <button type="button" className="wb-unified-clear" onClick={onClearRefs}>
-                            清空
+                            清空素材
                         </button>
                     ) : null}
                 </div>
-                <div className="wb-unified-tools">
-                    <Tooltip title="保存当前提示词到常用库">
-                        <button type="button" className="wb-icon-button" data-icon-only aria-label="保存当前提示词" disabled={!prompt.trim()} onClick={onSavePrompt}>
-                            <BookmarkPlus />
-                        </button>
-                    </Tooltip>
-                    <Tooltip title="我的常用提示词">
-                        <button type="button" className="wb-icon-button" data-icon-only aria-label="我的常用提示词" onClick={onOpenSavedPrompts}>
-                            <ListChecks />
-                        </button>
-                    </Tooltip>
-                    <Tooltip title="放大编辑">
-                        <button type="button" className="wb-icon-button" data-icon-only aria-label="放大编辑" onClick={onOpenExpanded}>
-                            <Maximize2 />
-                        </button>
-                    </Tooltip>
-                </div>
-            </div>
-
-            <WorkbenchReferenceStrip kind={kind} tool={tool} references={references} unslottedLimit={unslottedLimit} supportsAudio={supportsAudio} onOpenPicker={onOpenPicker} onDropFiles={onDropFiles} onRemove={onRemoveRef} onRoleChange={onRoleChange} />
-
-            {tool && tool.presets.length > 1 ? (
-                <div className="wb-preset-row is-compact" role="group" aria-label="场景细分模板">
-                    {tool.presets.slice(0, 5).map((item) => (
-                        <button key={item.id} type="button" className="wb-preset" aria-pressed={preset?.id === item.id} title={item.summary || item.name} onClick={() => onChoosePreset(item)}>
-                            {preset?.id === item.id ? <Check /> : null}
-                            <span>{item.name}</span>
-                        </button>
-                    ))}
-                </div>
             ) : null}
-
-            <div className="wb-unified-divider" />
-
-            <div className="wb-unified-prompt">
-                <div className="wb-unified-prompt-bar">
-                    <div className="wb-mention-quick">
-                        {references.length ? (
-                            <>
-                                <span>引用：</span>
-                                {references.slice(0, 4).map((ref) => (
-                                    <button key={ref.id} type="button" className="wb-mention-chip" onClick={() => onInsertMention(ref)}>
-                                        @{ref.name}
-                                    </button>
-                                ))}
-                            </>
-                        ) : (
-                            <span>输入 @ 引用上方参考素材</span>
-                        )}
-                    </div>
-                    <button type="button" className="wb-ai-inline-btn" onClick={onOpenAiAssist}>
-                        <Sparkles />
-                        <span>{kind === "image" ? "AI 帮我写" : "智能编导"}</span>
-                    </button>
-                </div>
-
-                {editor}
-
-                <div className="wb-prompt-meta">
-                    <span className={cn(prompt.length > maxChars * 0.9 && "is-warning")}>
-                        {prompt.length.toLocaleString("zh-CN")} / {maxChars.toLocaleString("zh-CN")}
-                    </span>
-                    <span>支持粘贴截图 · ⌘ / Ctrl + Enter 生成</span>
-                </div>
-            </div>
         </div>
     );
 }
 
-/** 底部双胶囊参数栏：左为模型选择，右为图片/视频规格弹窗。 */
-export function ComposerParamBar({ kind, specSummary, hasSpecIssue, modelSlot, specPopoverContent }: { kind: WorkbenchKind; specSummary: string; hasSpecIssue: boolean; modelSlot: ReactNode; specPopoverContent: ReactNode }) {
+export function ComposerParamBar({ specSummary, hasSpecIssue, specPopoverContent }: { specSummary: string; hasSpecIssue: boolean; specPopoverContent: ReactNode }) {
     const [specOpen, setSpecOpen] = useState(false);
-
     return (
-        <div className="wb-param-bar">
-            <div className="wb-capsule-model">
-                <span className="wb-capsule-kicker">模型</span>
-                {modelSlot}
-            </div>
-
-            <Popover open={specOpen} onOpenChange={setSpecOpen} trigger="click" placement="topRight" arrow={false} classNames={{ root: "wb-spec-popover" }} content={<div className="wb-spec-popover-body">{specPopoverContent}</div>}>
-                <button type="button" className={cn("wb-capsule-spec", specOpen && "is-open", hasSpecIssue && "has-issue")} aria-expanded={specOpen}>
-                    <span className="wb-capsule-spec-copy">
-                        <span className="wb-capsule-kicker">
-                            {kind === "image" ? "图片设置" : "视频设置"}
-                            {hasSpecIssue ? <span className="wb-issue-dot" aria-label="参数需要注意" /> : null}
-                        </span>
-                        <strong>{specSummary}</strong>
-                    </span>
-                    <SlidersHorizontal className="wb-capsule-spec-icon" aria-hidden />
-                </button>
-            </Popover>
-        </div>
+        <Popover open={specOpen} onOpenChange={setSpecOpen} trigger="click" placement="topRight" arrow={false} classNames={{ root: "wb-spec-popover" }} content={<div className="wb-spec-popover-body">{specPopoverContent}</div>}>
+            <button type="button" className={cn("wb-capsule-spec", specOpen && "is-open", hasSpecIssue && "has-issue")} aria-expanded={specOpen}>
+                <strong>{specSummary}</strong>
+                <span className="wb-capsule-kicker">{hasSpecIssue ? <span className="wb-issue-dot" aria-label="参数需要注意" /> : null}更多设置</span>
+                <SlidersHorizontal className="wb-capsule-spec-icon" aria-hidden />
+            </button>
+        </Popover>
     );
 }
 
@@ -889,30 +859,12 @@ export function CountStepper({ kind, value, max, onChange }: { kind: WorkbenchKi
     );
 }
 
-export function ComposerFooter({
-    kind,
-    count,
-    taskCount,
-    estimate,
-    estimateDetail,
-    busy,
-    disabledReason,
-    onSubmit,
-}: {
-    kind: WorkbenchKind;
-    count: number;
-    taskCount: number;
-    estimate: string;
-    estimateDetail?: string;
-    busy: boolean;
-    disabledReason?: string;
-    onSubmit: () => void;
-}) {
+export function ComposerFooter({ kind, count, taskCount, estimate, busy, disabledReason, onSubmit }: { kind: WorkbenchKind; count: number; taskCount: number; estimate: string; busy: boolean; disabledReason?: string; onSubmit: () => void }) {
     const unit = kind === "image" ? "张" : "条";
     const actionLabel = count > 1 ? `立即生成 ${count} ${unit}` : kind === "image" ? "立即生成图片" : "立即生成视频";
-    const metaText = estimate || (taskCount > 1 ? `${count} ${unit} · ${taskCount} 个任务` : estimateDetail || "");
+    const metaText = estimate || (taskCount > 1 ? `${count} ${unit} · ${taskCount} 个任务` : "");
     const button = (
-        <Button className="wb-submit is-full" type="primary" size="large" loading={busy} disabled={Boolean(disabledReason)} onClick={onSubmit}>
+        <Button className="wb-submit is-full" type="primary" size="large" loading={busy} disabled={Boolean(disabledReason)} aria-describedby={disabledReason ? "wb-submit-reason" : undefined} onClick={onSubmit}>
             <ArrowUp />
             <span className="wb-submit-main">{actionLabel}</span>
             {metaText ? <span className="wb-submit-meta">{metaText}</span> : null}
@@ -920,13 +872,12 @@ export function ComposerFooter({
     );
     return (
         <footer className="wb-footer">
+            {button}
             {disabledReason ? (
-                <Tooltip title={disabledReason}>
-                    <span className="wb-submit-wrap">{button}</span>
-                </Tooltip>
-            ) : (
-                button
-            )}
+                <p id="wb-submit-reason" className="wb-submit-reason" role="status">
+                    {disabledReason}
+                </p>
+            ) : null}
         </footer>
     );
 }

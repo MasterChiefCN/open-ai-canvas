@@ -9,10 +9,9 @@ import { cn } from "@/lib/utils";
 import type { WorkbenchKind, WorkbenchTool } from "@/services/api/workbench";
 
 import type { WorkbenchOutput } from "./workbench-batches";
-import type { WorkbenchReference } from "./workbench-composer";
+import { SceneGlyph } from "./workbench-composer";
 import type { GalleryActions, GalleryBatch } from "./workbench-gallery";
-import { WorkbenchOnboardingStage } from "./workbench-ai-assist";
-import { WorkbenchSceneGrid } from "./workbench-scene-library";
+import { sceneRequirement, WorkbenchSceneGrid } from "./workbench-scene-library";
 
 export type WorkbenchStageTab = "preview" | "scenes" | "favorites";
 
@@ -27,14 +26,6 @@ export function WorkbenchStage({
     directoryError,
     onRetryDirectory,
     onChooseTool,
-    references,
-    prompt,
-    modelLabel,
-    specSummary,
-    estimateLabel,
-    disabledReason,
-    onOpenUpload,
-    onOpenAiAssist,
     batches,
     selectedBatch,
     selectedOutputKey,
@@ -56,14 +47,6 @@ export function WorkbenchStage({
     directoryError: string;
     onRetryDirectory: () => void;
     onChooseTool: (tool: WorkbenchTool | null) => void;
-    references: WorkbenchReference[];
-    prompt: string;
-    modelLabel: string;
-    specSummary: string;
-    estimateLabel: string;
-    disabledReason?: string;
-    onOpenUpload: () => void;
-    onOpenAiAssist: () => void;
     batches: GalleryBatch[];
     selectedBatch: GalleryBatch | null;
     selectedOutputKey: string | null;
@@ -97,7 +80,7 @@ export function WorkbenchStage({
         const firstFailedTile = batch.tiles.find((tile) => tile.type === "failed");
         const isActive = batch.submitting || batch.counts.active > 0 || batch.tiles.some((tile) => tile.type === "loading");
         const isFailedOnly = !batch.outputs.length && !isActive && (batch.counts.failed > 0 || batch.resumable > 0);
-        const activeProgress = firstActiveTile?.type === "active" ? Math.max(6, Math.min(99, Math.round(firstActiveTile.task.progress || 0))) : 18;
+        const activeProgress = firstActiveTile?.type === "active" && firstActiveTile.task.status !== "queued" ? Math.round(firstActiveTile.task.progress || 0) : 0;
         const activeLabel = firstActiveTile?.type === "active" ? (firstActiveTile.task.status === "queued" ? "排队中" : firstActiveTile.task.stage || "生成中") : "正在提交";
 
         return (
@@ -210,7 +193,7 @@ export function WorkbenchStage({
                                 {outputs.length > 1 ? <Button onClick={() => actions.downloadAll(batch)}>全部下载 ({outputs.length})</Button> : null}
                                 {kind === "image" && actions.useAsReference && currentOutput.resourceId ? (
                                     <Button icon={<ImagePlus className="size-3.5" />} onClick={() => actions.useAsReference?.(currentOutput)}>
-                                        用作参考继续改
+                                        继续改图
                                     </Button>
                                 ) : null}
                                 {kind === "image" && actions.makeVideo && currentOutput.resourceId ? (
@@ -220,7 +203,7 @@ export function WorkbenchStage({
                                 ) : null}
                                 {currentTask || batch.tasks.length ? (
                                     <Button icon={<SquarePen className="size-3.5" />} onClick={() => actions.reuse(batch)}>
-                                        复用参数
+                                        调整后再生成
                                     </Button>
                                 ) : null}
                             </div>
@@ -235,11 +218,13 @@ export function WorkbenchStage({
                             <LoaderCircle className="wb-spin" />
                             <strong>{activeLabel}</strong>
                             <small>
-                                {batch.counts.done} / {batch.counts.total} 已完成 · 进度 {activeProgress}%
+                                {batch.counts.done} / {batch.counts.total} 已完成{activeProgress > 0 ? ` · 进度 ${activeProgress}%` : ""}
                             </small>
-                            <div className="wb-stage-progress-bar">
-                                <span style={{ width: `${activeProgress}%` }} />
-                            </div>
+                            {activeProgress > 0 ? (
+                                <div className="wb-stage-progress-bar">
+                                    <span style={{ width: `${activeProgress}%` }} />
+                                </div>
+                            ) : null}
                             <div className="wb-stage-state-actions">
                                 {firstActiveTile?.type === "active" ? (
                                     <Button size="small" disabled={busyTaskIds.has(firstActiveTile.task.id)} onClick={() => actions.cancelTask(firstActiveTile.task)}>
@@ -247,7 +232,7 @@ export function WorkbenchStage({
                                     </Button>
                                 ) : null}
                                 <Button size="small" type="primary" onClick={onNewDraft}>
-                                    继续新建下一个
+                                    返回创作
                                 </Button>
                             </div>
                         </div>
@@ -296,7 +281,7 @@ export function WorkbenchStage({
                     <div className="wb-stage-empty-fav">
                         <Star />
                         <strong>还没有收藏的{kind === "image" ? "图片" : "视频"}作品</strong>
-                        <p>在预览结果底部或右侧任务队列中点亮星标，满意的作品会集中保存在这里，方便随时复用。</p>
+                        <p>在预览结果底部或我的作品中点亮星标，满意的作品会集中保存在这里，方便随时复用。</p>
                     </div>
                 </div>
             );
@@ -366,15 +351,15 @@ export function WorkbenchStage({
     };
 
     return (
-        <section className="wb-stage" aria-label="创作预览与场景技能">
+        <section className="wb-stage" aria-label="创作结果与模板">
             <header className="wb-stage-head">
                 <SegmentedControl<WorkbenchStageTab>
                     ariaLabel="切换工作台中心视图"
                     value={stageTab}
                     onChange={onStageTabChange}
                     options={[
-                        { value: "preview", label: "预览" },
-                        { value: "scenes", label: "场景技能" },
+                        { value: "preview", label: "结果" },
+                        { value: "scenes", label: "模板" },
                         { value: "favorites", label: favoriteBatches.length ? `收藏 ${favoriteBatches.length}` : "收藏" },
                     ]}
                 />
@@ -400,21 +385,40 @@ export function WorkbenchStage({
                 ) : selectedBatch ? (
                     renderSelectedBatch(selectedBatch)
                 ) : (
-                    <WorkbenchOnboardingStage
-                        kind={kind}
-                        tool={selectedTool}
-                        quickTools={quickTools}
-                        references={references}
-                        prompt={prompt}
-                        modelLabel={modelLabel}
-                        specSummary={specSummary}
-                        estimateLabel={estimateLabel}
-                        disabledReason={disabledReason}
-                        onOpenUpload={onOpenUpload}
-                        onChooseTool={onChooseTool}
-                        onOpenScenes={() => onStageTabChange("scenes")}
-                        onOpenAiAssist={onOpenAiAssist}
-                    />
+                    <div className="wb-onboard">
+                        <div className="wb-onboard-card">
+                            <div className="wb-onboard-head">
+                                <div>
+                                    <h2>{kind === "image" ? "在这里查看生成的图片" : "在这里播放生成的视频"}</h2>
+                                    <p>生成后可以下载，或继续调整。</p>
+                                </div>
+                            </div>
+                            <Button className="wb-back-compose" onClick={onNewDraft}>
+                                返回创作
+                            </Button>
+                        </div>
+                        {quickTools.length ? (
+                            <div className="wb-quick-templates">
+                                <div className="wb-quick-templates-head">
+                                    <strong>试试模板</strong>
+                                    <Button size="small" type="text" onClick={() => onStageTabChange("scenes")}>
+                                        全部模板
+                                    </Button>
+                                </div>
+                                <div className="wb-quick-templates-list">
+                                    {quickTools.map((item) => (
+                                        <button key={item.id} type="button" className="wb-quick-template" onClick={() => onChooseTool(item)}>
+                                            <SceneGlyph tool={item} kind={kind} size="sm" />
+                                            <span>
+                                                <strong>{item.name}</strong>
+                                                <small>{sceneRequirement(item)}</small>
+                                            </span>
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                        ) : null}
+                    </div>
                 )}
             </div>
         </section>

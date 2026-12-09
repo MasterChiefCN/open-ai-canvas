@@ -60,14 +60,14 @@ export function WorkbenchQueue({
 
     if (collapsed) {
         return (
-            <aside className="wb-queue is-collapsed" aria-label="任务队列（已收起）">
-                <Tooltip title="展开任务队列" placement="left">
-                    <button type="button" className="wb-icon-button" data-icon-only aria-label="展开任务队列" onClick={onToggleCollapse}>
+            <aside className="wb-queue is-collapsed" aria-label="我的作品（已收起）">
+                <Tooltip title="展开我的作品" placement="left">
+                    <button type="button" className="wb-icon-button" data-icon-only aria-label="展开我的作品" onClick={onToggleCollapse}>
                         <ChevronLeft />
                     </button>
                 </Tooltip>
                 <button type="button" className="wb-queue-rail-label" onClick={onToggleCollapse}>
-                    任务队列
+                    我的作品
                 </button>
                 <span className={cn("wb-queue-rail-count", runningCount + queuedCount > 0 && "is-active")}>{runningCount + queuedCount > 0 ? runningCount + queuedCount : batches.length}</span>
             </aside>
@@ -75,12 +75,12 @@ export function WorkbenchQueue({
     }
 
     return (
-        <aside className="wb-queue" aria-label="任务队列">
+        <aside className="wb-queue" aria-label="我的作品">
             <header className="wb-queue-head">
-                <h2>任务队列</h2>
+                <h2>我的作品</h2>
                 <div className="wb-queue-head-actions">
                     <Tooltip title="刷新任务">
-                        <button type="button" className="wb-icon-button" data-icon-only aria-label="刷新任务队列" onClick={onRefresh}>
+                        <button type="button" className="wb-icon-button" data-icon-only aria-label="刷新作品记录" onClick={onRefresh}>
                             <RefreshCw />
                         </button>
                     </Tooltip>
@@ -120,7 +120,7 @@ export function WorkbenchQueue({
                     </span>
                     <span className="wb-queue-copy">
                         <strong>编辑中</strong>
-                        <small>{hasActiveToolOrDraft ? draftTitle : "新创作引导"}</small>
+                        <small>{hasActiveToolOrDraft ? draftTitle : "新创作"}</small>
                     </span>
                 </button>
 

@@ -8,13 +8,11 @@ import { cn } from "@/lib/utils";
 import type { WorkbenchKind, WorkbenchTool } from "@/services/api/workbench";
 
 import { SceneGlyph } from "./workbench-composer";
-import { filterWorkbenchTools, toolMatchesFacet, WORKBENCH_SCENE_FACETS, workbenchPageCategories, workbenchToolSubtitle } from "./workbench-presets";
+import { filterWorkbenchTools, sortWorkbenchTools, toolMatchesFacet, WORKBENCH_SCENE_FACETS, workbenchPageCategories, workbenchToolSubtitle, workbenchUseCase } from "./workbench-presets";
 
-const FACET_CATEGORIES = new Set(["all", "recommended", "ecommerce", "product"]);
-
-function sceneRequirement(tool: WorkbenchTool) {
+export function sceneRequirement(tool: WorkbenchTool) {
     const required = tool.inputContract?.slots.filter((slot) => slot.required || slot.minCount > 0) || [];
-    if (required.length) return `需上传 ${required.map((slot) => slot.name).join("、")}`;
+    if (required.length) return `需添加 ${required.map((slot) => `${slot.name}${slot.minCount > 1 ? ` ×${slot.minCount}` : ""}`).join("、")}`;
     if (tool.inputContract?.slots.length) return "素材可选";
     return "只需描述";
 }
@@ -25,6 +23,7 @@ export function WorkbenchSceneGrid({
     loading,
     error,
     selectedId,
+    initialCategory = "all",
     embedded = false,
     onRetry,
     onClose,
@@ -35,39 +34,48 @@ export function WorkbenchSceneGrid({
     loading: boolean;
     error: string;
     selectedId?: string;
+    initialCategory?: string;
     embedded?: boolean;
     onRetry: () => void;
     onClose?: () => void;
     onChoose: (tool: WorkbenchTool | null) => void;
 }) {
     const [query, setQuery] = useState("");
-    const [category, setCategory] = useState("all");
+    const [category, setCategory] = useState(initialCategory);
     const [facetKey, setFacetKey] = useState("");
     const categories = useMemo(() => [{ value: "all", label: "全部" }, ...workbenchPageCategories(tools)], [tools]);
     const facets = WORKBENCH_SCENE_FACETS[kind];
-    const showFacets = FACET_CATEGORIES.has(category);
+    const showFacets = category === "ecommerce";
     const facet = showFacets ? facets.find((item) => item.key === facetKey) : undefined;
-    const filtered = useMemo(() => filterWorkbenchTools(tools, category, query, facet), [category, facet, query, tools]);
+    const filtered = useMemo(() => sortWorkbenchTools(filterWorkbenchTools(tools, category, query, facet)), [category, facet, query, tools]);
     const counts = useMemo(() => new Map(categories.map((item) => [item.value, filterWorkbenchTools(tools, item.value, "").length])), [categories, tools]);
     const visibleFacets = useMemo(() => facets.filter((item) => filterWorkbenchTools(tools, category, "").some((tool) => toolMatchesFacet(tool, item))), [category, facets, tools]);
 
     useEffect(() => {
         if (embedded) return;
         const selected = tools.find((tool) => tool.id === selectedId);
-        setCategory(selected && categories.some((item) => item.value === selected.categoryId) ? selected.categoryId : "all");
+        setCategory(selected ? workbenchUseCase(selected) : initialCategory);
         setFacetKey("");
         setQuery("");
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [embedded, selectedId]);
+    }, [embedded, initialCategory, selectedId]);
 
     return (
         <div className={cn("wb-library", embedded && "is-embedded")}>
             <header className="wb-library-head">
                 <div className="wb-library-title">
-                    <h2>{embedded ? "场景技能" : "选择出品场景"}</h2>
-                    <p>{kind === "image" ? "选一个场景，自动套用模板并提醒需要上传的商品图" : "选一个镜头技能，自动套用脚本模板与首帧要求"}</p>
+                    <h2>{embedded ? "创作模板" : "选择模板"}</h2>
+                    <p>选好模板后，可以修改描述并添加所需素材。</p>
                 </div>
-                <Input className="wb-library-search" aria-label="搜索场景" prefix={<Search className="size-4" />} allowClear value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索场景，如 白底、模特、开箱" />
+                <Input
+                    className="wb-library-search"
+                    aria-label="搜索模板"
+                    prefix={<Search className="size-4" />}
+                    allowClear
+                    value={query}
+                    onChange={(event) => setQuery(event.target.value)}
+                    placeholder={kind === "image" ? "搜索模板，如 换背景、封面" : "搜索模板，如 轻动作、场景"}
+                />
                 {!embedded && onClose ? (
                     <button type="button" className="wb-icon-button" data-icon-only aria-label="关闭" onClick={onClose}>
                         <X />
@@ -75,7 +83,7 @@ export function WorkbenchSceneGrid({
                 ) : null}
             </header>
             <div className="wb-library-body">
-                <nav className="wb-library-rail" aria-label="场景分类">
+                <nav className="wb-library-rail" aria-label="模板用途">
                     {categories.map((item) => (
                         <button
                             key={item.value}
@@ -125,7 +133,7 @@ export function WorkbenchSceneGrid({
                                     <SceneGlyph tool={null} kind={kind} />
                                     <span className="wb-scene-card-copy">
                                         <strong>自由创作</strong>
-                                        <small>不套用模板，直接描述想要的画面，适合已有成熟提示词</small>
+                                        <small>从一句话开始，也可以添加参考素材</small>
                                     </span>
                                     <span className="wb-scene-card-meta">只需描述</span>
                                     {!selectedId ? (
@@ -183,6 +191,7 @@ export function SceneLibraryModal({
     loading,
     error,
     selectedId,
+    initialCategory,
     onRetry,
     onClose,
     onChoose,
@@ -193,13 +202,14 @@ export function SceneLibraryModal({
     loading: boolean;
     error: string;
     selectedId?: string;
+    initialCategory?: string;
     onRetry: () => void;
     onClose: () => void;
     onChoose: (tool: WorkbenchTool | null) => void;
 }) {
     return (
         <AppModal open={open} flush footer={null} closable={false} width="min(1120px, calc(100vw - 32px))" onCancel={onClose} className="wb-library-modal" title={null}>
-            {open ? <WorkbenchSceneGrid kind={kind} tools={tools} loading={loading} error={error} selectedId={selectedId} onRetry={onRetry} onClose={onClose} onChoose={onChoose} /> : null}
+            {open ? <WorkbenchSceneGrid kind={kind} tools={tools} loading={loading} error={error} selectedId={selectedId} initialCategory={initialCategory} onRetry={onRetry} onClose={onClose} onChoose={onChoose} /> : null}
         </AppModal>
     );
 }
