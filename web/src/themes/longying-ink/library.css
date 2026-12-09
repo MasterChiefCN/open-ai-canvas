@@ -276,7 +276,7 @@
     background: var(--ly-wash);
     box-shadow: inset 0 0 0 1px var(--ly-hair);
 }
-:root[data-skin="longying-ink"] :is(.wb-frame-slot, .wb-dock-model, .wb-dock-more-btn) {
+:root[data-skin="longying-ink"] :is(.wb-dock-model, .wb-dock-more-btn) {
     border-radius: var(--ly-r-control);
     border-color: var(--ly-hair);
 }
@@ -287,10 +287,10 @@
 :root[data-skin="longying-ink"] .wb-tag {
     border-radius: var(--ly-r-badge);
 }
-:root[data-skin="longying-ink"] :is(.wb-ref-role, .wb-viewer-counter) {
+:root[data-skin="longying-ink"] .wb-viewer-counter {
     border-radius: var(--ly-r-chip);
 }
-:root[data-skin="longying-ink"] :is(.wb-ref-remove, .wb-ref-role, .wb-stage-grid-action, .wb-viewer-nav, .wb-queue-star, .wb-queue-delete) {
+:root[data-skin="longying-ink"] :is(.wb-ref-remove, .wb-stage-grid-action, .wb-viewer-nav, .wb-queue-star, .wb-queue-delete) {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
 }

@@ -25,9 +25,8 @@ func TestResolveVideoTaskOperationUsesReferenceRoles(t *testing.T) {
 	video := TaskReference{ResourceID: "video", Kind: "video"}
 	audio := TaskReference{ResourceID: "audio", Kind: "audio"}
 	for _, tc := range []struct {
-		name string
-		refs []TaskReference
-		want string
+		name, requested, want string
+		refs                  []TaskReference
 	}{
 		{name: "text", want: "text_to_video"},
 		{name: "first frame", refs: []TaskReference{first}, want: "image_to_video"},
@@ -40,9 +39,20 @@ func TestResolveVideoTaskOperationUsesReferenceRoles(t *testing.T) {
 		{name: "audio", refs: []TaskReference{audio}, want: "audio_to_video"},
 		{name: "frame with audio", refs: []TaskReference{first, audio}, want: "image_to_video"},
 		{name: "reference with audio", refs: []TaskReference{reference, audio}, want: "reference_to_video"},
+		{name: "toolbox audio", requested: "audio_to_video", refs: []TaskReference{audio}, want: "audio_to_video"},
+		{name: "toolbox images and audio", requested: "image_to_video", refs: []TaskReference{reference, {ResourceID: "first", Kind: "image"}, audio}, want: "image_to_video"},
+		{name: "toolbox video takes precedence", requested: "reference_to_video", refs: []TaskReference{reference, audio, video}, want: "reference_to_video"},
+		{name: "toolbox mode mismatch", requested: "image_to_video", refs: []TaskReference{reference, video}},
+		{name: "toolbox rejects keyframes", requested: "image_to_video", refs: []TaskReference{first}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			resolved, err := s.ResolveTask("user", TaskInput{Kind: KindVideo, Prompt: "Animate the subject", Model: "video-model", ChannelID: "channel", References: tc.refs})
+			resolved, err := s.ResolveTask("user", TaskInput{Kind: KindVideo, Operation: tc.requested, Prompt: "Animate the subject", Model: "video-model", ChannelID: "channel", References: tc.refs})
+			if tc.want == "" && err != nil {
+				return
+			}
+			if tc.want == "" {
+				t.Fatal("expected invalid toolbox input to be rejected")
+			}
 			if err != nil {
 				t.Fatal(err)
 			}

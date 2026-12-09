@@ -27,6 +27,7 @@ func TestCreateWorkbenchVideoTaskUsesReferenceModeAndPrice(t *testing.T) {
 		&model.ChannelModel{ID: "video-model", ChannelID: "channel", ModelKey: "MiniMax-H3", Capability: "video", Protocol: model.ChannelInterfaceMiniMaxVideo, Enabled: true, CapabilityConfigJSON: string(capabilityJSON)},
 		&model.ChannelModelPriceTier{ID: "video-text-price", ChannelModelID: "video-model", SelectorKey: `{"operation":"text_to_video"}`, SelectorJSON: `{"operation":"text_to_video"}`, BillingMode: "fixed_request", UnitPriceMicrocredits: 10, PriceConfigured: true, Enabled: true},
 		&model.ChannelModelPriceTier{ID: "video-image-price", ChannelModelID: "video-model", SelectorKey: `{"operation":"image_to_video"}`, SelectorJSON: `{"operation":"image_to_video"}`, BillingMode: "fixed_request", UnitPriceMicrocredits: 20, PriceConfigured: true, Enabled: true},
+		&model.ChannelModelPriceTier{ID: "video-reference-price", ChannelModelID: "video-model", SelectorKey: `{"operation":"video_to_video"}`, SelectorJSON: `{"operation":"video_to_video"}`, BillingMode: "fixed_request", UnitPriceMicrocredits: 30, PriceConfigured: true, Enabled: true},
 		&model.Resource{ID: "video-image", UserID: "user", Kind: "image", Status: model.ResourceStatusReady},
 		&model.Resource{ID: "video-ref-1", UserID: "user", Kind: "video", Status: model.ResourceStatusReady, DurationMs: 8064},
 		&model.Resource{ID: "video-ref-2", UserID: "user", Kind: "video", Status: model.ResourceStatusReady, DurationMs: 8064},
@@ -38,16 +39,22 @@ func TestCreateWorkbenchVideoTaskUsesReferenceModeAndPrice(t *testing.T) {
 		}
 	}
 	for _, tc := range []struct {
-		name, role, operation, price string
+		name, role, requested, operation, price string
+		withVideo                               bool
 	}{
 		{name: "text", operation: "text_to_video", price: "video-text-price"},
 		{name: "first frame", role: "first_frame", operation: "image_to_video", price: "video-image-price"},
 		{name: "reference image", role: "reference", operation: "reference_to_video", price: "video-image-price"},
+		{name: "toolbox image with fixed ratio", role: "reference", requested: "image_to_video", operation: "image_to_video", price: "video-image-price"},
+		{name: "toolbox image and video", role: "reference", withVideo: true, requested: "reference_to_video", operation: "reference_to_video", price: "video-reference-price"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			req := WorkbenchTaskInput{Kind: WorkbenchKindVideo, Prompt: "Animate the subject", Model: "MiniMax-H3", ChannelID: "channel", Parameters: map[string]any{"resolution": "480P", "ratio": "16:9", "seconds": 15}}
+			req := WorkbenchTaskInput{Kind: WorkbenchKindVideo, Operation: tc.requested, Prompt: "Animate the subject", Model: "MiniMax-H3", ChannelID: "channel", Parameters: map[string]any{"resolution": "480P", "ratio": "16:9", "seconds": 15}}
 			if tc.role != "" {
 				req.References = []workbench.TaskReference{{ResourceID: "video-image", Kind: "image", Role: tc.role}}
+			}
+			if tc.withVideo {
+				req.References = append(req.References, workbench.TaskReference{ResourceID: "video-ref-1", Kind: "video", Role: "reference"})
 			}
 			resolved, err := s.workbenchDomain().ResolveTask("user", req)
 			if err != nil {
@@ -83,6 +90,11 @@ func TestCreateWorkbenchVideoTaskUsesReferenceModeAndPrice(t *testing.T) {
 			for index := range execution.ReferenceImages {
 				execution.ReferenceImages[index].URL = "https://media.example/frame.png"
 			}
+			for index := range execution.ReferenceVideos {
+				execution.ReferenceVideos[index].URL = "https://media.example/motion.mp4"
+			}
+			// The Seedance wire request forces adaptive only when sent a keyframe.
+			execution.Config.InterfaceType = string(model.ChannelInterfaceVolcengineArkSeedance25)
 			providerRequest := protocolRequestFromInput(execution)
 			if providerRequest.Operation != tc.operation {
 				t.Fatalf("provider operation = %q, want %q", providerRequest.Operation, tc.operation)
@@ -96,19 +108,17 @@ func TestCreateWorkbenchVideoTaskUsesReferenceModeAndPrice(t *testing.T) {
 					t.Fatalf("provider images = %+v, want role %q", providerRequest.Images, wantRole)
 				}
 			}
+			if tc.requested != "" && providerRequest.AspectRatio != "16:9" {
+				t.Fatalf("provider ratio = %q, want 16:9 for ordinary references", providerRequest.AspectRatio)
+			}
+			if tc.withVideo && (len(providerRequest.Videos) != 1 || providerRequest.Videos[0].Role != "reference_video") {
+				t.Fatalf("provider videos = %+v, want one video reference", providerRequest.Videos)
+			}
 			var order model.BillingOrder
 			if err := db.First(&order, "id = ?", task.BillingOrderID).Error; err != nil || order.PriceTierID != tc.price {
 				t.Fatalf("billing price = %q, error = %v, want %q", order.PriceTierID, err, tc.price)
 			}
 		})
-	}
-	referencePrice := &model.ChannelModelPriceTier{
-		ID: "video-reference-price", ChannelModelID: "video-model",
-		SelectorKey: `{"operation":"video_to_video"}`, SelectorJSON: `{"operation":"video_to_video"}`,
-		BillingMode: "fixed_request", UnitPriceMicrocredits: 20, PriceConfigured: true, Enabled: true,
-	}
-	if err := db.Create(referencePrice).Error; err != nil {
-		t.Fatal(err)
 	}
 	overLimit := WorkbenchTaskInput{
 		Kind: WorkbenchKindVideo, Prompt: "Animate the subject", Model: "MiniMax-H3", ChannelID: "channel",
@@ -132,10 +142,10 @@ func TestCreateWorkbenchVideoTaskUsesReferenceModeAndPrice(t *testing.T) {
 		t.Fatal("unsupported reference mode must fail admission")
 	}
 	var count int64
-	if err := db.Model(&model.Task{}).Count(&count).Error; err != nil || count != 3 {
+	if err := db.Model(&model.Task{}).Count(&count).Error; err != nil || count != 5 {
 		t.Fatalf("task count = %d, error = %v; rejected input must not create a task", count, err)
 	}
-	if err := db.Model(&model.BillingOrder{}).Count(&count).Error; err != nil || count != 3 {
+	if err := db.Model(&model.BillingOrder{}).Count(&count).Error; err != nil || count != 5 {
 		t.Fatalf("order count = %d, error = %v; rejected input must not create a billing order", count, err)
 	}
 }

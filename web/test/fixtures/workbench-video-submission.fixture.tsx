@@ -3,7 +3,7 @@ import { mock } from "bun:test";
 import { Window } from "happy-dom";
 import type { AiConfig } from "../../src/stores/use-config-store";
 import type { ModelQuoteRequest } from "../../src/services/api/logical-models";
-import type { GenerationTask } from "../../src/services/api/task-center";
+import type { CreateTaskInput, GenerationTask } from "../../src/services/api/task-center";
 import type { WorkbenchKind, WorkbenchTool } from "../../src/services/api/workbench";
 import type { Asset } from "../../src/stores/use-asset-store";
 const dom = new Window({ url: "http://localhost/" });
@@ -42,6 +42,7 @@ let config: AiConfig;
 mock.module("@/stores/use-config-store", () => ({ ...stores, useEffectiveConfig: () => config }));
 const api = await import("../../src/services/api/workbench");
 const requests: Parameters<typeof api.createWorkbenchTask>[0][] = [];
+const customRequests: CreateTaskInput[] = [];
 const history: Record<WorkbenchKind, GenerationTask[]> = { image: [], video: [] };
 let deleteRequests = 0;
 let failDeletion = false;
@@ -127,10 +128,20 @@ const { WorkbenchPage } = await import("../../src/pages/workbench/image-workbenc
 const remoteAssets = new Map<string, Asset>();
 const resourceUploads: string[] = [];
 let failAssetSave = false;
+let legacyRetryRequests = 0;
 const uploadUser = "workbench-upload-user";
 apiClient.defaults.adapter = async (config) => {
     const respond = (data: unknown, status = 200, msg = "OK") => ({ config, headers: {}, status, statusText: msg, data: { code: status === 200 ? 0 : status, data, msg } });
     assert.equal(config.headers.get("X-Canvas-Expected-User"), uploadUser);
+    if (config.url === "/tasks" && config.method === "post") {
+        customRequests.push(JSON.parse(config.data) as CreateTaskInput);
+        return respond(null, 400, "custom transport boundary reached");
+    }
+    if (config.url === "/tasks/legacy-keyframe") return respond(history.video.find((task) => task.id === "legacy-keyframe"));
+    if (config.url === "/tasks/legacy-keyframe/retry") {
+        legacyRetryRequests++;
+        return respond(null, 400, "legacy retry reached the server");
+    }
     if (config.url === "/resources" && config.method === "post") {
         assert.match(String(config.headers.get("X-Idempotency-Key")), /^workbench-upload:.+$/);
         const kind = config.data.get("kind");
@@ -169,7 +180,7 @@ async function checkUploadLibrary(host: HTMLElement, kind: WorkbenchKind) {
             : [new File(["video"], "motion.mp4", { type: "video/mp4" }), new File(["audio"], "voice.mp3", { type: "audio/mpeg" }), new File(["bad"], "invalid.mp3", { type: "audio/mpeg" })];
     const event = new dom.Event(kind === "image" ? "paste" : "drop", { bubbles: true, cancelable: true });
     Object.defineProperty(event, kind === "image" ? "clipboardData" : "dataTransfer", { value: { files, types: ["Files"] } });
-    const target = host.querySelector(kind === "image" ? ".wb-composer" : ".wb-frame-strip, .wb-ref-strip");
+    const target = host.querySelector(kind === "image" ? ".wb-composer" : ".wb-ref-strip");
     assert.ok(target);
 
     failAssetSave = kind === "image";
@@ -184,6 +195,18 @@ async function checkUploadLibrary(host: HTMLElement, kind: WorkbenchKind) {
         assert.equal(resourceUploads.length, uploadsBefore + files.length, "asset sync retry must reuse the uploaded file");
     } else {
         assert.match(host.textContent || "", /请移除上传失败的素材后重试/);
+        await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="移除invalid"]')!.click());
+        await act(async () => submit!());
+        const request = requests.pop();
+        assert.equal(request?.operation, "reference_to_video");
+        assert.equal(quotes.at(-1)?.intent.operation, "reference_to_video");
+        assert.deepEqual(
+            request?.references?.map((ref) => [ref.kind, ref.role]),
+            [
+                ["video", "reference"],
+                ["audio", "reference"],
+            ],
+        );
     }
 
     const removeReference = host.querySelector<HTMLButtonElement>(kind === "image" ? '[aria-label="移除cover.png"]' : '[aria-label="移除motion.mp4"]');
@@ -291,6 +314,40 @@ async function checkHistoryDeletion(host: HTMLElement, kind: WorkbenchKind) {
     dom.localStorage.removeItem(`yingce:workbench:v1:${uploadUser}:queue-collapsed`);
 }
 
+async function checkLegacyVideoRetry(host: HTMLElement) {
+    const now = new Date().toISOString();
+    const prompt = "旧首帧作品";
+    history.video = [
+        {
+            id: "legacy-keyframe",
+            type: "canvas_video",
+            model: "model",
+            operation: "image_to_video",
+            status: "failed",
+            prompt,
+            attempts: 1,
+            createdAt: now,
+            updatedAt: now,
+            inputJson: JSON.stringify({ workbench: { kind: "video", parameters: { ratio: "9:16" }, references: [{ kind: "image", resourceId: "legacy-image", role: "first_frame" }] } }),
+        },
+    ];
+    await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="刷新作品记录"]')!.click());
+    await act(async () => host.querySelector<HTMLButtonElement>(`.wb-queue-rail-thumb[aria-label="${prompt}"]`)!.click());
+    const retry = Array.from(host.querySelectorAll(".wb-stage-state-actions button")).find((button) => button.textContent?.trim() === "重新生成") as HTMLButtonElement | undefined;
+    assert.ok(retry);
+    resolveHandoff = undefined;
+    await act(async () => retry.click());
+    assert.equal(legacyRetryRequests, 0);
+    assert.ok(resolveHandoff);
+    await act(async () => resolveHandoff!("https://example.com/legacy.png"));
+    assert.ok(host.querySelector('img[alt="图片 1"]'));
+    await act(async () => submit!());
+    const request = requests.pop();
+    assert.equal(request?.operation, "image_to_video");
+    assert.deepEqual(request?.references, [{ kind: "image", resourceId: "legacy-image", role: "reference" }]);
+    assert.equal(request?.parameters?.ratio, "9:16");
+}
+
 setActiveUserScope(uploadUser);
 useUserStore.setState({
     user: { id: uploadUser, username: uploadUser, displayName: uploadUser, role: "user", status: "active" },
@@ -298,21 +355,22 @@ useUserStore.setState({
 });
 await initializeRemoteUserDataSession(uploadUser);
 try {
-    for (const { supportedAudio, handoff, frameRole } of [
+    for (const { supportedAudio, handoff, custom } of [
         { supportedAudio: false },
-        { supportedAudio: true, handoff: "/toolbox/video?ref=pet", frameRole: "first_frame" },
-        { supportedAudio: false, handoff: "/toolbox/video?ref=product&context=commerce", frameRole: "reference" },
+        { supportedAudio: true, handoff: "/toolbox/video?ref=pet" },
+        { supportedAudio: false, handoff: "/toolbox/video?ref=product&context=commerce" },
+        { supportedAudio: true, handoff: "/toolbox/video?ref=pet", custom: true },
     ]) {
         const protocol = "newapi-channel-2";
         const capability = defaultModelCapabilityConfig(protocol);
         capability.video!.duration = { selection: "enum", values: [5, 10], default: 5 };
-        capability.video!.ratios = ["16:9"];
+        capability.video!.ratios = ["16:9", "9:16"];
         capability.video!.defaultRatio = "16:9";
         capability.video!.resolutions = ["720p"];
         capability.video!.defaultResolution = "720p";
         capability.video!.generateAudio = { supported: supportedAudio, default: false };
         capability.video!.watermark = { supported: false, default: false };
-        if (frameRole === "reference") capability.video!.operations = ["text_to_video", "reference_to_video"];
+        capability.video!.operations = ["text_to_video", "image_to_video", "reference_to_video"];
         config = {
             ...stores.defaultConfig,
             videoGenerateAudio: "true",
@@ -322,7 +380,7 @@ try {
             channels: [
                 stores.createModelChannel({
                     id: "test",
-                    scope: "system",
+                    scope: custom ? "user" : "system",
                     baseUrl: "/api",
                     apiKey: "fixture-only",
                     models: ["model"],
@@ -330,7 +388,7 @@ try {
                 }),
             ],
         };
-        useCreationPreferencesStore.setState({ hydrated: true, preferences: { video: { seconds: "30", ratio: "21:9", videoQuality: "2K" } } });
+        useCreationPreferencesStore.setState({ hydrated: true, preferences: { video: { seconds: "30", ratio: handoff ? "9:16" : "21:9", videoQuality: "2K" } } });
         const host = document.createElement("div");
         document.body.append(host);
         const root = createRoot(host);
@@ -345,30 +403,46 @@ try {
             assert.ok(setPrompt);
             assert.ok(submit);
             assert.match(host.textContent || "", /我的作品/);
+            assert.doesNotMatch(host.textContent || "", /添加首帧|添加尾帧/);
+            assert.ok(host.querySelector('[aria-label="添加参考图（选填）"]'));
             assert.match(host.textContent || "", handoff?.includes("commerce") ? /展示商品细节/ : /猫咪眨眼/);
             if (!handoff) await checkQuickTemplates(host, "video");
             await act(async () => setPrompt!("测试提示词"));
             if (handoff) {
                 assert.ok(resolveHandoff);
-                const previousCount = requests.length;
+                const previousCount = requests.length + customRequests.length;
                 await act(async () => submit!());
-                assert.equal(requests.length, previousCount, "a pending handoff must not submit a text-only task");
+                assert.equal(requests.length + customRequests.length, previousCount, "a pending handoff must not submit a text-only task");
                 await act(async () => resolveHandoff!("https://example.com/photo.png"));
-                assert.ok(host.querySelector(frameRole === "first_frame" ? 'img[alt="参考图"]' : 'img[alt="商品图"]'));
+                assert.ok(host.querySelector(handoff.includes("commerce") ? 'img[alt="商品图"]' : 'img[alt="参考图"]'));
                 assert.match(host.textContent || "", /想让画面怎么动/);
             }
             await act(async () => submit!());
+            if (custom) {
+                const request = customRequests.pop();
+                assert.equal(request?.operation, "image_to_video");
+                const input = request?.input;
+                assert.equal(input?.metadata?.videoEditOperation, "image_to_video");
+                assert.equal(input?.metadata?.videoStartFrameNodeId, undefined);
+                assert.equal(input?.metadata?.videoEndFrameNodeId, undefined);
+                assert.equal(input?.referenceImages?.[0]?.role, "reference");
+                assert.equal(input?.config?.size, "9:16");
+                continue;
+            }
             const request = requests.pop();
             assert.ok(request, errors.join(";"));
-            const expected = { seconds: 5, ratio: "16:9", resolution: "720p" };
+            const expected = { seconds: 5, ratio: handoff ? "9:16" : "16:9", resolution: "720p" };
             assert.equal(request.parameters.seconds, expected.seconds);
             assert.equal(request.parameters.ratio, expected.ratio);
             assert.equal(request.parameters.resolution, expected.resolution);
             assert.equal(request.parameters.generateAudio, supportedAudio ? true : undefined);
             assert.equal(request.parameters.watermark, undefined);
-            if (frameRole) assert.equal(request.references?.[0]?.role, frameRole);
+            const mode = handoff ? "image_to_video" : "text_to_video";
+            assert.equal(request.operation, mode);
+            if (handoff) assert.equal(request.references?.[0]?.role, "reference");
             const quote = quotes.at(-1)!;
             assert.ok(quote);
+            assert.equal(quote.intent.operation, mode);
             assert.equal(quote.intent.options.videoSeconds, expected.seconds);
             assert.equal(quote.intent.options.size, expected.ratio);
             assert.equal(quote.intent.options.vquality, expected.resolution);
@@ -376,6 +450,7 @@ try {
             if (!handoff) {
                 await checkUploadLibrary(host, "video");
                 await checkHistoryDeletion(host, "video");
+                await checkLegacyVideoRetry(host);
             }
         } finally {
             await act(async () => root.unmount());

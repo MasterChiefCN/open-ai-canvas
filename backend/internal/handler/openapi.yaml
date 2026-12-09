@@ -5291,6 +5291,10 @@ paths:
                 ecommerceProjectId:
                   type: string
                   description: 电商工作台提交时关联当前用户的电商项目；服务端校验归属，并对新生成应用电商总开关，图片还需生图开关，视频还需电商视频与原视频开关。
+                operation:
+                  type: string
+                  enum: [text_to_video, image_to_video, reference_to_video, audio_to_video]
+                  description: 视频工具箱传入当前素材类型对应的操作。服务端复核操作及素材类型，所有输入均为普通参考素材。省略时按已有接口的素材角色推导。
                 toolId: { type: string }
                 presetId: { type: string }
                 prompt: { type: string, minLength: 1, maxLength: 32000 }

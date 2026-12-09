@@ -79,6 +79,7 @@ export type WorkbenchToolDirectory = {
 export type CreateWorkbenchTaskInput = {
     ecommerceProjectId?: string;
     kind: WorkbenchKind;
+    operation?: "text_to_video" | "image_to_video" | "reference_to_video" | "audio_to_video";
     toolId?: string;
     presetId?: string;
     workbench?: { kind: WorkbenchKind; toolId: string; presetId?: string };

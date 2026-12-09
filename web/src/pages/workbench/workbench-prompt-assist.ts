@@ -142,7 +142,6 @@ export async function generateWorkbenchPromptAssist(input: {
     const refNotes = readyRefs.map((item) => ({
         mention: `@${item.name}`,
         kind: item.kind,
-        role: item.role,
     }));
 
     const { systemPrompt, defaultIdea } = workbenchAssistInstructions(input.kind, input.commerce, input.maxChars);

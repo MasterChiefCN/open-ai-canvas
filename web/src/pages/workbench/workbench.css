@@ -604,7 +604,7 @@
     color: var(--wb-ink);
 }
 
-/* ---------- 素材条 & 视频首尾帧双关键帧连接器 ---------- */
+/* ---------- 参考素材条 ---------- */
 .wb-ref-strip {
     display: flex;
     align-items: stretch;
@@ -613,8 +613,7 @@
     padding: 2px 0;
     scrollbar-width: thin;
 }
-.wb-ref-strip.is-dragging,
-.wb-frame-strip.is-dragging {
+.wb-ref-strip.is-dragging {
     border-radius: var(--r-lg);
     box-shadow: inset 0 0 0 1.5px var(--wb-selected-line);
     background: color-mix(in srgb, var(--wb-selected-bg) 45%, transparent);
@@ -684,8 +683,7 @@
     font-size: var(--fs-label);
     text-align: center;
 }
-.wb-ref-remove,
-.wb-ref-role {
+.wb-ref-remove {
     position: absolute;
     border: 0;
     background: var(--wb-glass);
@@ -708,7 +706,7 @@
         opacity var(--wb-motion),
         background-color var(--wb-motion);
 }
-:is(.wb-ref, .wb-frame-slot):is(:hover, :focus-within) .wb-ref-remove {
+.wb-ref:is(:hover, :focus-within) .wb-ref-remove {
     opacity: 1;
 }
 .wb-ref-remove:hover {
@@ -718,22 +716,6 @@
     width: 12px;
     height: 12px;
     stroke-width: 2.2;
-}
-.wb-ref-role {
-    bottom: 4px;
-    left: 4px;
-    display: inline-flex;
-    align-items: center;
-    gap: 2px;
-    height: 20px;
-    padding: 0 4px 0 6px;
-    border-radius: var(--r-full);
-    font-size: var(--fs-label);
-    line-height: 1;
-}
-.wb-ref-role svg {
-    width: 10px;
-    height: 10px;
 }
 .wb-ref-tag {
     position: absolute;
@@ -821,142 +803,6 @@
     font-size: var(--fs-label);
     text-overflow: ellipsis;
     white-space: nowrap;
-}
-
-/* 视频首尾帧双槽位连接器 */
-.wb-frame-strip {
-    display: grid;
-    gap: var(--space-2);
-}
-.wb-frame-pair {
-    position: relative;
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-2);
-}
-.wb-frame-slot {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-    overflow: hidden;
-    border: 1px dashed var(--wb-line-strong);
-    border-radius: var(--r-lg);
-    background: color-mix(in srgb, var(--wb-panel) 75%, transparent);
-    transition:
-        border-color var(--wb-motion),
-        background-color var(--wb-motion);
-}
-.wb-frame-slot.is-filled {
-    border-style: solid;
-    border-color: var(--wb-line);
-    background: var(--wb-panel);
-}
-.wb-frame-slot.is-error {
-    border-color: var(--status-error);
-}
-.wb-frame-empty {
-    display: grid;
-    place-items: center;
-    align-content: center;
-    gap: 3px;
-    aspect-ratio: 16 / 10;
-    width: 100%;
-    padding: var(--space-2);
-    border: 0;
-    background: transparent;
-    color: var(--wb-ink-2);
-    text-align: center;
-    cursor: pointer;
-    transition:
-        background-color var(--wb-motion),
-        color var(--wb-motion);
-}
-.wb-frame-empty:hover {
-    background: var(--wb-hover);
-    color: var(--wb-ink);
-}
-.wb-frame-empty svg {
-    width: 17px;
-    height: 17px;
-    stroke-width: 1.75;
-}
-.wb-frame-empty strong {
-    font-size: var(--fs-caption);
-    font-weight: 500;
-}
-.wb-frame-empty small {
-    color: var(--wb-ink-3);
-    font-size: var(--fs-label);
-}
-.wb-frame-preview {
-    position: relative;
-    aspect-ratio: 16 / 10;
-    width: 100%;
-    overflow: hidden;
-    background: var(--wb-thumb);
-}
-.wb-frame-preview img {
-    display: block;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-}
-.wb-frame-label {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-2);
-    padding: 4px var(--space-2);
-    border-top: 1px solid color-mix(in srgb, var(--wb-line) 70%, transparent);
-    font-size: var(--fs-label);
-}
-.wb-frame-label strong {
-    color: var(--wb-ink);
-    font-weight: 600;
-}
-.wb-frame-label span {
-    color: var(--wb-ink-3);
-}
-.wb-frame-swap {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    z-index: 2;
-    display: grid;
-    place-items: center;
-    width: 28px;
-    height: 28px;
-    padding: 0;
-    border: 1px solid var(--wb-line-strong);
-    border-radius: var(--r-full);
-    background: var(--wb-panel);
-    color: var(--wb-ink-2);
-    box-shadow: var(--shadow-sm);
-    cursor: pointer;
-    translate: -50% -50%;
-    transition:
-        border-color var(--wb-motion),
-        color var(--wb-motion),
-        background-color var(--wb-motion);
-}
-.wb-frame-swap:hover:not(:disabled) {
-    border-color: var(--wb-selected-line);
-    color: var(--wb-ink);
-}
-.wb-frame-swap:disabled {
-    opacity: 0.45;
-    cursor: not-allowed;
-}
-.wb-frame-swap svg {
-    width: 13px;
-    height: 13px;
-}
-.wb-ref-extra-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px;
 }
 
 /* ---------- 底部 Dock：外露模型 + 高频参数条 + 主按钮 ---------- */
