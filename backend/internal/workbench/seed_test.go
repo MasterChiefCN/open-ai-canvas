@@ -1,6 +1,7 @@
 package workbench
 
 import (
+	"strings"
 	"testing"
 
 	"yingce/backend/internal/model"
@@ -16,8 +17,9 @@ func TestEnsureBuiltinCatalogPublishesImageAndVideoPresets(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(tools) == 0 {
-			t.Fatalf("no builtin %s tools", kind)
+		expected := map[string]int{KindImage: 40, KindVideo: 28}
+		if len(tools) != expected[kind] {
+			t.Fatalf("builtin %s tools=%d, want %d", kind, len(tools), expected[kind])
 		}
 		for _, tool := range tools {
 			if len(tool.Presets) != 3 {
@@ -36,6 +38,43 @@ func TestEnsureBuiltinCatalogPublishesImageAndVideoPresets(t *testing.T) {
 	}
 	if count < 2 {
 		t.Fatalf("tool count=%d", count)
+	}
+}
+
+func TestRetiredDramaToolsLeaveBothCatalogsAndCannotGenerate(t *testing.T) {
+	svc, db, _ := newWorkbenchTest(t)
+	admin := &model.User{ID: "admin", Role: model.UserRoleAdmin}
+	archived := []model.WorkbenchTool{
+		{ID: builtinCatalogID("tool/drama-color-script"), Kind: KindVideo, CategoryID: "enhancement", Name: "自定义色彩工具", Enabled: true},
+		{ID: "old-import", Kind: KindVideo, CategoryID: "short-video", Name: "自定义开场", Enabled: true, CapabilityJSON: `{"catalogSeedKey":"catalog-2026-10-drama-vertical-hook"}`},
+		{ID: "custom-drama", Kind: KindVideo, CategoryID: "short-video", Name: "短剧封面", Enabled: true},
+		{ID: "old-storyboard", Kind: KindVideo, CategoryID: "storyboard", Name: "分镜", Enabled: true},
+	}
+	active := model.WorkbenchTool{ID: "generic-video", Kind: KindVideo, CategoryID: "short-video", Name: "参考图轻动作", Enabled: true}
+	for _, item := range append(archived, active) {
+		if err := db.Create(&item).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, item := range archived {
+		if _, err := svc.ResolveTask("user", TaskInput{Kind: KindVideo, ToolID: item.ID, Prompt: "test"}); err == nil || !strings.Contains(err.Error(), "未开放") {
+			t.Fatalf("retired tool %q was not rejected: %v", item.ID, err)
+		}
+	}
+	if err := svc.SetToolEnabled(admin, archived[0].ID, true); err == nil {
+		t.Fatal("retired tool could be republished")
+	}
+	public, err := svc.PublicTools(KindVideo)
+	if err != nil || len(public) != 1 || public[0].ID != active.ID {
+		t.Fatalf("public catalog = %#v, %v", public, err)
+	}
+	tools, err := svc.AdminTools(admin, "")
+	if err != nil || len(tools) != 1 || tools[0].ID != active.ID {
+		t.Fatalf("admin catalog = %#v, %v", tools, err)
+	}
+	var count int64
+	if err := db.Model(&model.WorkbenchTool{}).Count(&count).Error; err != nil || count != int64(len(archived)+1) {
+		t.Fatalf("existing records were changed: %d, %v", count, err)
 	}
 }
 

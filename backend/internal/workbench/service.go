@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -145,6 +146,7 @@ func (s *Service) PublicTools(kind string) ([]ToolView, error) {
 	if err != nil {
 		return nil, err
 	}
+	tools = slices.DeleteFunc(tools, isRetiredWorkbenchTool)
 	presetsByTool, err := s.repo.WorkbenchEnabledPresetsForTools(toolIDs(tools))
 	if err != nil {
 		return nil, err
@@ -173,6 +175,7 @@ func (s *Service) AdminTools(actor *model.User, kind string) ([]ToolView, error)
 	if err != nil {
 		return nil, err
 	}
+	tools = slices.DeleteFunc(tools, isRetiredWorkbenchTool)
 	views := make([]ToolView, 0, len(tools))
 	for _, item := range tools {
 		presets, err := s.repo.WorkbenchPresets(item.ID, false)
@@ -216,7 +219,7 @@ func (s *Service) UpdateTool(actor *model.User, id string, req ToolInput) (*Tool
 	if err := s.requireAdmin(actor); err != nil {
 		return nil, err
 	}
-	before, err := s.repo.WorkbenchTool(id)
+	before, err := s.editableTool(id)
 	if err != nil {
 		return nil, err
 	}
@@ -249,7 +252,7 @@ func (s *Service) SetToolEnabled(actor *model.User, id string, enabled bool) err
 	if err := s.requireAdmin(actor); err != nil {
 		return err
 	}
-	item, err := s.repo.WorkbenchTool(id)
+	item, err := s.editableTool(id)
 	if err != nil {
 		return err
 	}
@@ -273,7 +276,7 @@ func (s *Service) CreatePreset(actor *model.User, req PresetInput) (*PresetView,
 	if err := s.requireAdmin(actor); err != nil {
 		return nil, err
 	}
-	tool, err := s.repo.WorkbenchTool(strings.TrimSpace(req.ToolID))
+	tool, err := s.editableTool(strings.TrimSpace(req.ToolID))
 	if err != nil {
 		return nil, err
 	}
@@ -299,6 +302,9 @@ func (s *Service) UpdatePreset(actor *model.User, id string, req PresetInput) (*
 	}
 	before, err := s.repo.WorkbenchPreset(id)
 	if err != nil {
+		return nil, err
+	}
+	if _, err := s.editableTool(before.ToolID); err != nil {
 		return nil, err
 	}
 	item, err := normalizePreset(req)
@@ -328,7 +334,7 @@ func (s *Service) SetPresetEnabled(actor *model.User, id string, enabled bool) e
 	if err != nil {
 		return err
 	}
-	if _, err := s.repo.WorkbenchTool(item.ToolID); err != nil {
+	if _, err := s.editableTool(item.ToolID); err != nil {
 		return err
 	}
 	before := item.Enabled
@@ -496,6 +502,9 @@ func normalizeTool(req ToolInput) (*model.WorkbenchTool, error) {
 	item.CapabilityJSON, err = optionalJSONObject(req.Capability)
 	if err != nil {
 		return nil, fmt.Errorf("capability: %w", err)
+	}
+	if isRetiredWorkbenchTool(*item) {
+		return nil, kernel.BadAuthRequest("工作台目录已移除短剧工具")
 	}
 	item.GuideJSON, err = optionalJSONObject(req.Guide)
 	if err != nil {

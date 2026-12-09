@@ -101,7 +101,7 @@ func (s *Service) ResolveTask(userID string, req TaskInput) (*TaskResolution, er
 	if toolID != "" {
 		var err error
 		tool, preset, err = s.repo.WorkbenchToolAndPreset(toolID, presetID, true)
-		if err != nil {
+		if err != nil || isRetiredWorkbenchTool(*tool) {
 			return nil, kernel.BadAuthRequest("工具或预设未开放")
 		}
 		if tool.Kind != req.Kind {

@@ -7,7 +7,6 @@ const imageRefs = {
   food: "faaedd952b3fb5f5141b57fbe18c02af",
   tech: "ea777fa92a86a9ecd2b799e182717d86",
   man: "ef87854ec79c91ed743193983e186604",
-  elder: "c3525b35c1a87bbbe4f4301b26ef096e",
   city: "bc835fd14e7418c6e2c9f7c9f2d3da54",
   interior: "e5727d30e239f25cc01dcdb9b275c847",
   forest: "dd1b57b5a50cc97d9a4aba408af4cc97",
@@ -20,12 +19,6 @@ const sources = {
     "https://github.com/xianyu110/ecommerce-image-skills",
     "https://www.reddit.com/r/comfyui/comments/1u783i6/built_a_product_catalog_photo_generator_with_3/",
     "https://www.reddit.com/r/comfyui/comments/1o2a3yu/looking_for_a_workflow_to_create_product/",
-  ],
-  drama: [
-    "https://github.com/zenstory-ai/drama-skills",
-    "https://github.com/xixihhhh/ai-short-drama-skill",
-    "https://github.com/openlark/skills/tree/main/skills/storyboard-prompt-generator",
-    "https://github.com/agentara/skills/tree/main/skills/aigc/video-storyboard",
   ],
   video: [
     "https://help.runwayml.com/hc/en-us/articles/39789879462419-Gen-4-Video-Prompting-Guide",
@@ -73,35 +66,6 @@ image|ecommerce|product-size-context|商品尺寸参照图|通过常见物体或
 image|ecommerce|product-collection-grid|商品系列陈列图|为同一系列商品生成统一背景、间距和阴影的整齐组合陈列，避免产品互相遮挡|系列商品图||product
 image|ecommerce|beauty-flatlay|美妆平铺组合图|俯拍排布产品、包装和少量真实配件，保持每件商品标签方向与外观清楚|美妆商品图|配件参考|beauty
 image|ecommerce|food-ingredient-story|食品原料故事图|以产品和已知原料构建清晰静物叙事，不添加配方中未确认的成分或健康承诺|食品商品图|原料参考图|food
-image|drama-character|drama-character-bible|短剧角色定妆立绘|建立可复用的角色外貌锚点：年龄感、脸型、发型、肤色、体态与服装层次固定|角色参考图|服装参考图|man
-image|drama-character|drama-turnaround|短剧角色四视图|同一角色生成正面、侧面、背面和四分之三角度，发型、服装、体型和配件一致|角色参考图|服装/道具参考|elder
-image|drama-character|drama-expression-sheet|短剧角色表情表|为同一角色生成克制的喜怒惊疑等表情变化，保持脸部身份、发型、年龄与服装不漂移|角色定妆图||fashion
-image|drama-character|drama-costume-variants|短剧角色服装变体|为角色设计指定剧情阶段的服装方案，只改变服装与配件，保留角色身份和时代设定|角色定妆图|服装方向参考|elder
-image|drama-character|drama-prop-turnaround|短剧关键道具三视图|生成关键道具正侧背与细节参考，锁定形状、材质、磨损、握持方式和剧情状态|道具参考图||film
-image|drama-scene|drama-location-master|短剧场景空间母版|建立场景空间母版，明确入口、窗口、主要家具、主光方向和可表演区域|场景参考图|美术风格参考|interior
-image|drama-scene|drama-location-coverage|短剧场景多角度|从同一空间生成全景、反打和侧面角度，门窗位置、地标、光线方向与空间轴线保持一致|场景母版|镜头角度参考|city
-image|drama-scene|drama-time-variants|短剧场景昼夜变体|同一场景切换清晨/夜晚/雨天等指定时段，只改变时间氛围，空间布局和地标固定|场景母版|时间气氛参考|forest
-image|storyboard|drama-storyboard-grid|短剧九宫格分镜|把一段已确认剧情拆为九格关键帧，每格单一动作、机位和情绪节点，人物造型连续|剧本/分镜文字|角色与场景参考|film
-image|storyboard|drama-keyframe|短剧镜头关键帧|生成单镜头首帧构图，明确主体位置、视线、手部、持物、景别和画面左右关系|镜头描述|角色/场景参考|city
-image|storyboard|drama-blocking-two-shot|短剧双人调度图|呈现双人站位和视线方向，明确画面左/右、前景/后景与摄影轴线，方便连续拍摄|角色参考图|场景母版|interior
-image|storyboard|drama-over-shoulder|短剧过肩反打关键帧|生成对话过肩镜头，保持视线轴线、人物相对位置、焦平面和背景地标一致|角色参考图|上一镜关键帧|interior
-image|storyboard|drama-continuity-repair|短剧分镜连续性修复|依据上一镜结束状态修正本镜起始状态，锁定服装、伤痕、道具手别、视线和空间方向|上一镜帧|当前镜头草图|film
-image|drama-character|drama-identity-lock|短剧角色一致性参考|把多张角色参考整合为一份稳定外貌锚点，明确必须保持的脸型、发型、服装和年龄感|角色多角度图||man
-image|drama-character|drama-wardrobe-ledger|短剧服装连续性图|按剧情阶段展示服装状态与可变项，固定角色身份、主色、发型和配件|角色图|服装状态参考|elder
-image|drama-scene|drama-weather-continuity|短剧天气光线连续性|为同一场景制作指定天气与主光方向的镜头参考，雨量、地面湿度和光源位置连续|场景参考图|天气氛围参考|city
-image|drama-character|drama-period-costume|年代短剧角色造型|按明确年代与身份生成角色造型参考，服装版型、发型、配饰和妆容避免混搭时代|角色参考图|年代服饰参考|elder
-image|drama-scene|drama-modern-suspense-set|现代悬疑短剧场景|设计可拍摄的悬疑室内场景，明确出口、遮挡物、光源和关键线索位置|场景参考图|线索道具图|interior
-image|short-video|drama-romance-poster|短剧情感封面海报|生成适合竖屏分发的情感短剧封面构图，人物关系清楚，标题区域留白，不生成文字|角色定妆图|气氛参考图|fashion
-image|storyboard|drama-reveal-closeup|短剧反转揭示特写|为剧情揭示瞬间构建可读的面部特写，控制视线、微表情、景深和关键道具露出|角色参考图|线索道具图|man
-image|storyboard|script-to-storyboard|短剧剧本转分镜画面|按已确认剧本逐镜生成可制作的关键帧，包含景别、动作起止、视线与道具状态|剧本片段|角色/场景资产|film
-image|storyboard|comic-drama-panels|漫剧分格画面|将单个剧情节拍拆为连贯漫画格，统一人物造型、阅读顺序和光色，不在画面内生成气泡字|角色设定图|分镜脚本|film
-image|drama-scene|drama-set-extension|短剧场景横向扩展|扩展原场景画布供竖屏/横屏裁切，建筑结构、光源方向和地标连续，不增加剧情信息|场景母版||forest
-image|storyboard|drama-clue-insert|短剧线索道具插入帧|生成手部与线索道具特写，明确左右手、握持方式、道具朝向与景深焦点|角色参考图|道具参考图|film
-image|drama-character|drama-ensemble-lineup|短剧群像关系站位|按人物关系生成群像定妆站位，身高比例、服装身份差异和画面层次清晰|角色参考图|场景参考图|man
-image|drama-character|drama-power-pose|短剧人物气场立绘|用体态、视线、服装輪廓和机位体现角色权力关系，避免改变已锁定的面部身份|角色定妆图|姿态参考图|elder
-image|short-video|drama-opening-cover|短剧开篇竖屏封面|突出主角与本集冲突信息的视觉焦点，竖屏安全区留白，不生成标题和平台标识|角色定妆图|本集情绪参考|city
-image|drama-scene|drama-location-redress|短剧场景陈设变体|在不改变空间结构的前提下更换指定年代/剧情阶段的陈设，固定门窗、轴线和摄影地标|场景母版|陈设参考|interior
-image|enhancement|drama-color-script|短剧色彩风格帧|为一集建立统一色彩与光影参考，肤色自然、主色克制，并保留各场景可辨识度|已有关键帧|色彩方向参考|film
 image|people|portrait-realism|人物写真真实感增强|修复人像光影、发丝与皮肤细节，保留原人物身份、年龄、肤色和自然纹理|人像原图||fashion
 image|scene|background-replace|人物/商品换背景|只替换背景并匹配透视、接触阴影和环境光，主体结构与细节保持不变|主体原图|目标背景图|interior
 image|enhancement|image-restoration|图片修复与清晰化|提升清晰度、去除压缩噪点并恢复边缘，不重画文字、商标、五官或商品结构|待修复图片||film
@@ -129,27 +93,6 @@ video|ecommerce|product-end-card-motion|商品广告收尾停留|镜头轻微推
 video|ecommerce|spotlight-packshot|商品聚光棚拍动态|背景保持静止，柔和聚光从侧面扫过商品表面并结束于均匀主光，商品不旋转变形|商品首帧||product
 video|ecommerce|product-compare-motion|商品前后状态对照镜头|按用户提供的两种真实状态做平稳左右对照，不添加性能结论、数值或未经证实的效果|状态A首帧|状态B参考图|tech
 video|ecommerce|product-360-still|单品静帧转展示视频|以商品原图为首帧，只做缓慢镜头环绕/推拉与灯光变化，严禁重绘商品细节|商品首帧|商品参考图|product
-video|drama-character|drama-character-entrance|短剧主角入场镜头|角色从画面边缘走入并在指定地标前停下，服装、发型、持物和画面方向连续|镜头首帧|角色定妆图|man
-video|storyboard|drama-single-dialogue|短剧单人对白镜头|角色说出一小句台词并完成一个微表情，视线固定在画外对手方向，镜头缓慢推近|镜头首帧|角色参考图|elder
-video|storyboard|drama-reaction-closeup|短剧反应特写|角色听到信息后先保持静止再出现克制的表情变化，目光落点清晰，机位稳定|镜头首帧|角色定妆图|fashion
-video|storyboard|drama-two-person-dialogue|短剧双人对话调度|两人按首帧左右位置进行一轮简短交流，只移动说话者的视线与轻微手势，摄影轴线不变|双人首帧|角色参考图|interior
-video|storyboard|drama-ots-reverse|短剧过肩反打镜头|从肩后轻微移焦至对手反应，保持视线方向、前后景和人物站位与参考镜头一致|过肩首帧|反打构图参考|interior
-video|drama-character|drama-walk-up-turn|短剧人物走近回身|角色向镜头走两步并在标记处回身，动作单一连贯，服饰、手中道具与背景地标锁定|角色首帧|场景母版|city
-video|storyboard|drama-clue-reveal|短剧线索揭示镜头|镜头由人物视线平移至关键道具并停留，线索保持可读，手部和道具位置不跳变|线索首帧|道具参考图|film
-video|storyboard|drama-hand-insert|短剧手部道具特写|手从画面边缘拿起指定物件并翻转一次，左右手和握持关系正确，镜头保持近景|手部首帧|道具参考图|film
-video|drama-scene|drama-rain-window|短剧雨窗氛围镜头|窗外雨滴缓慢滑落，室内角色仅有轻微呼吸动作，灯光方向、窗框和空间布局保持不变|场景首帧|角色参考图|city
-video|drama-scene|drama-night-establishing|短剧夜景建立镜头|镜头沿街道缓慢前移建立地点，招牌不生成可读文字，地标、天气和光源位置稳定|场景首帧|地点参考图|city
-video|drama-scene|drama-corridor-follow|短剧走廊跟拍镜头|镜头从角色身后平稳跟随其沿走廊前行，门窗顺序与空间纵深连续，不穿越墙体|走廊首帧|角色参考图|interior
-video|storyboard|drama-look-back|短剧悬念回望镜头|角色听见画外声后停步并缓慢回头，表情克制，机位与视线落点清晰|镜头首帧|角色定妆图|elder
-video|storyboard|drama-flashback-transition|短剧回忆转场镜头|以一次柔和曝光/焦点变化进入回忆画面，不改变角色身份，转场前后动作衔接清楚|当前镜头首帧|回忆场景参考|film
-video|drama-character|drama-romance-meet|短剧情感相遇镜头|两位角色在同一空间短暂停步并交换视线，动作自然克制，人物位置和背景关系稳定|双人首帧|角色参考图|fashion
-video|storyboard|drama-confrontation|短剧对峙调度镜头|两人保持安全距离进行克制对峙，仅有一步靠近或手势变化，摄影轴线与地标不变|双人首帧|场景母版|interior
-video|drama-character|drama-fantasy-reveal|短剧奇幻角色揭示|镜头缓慢揭示角色轮廓与环境光效，角色面部、服饰和身体结构不改变，动作单一|角色首帧|风格参考图|forest
-video|storyboard|drama-keyframe-animation|短剧关键帧图生视频|将关键帧里的一个明确动作扩展成短镜头，保持角色、服装、道具、场景和机位连续|冻结关键帧|角色/场景参考|film
-video|storyboard|drama-first-last-frame|短剧首尾帧过渡|严格从指定首帧移动到指定尾帧，只补足两帧间合理动作，不新增人物或改变道具状态|首帧|尾帧|city
-video|short-video|drama-vertical-hook|竖屏短剧开场钩子|用一个清晰动作和快速建立的情绪焦点抓住前三秒，主体处在竖屏安全区，背景信息简洁|开场首帧|角色参考图|man
-video|storyboard|drama-lipsync-line|短剧单句口型表演|角色对镜头外对象说出指定短句，嘴部动作自然，台词不扩写，表情与角色设定一致|对白首帧|角色/音色说明|elder
-video|drama-scene|drama-ending-hold|短剧结尾悬念停帧|角色完成一个克制动作后停留在悬念构图，镜头稳定保持结尾画面，不自行揭示答案|结尾首帧|角色/道具参考|film
 video|short-video|image-to-video-motion|参考图轻动作动画|保留参考图构图与主体身份，仅添加呼吸、微风或轻微镜头运动等一种低幅度动作|参考首帧|运动參考视频|forest
 video|scene|flower-motion-study|花植轻风运镜|以花朵近景为主体，微风带动花瓣和叶片轻轻摆动，镜头缓慢侧移并保持柔和自然光|花植首帧|运动参考视频|forest
 video|scene|environment-reveal|环境空间揭示视频|从局部平稳移动到完整空间全景，建筑结构、地标、透视和光源方向保持连贯|环境首帧|空间参考图|interior
@@ -167,7 +110,6 @@ const imageUrls: Record<string, string> = {
   food: "https://images.unsplash.com/photo-1546549032-9571cd6b27df",
   tech: "https://images.unsplash.com/photo-1606220945770-b5b6c2c55bf1",
   man: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e",
-  elder: "https://images.unsplash.com/photo-1506794778202-cad84cf45f1d",
   city: "https://images.unsplash.com/photo-1519608487953-e999c86e7455",
   interior: "https://images.unsplash.com/photo-1600210492486-724fe5c67fb0",
   forest: "https://images.unsplash.com/photo-1448375240586-882707db888b",
@@ -176,9 +118,8 @@ const imageUrls: Record<string, string> = {
 
 const tools = rows.map(([kind, categoryId, key, name, focus, inputOne, inputTwo, sampleKey], index) => {
   const sampleResourceId = imageIds[sampleKey] || imageIds.product;
-  const drama = categoryId.startsWith("drama-") || categoryId === "storyboard";
   const video = kind === "video";
-  const keywords = [...new Set([name, categoryId, drama ? "短剧" : "电商", video ? "图生视频" : "生图", ...focus.split(/[，、； ]/).filter((word) => word.length > 1).slice(0, 8)])].slice(0, 20);
+  const keywords = [...new Set([name, categoryId, "电商", video ? "图生视频" : "生图", ...focus.split(/[，、； ]/).filter((word) => word.length > 1).slice(0, 8)])].slice(0, 20);
   const slots = [{
     key: "reference-main", name: inputOne, mediaTypes: [inputOne.includes("视频") ? "video" : "image"], resourceKind: "asset", minCount: 1, maxCount: 4, required: true,
     coverResourceId: sampleResourceId, sampleResourceId,
@@ -187,13 +128,12 @@ const tools = rows.map(([kind, categoryId, key, name, focus, inputOne, inputTwo,
     key: "reference-support", name: inputTwo, mediaTypes: [inputTwo.includes("视频") ? "video" : "image"], resourceKind: "asset", minCount: 0, maxCount: 4, required: false,
     coverResourceId: sampleResourceId, sampleResourceId,
   });
-  const imagePrompt = `以参考图1为主体外观与身份的唯一依据，${focus}。保持主体结构、颜色、比例、材质和可见细节稳定；参考图2仅用于其对应的场景/姿态/风格，不得覆盖主体特征。采用清晰的主体层级、可信透视、自然光影与真实接触关系。画面不生成文字、价格、水印、虚构品牌或未提供的产品信息；输出干净、可用于商业创作的${drama ? "短剧资产/分镜参考" : "电商视觉"}。`;
+  const imagePrompt = `以参考图1为主体外观与身份的唯一依据，${focus}。保持主体结构、颜色、比例、材质和可见细节稳定；参考图2仅用于其对应的场景/姿态/风格，不得覆盖主体特征。采用清晰的主体层级、可信透视、自然光影与真实接触关系。画面不生成文字、价格、水印、虚构品牌或未提供的产品信息；输出干净、可用于商业创作的电商视觉。`;
   const videoPrompt = `单镜头短片，${focus}。${inputOne}决定主体身份与首帧构图；若有第二参考，只用于对应动作/风格。按“起始状态→一个清晰动作→稳定结束状态”连续演完，镜头运动克制且明确，主体脸、服装、商品结构、道具手别、空间轴线与光源方向全程一致。动作幅度真实，背景不跳变，不新增人物/物件/文字，不发生形变、闪烁或瞬移；结尾停留约1秒，便于剪辑。`;
-  const referenceList = drama ? sources.drama : sources.ecommerce;
   const guideLines = [
     `准备：上传${inputOne}${inputTwo ? `；可补充${inputTwo}` : ""}。先选定主体/角色锁定信息，再填写本次${video ? "动作与机位" : "构图、光线和风格"}要求。`,
     `生成：${focus}。每次只改一个变量；涉及同一 SKU/角色/场景的多张图时，复用相同参考并把身份锚点原样带入。`,
-    `验收：检查${drama ? "脸/服装/持物/视线/轴线/场景地标连续性" : "商品轮廓/颜色/包装文字/配件/比例/阴影真实性"}；不确定的规格、卖点和文字留空交给后期核实。`,
+    `验收：检查商品轮廓/颜色/包装文字/配件/比例/阴影真实性；不确定的规格、卖点和文字留空交给后期核实。`,
   ];
   const imageExampleText = `Unsplash 风格参考照片（不是本工具生成结果）。素材源：${imageUrls[sampleKey] || imageUrls.product}；用于展示输入/构图方向，实际结果需以所选模型生成为准。`;
   const presets = video ? [
@@ -232,7 +172,7 @@ const tools = rows.map(([kind, categoryId, key, name, focus, inputOne, inputTwo,
       inputHint: `${inputOne}${inputTwo ? `；可选${inputTwo}` : ""}。${focus}`.slice(0, 500),
       lines: guideLines,
       resultExample,
-      researchSources: [...referenceList, ...(video ? sources.video : [])],
+      researchSources: [...sources.ecommerce, ...(video ? sources.video : [])],
       sampleDisclosure: "示例图片来自 Unsplash，已导入本平台资源；均为风格/输入参考，不宣称是模型生成输出。提示词为结合开源工作流与官方指南整理的可编辑模板。",
     },
     presets,
@@ -245,11 +185,10 @@ const payload = {
   counts: { total: tools.length, image: tools.filter((tool) => tool.kind === "image").length, video: tools.filter((tool) => tool.kind === "video").length },
   sourceNotes: [
     "GitHub/ecommerce-skills：商品白底、上身、多角度、套图一致性与细节场景工作流。",
-    "GitHub/zenstory-ai/drama-skills：故事资产、角色/场景锁定、分镜冻结、单镜视频提示词与连续性检查。",
     "Runway Gen-4 与 Google Veo 官方提示指南：主体动作、场景、景别、镜头运动、光线/氛围与单镜头迭代。",
     "Reddit/ComfyUI 社区经验仅作为低权重补充；商品主图/品牌标签必须用实物图人工核验。",
   ],
-  sources: [...new Set([...sources.ecommerce, ...sources.drama, ...sources.video])],
+  sources: [...new Set([...sources.ecommerce, ...sources.video])],
   sampleImageSources: Object.fromEntries(Object.entries(imageUrls).map(([key, url]) => [key, `${url}?auto=format&fit=crop&w=720&q=82`])),
   tools,
 };
