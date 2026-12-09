@@ -1,5 +1,5 @@
 import { Button } from "antd";
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleAlert, Clapperboard, Copy, Download, ImageOff, ImagePlus, LoaderCircle, Maximize2, Plus, RefreshCw, RotateCcw, SquarePen, Star } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleAlert, Clapperboard, Copy, Download, ImageOff, ImagePlus, LayoutGrid, LoaderCircle, Maximize2, Moon, RefreshCw, RotateCcw, Sparkles, Square, SquarePen, Star, Sun } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import { SegmentedControl } from "@/components/ui/base/segmented-control/segmented-control";
@@ -11,7 +11,7 @@ import type { WorkbenchKind, WorkbenchTool } from "@/services/api/workbench";
 import type { WorkbenchOutput } from "./workbench-batches";
 import { SceneGlyph } from "./workbench-composer";
 import type { GalleryActions, GalleryBatch } from "./workbench-gallery";
-import { isCommerceWorkbenchTool, WORKBENCH_TEMPLATE_BATCH_SIZE, workbenchTemplateBatch } from "./workbench-presets";
+import { isCommerceWorkbenchTool, WORKBENCH_TEMPLATE_BATCH_SIZE, workbenchSceneTone, workbenchTemplateBatch } from "./workbench-presets";
 import { sceneRequirement, WorkbenchSceneGrid } from "./workbench-scene-library";
 
 export type WorkbenchStageTab = "preview" | "scenes" | "favorites";
@@ -58,6 +58,8 @@ export function WorkbenchStage({
     onNewDraft: () => void;
 }) {
     const [promptOpen, setPromptOpen] = useState(false);
+    const [viewMode, setViewMode] = useState<"grid" | "single">("grid");
+    const [backdrop, setBackdrop] = useState<"matte" | "darkroom">(kind === "image" ? "matte" : "darkroom");
     const [failedOutputKeys, setFailedOutputKeys] = useState<ReadonlySet<string>>(() => new Set());
     const [quickTemplates, setQuickTemplates] = useState<WorkbenchTool[]>([]);
     const templatePool = useMemo(() => tools.filter((tool) => tool.kind === kind && !isCommerceWorkbenchTool(tool)), [kind, tools]);
@@ -68,7 +70,12 @@ export function WorkbenchStage({
 
     useEffect(() => {
         setPromptOpen(false);
+        setViewMode("grid");
     }, [selectedBatch?.key]);
+
+    useEffect(() => {
+        setBackdrop(kind === "image" ? "matte" : "darkroom");
+    }, [kind]);
 
     const favoriteBatches = batches.filter((batch) => favoriteKeys.has(batch.key));
     const outputs = selectedBatch?.outputs || [];
@@ -88,6 +95,9 @@ export function WorkbenchStage({
         const activeProgress = firstActiveTile?.type === "active" && firstActiveTile.task.status !== "queued" ? Math.round(firstActiveTile.task.progress || 0) : 0;
         const activeLabel = firstActiveTile?.type === "active" ? (firstActiveTile.task.status === "queued" ? "排队中" : firstActiveTile.task.stage || "生成中") : "正在提交";
 
+        const isMultiImage = kind === "image" && batch.outputs.length > 1;
+        const showGrid = isMultiImage && viewMode === "grid";
+
         return (
             <div className="wb-stage-detail">
                 <header className="wb-stage-meta">
@@ -102,22 +112,38 @@ export function WorkbenchStage({
                         ))}
                     </div>
                     <div className="wb-stage-meta-actions">
+                        {isMultiImage ? (
+                            <div className="wb-stage-view-toggle" role="group" aria-label="切换浏览模式">
+                                <button type="button" className={cn("wb-stage-toggle-btn", viewMode === "grid" && "is-active")} aria-pressed={viewMode === "grid"} onClick={() => setViewMode("grid")}>
+                                    <LayoutGrid />
+                                    <span>网格</span>
+                                </button>
+                                <button type="button" className={cn("wb-stage-toggle-btn", viewMode === "single" && "is-active")} aria-pressed={viewMode === "single"} onClick={() => setViewMode("single")}>
+                                    <Square />
+                                    <span>单图</span>
+                                </button>
+                            </div>
+                        ) : null}
+                        {kind === "image" && batch.outputs.length ? (
+                            <Tooltip title={backdrop === "matte" ? "切换暗房深底预览" : "切换雾面画室浅底"}>
+                                <button type="button" className="wb-icon-button" data-icon-only aria-label="切换画布底色" onClick={() => setBackdrop((value) => (value === "matte" ? "darkroom" : "matte"))}>
+                                    {backdrop === "matte" ? <Moon /> : <Sun />}
+                                </button>
+                            </Tooltip>
+                        ) : null}
                         {batch.prompt ? (
                             <button type="button" className="wb-stage-link" onClick={() => setPromptOpen((value) => !value)}>
                                 <span>{promptOpen ? "收起提示词" : "查看提示词"}</span>
                                 {promptOpen ? <ChevronUp /> : <ChevronDown />}
                             </button>
                         ) : null}
-                        {currentOutput ? (
+                        {currentOutput && !showGrid ? (
                             <Tooltip title="全屏查看大图与详细参数">
                                 <button type="button" className="wb-icon-button" data-icon-only aria-label="全屏预览" onClick={() => actions.openOutput(batch, currentOutput)}>
                                     <Maximize2 />
                                 </button>
                             </Tooltip>
                         ) : null}
-                        <Button size="small" icon={<Plus className="size-3.5" />} onClick={onNewDraft}>
-                            继续创作
-                        </Button>
                     </div>
                 </header>
 
@@ -131,92 +157,181 @@ export function WorkbenchStage({
                 ) : null}
 
                 {batch.outputs.length && currentOutput ? (
-                    <>
-                        <div className="wb-stage-canvas">
-                            {failedOutputKeys.has(currentOutput.key) ? (
-                                <div className="wb-stage-state">
-                                    <ImageOff />
-                                    <strong>预览暂时不可用</strong>
-                                    <small>文件可能仍在同步或已被清理，可尝试刷新或重新生成。</small>
+                    showGrid ? (
+                        <>
+                            <div className="wb-stage-grid-wrap" data-backdrop={backdrop}>
+                                <div className="wb-stage-grid" data-count={Math.min(outputs.length, 4)}>
+                                    {outputs.map((item, idx) => (
+                                        <div
+                                            key={item.key}
+                                            className={cn("wb-stage-grid-item", item.key === currentOutput.key && "is-selected")}
+                                            role="button"
+                                            tabIndex={0}
+                                            aria-label={`查看第 ${idx + 1} 张结果`}
+                                            onClick={() => {
+                                                onSelectOutputKey(item.key);
+                                                setViewMode("single");
+                                            }}
+                                            onKeyDown={(event) => {
+                                                if (event.target !== event.currentTarget) return;
+                                                if (event.key === "Enter" || event.key === " ") {
+                                                    event.preventDefault();
+                                                    onSelectOutputKey(item.key);
+                                                    setViewMode("single");
+                                                }
+                                            }}
+                                        >
+                                            {failedOutputKeys.has(item.key) ? (
+                                                <div className="wb-stage-state">
+                                                    <ImageOff />
+                                                    <small>预览不可用</small>
+                                                </div>
+                                            ) : (
+                                                <img src={item.thumbUrl || item.url} alt={batch.prompt.slice(0, 40) || `生成结果 ${idx + 1}`} loading="lazy" onError={() => setFailedOutputKeys((current) => new Set(current).add(item.key))} />
+                                            )}
+                                            <span className="wb-stage-grid-index">#{idx + 1}</span>
+                                            <span className="wb-stage-grid-scrim" aria-hidden />
+                                            <div className="wb-stage-grid-actions" onClick={(event) => event.stopPropagation()}>
+                                                <Tooltip title="下载原图">
+                                                    <button type="button" className="wb-stage-grid-action" data-icon-only aria-label="下载原图" onClick={() => actions.download(item, batch)}>
+                                                        <Download />
+                                                    </button>
+                                                </Tooltip>
+                                                {actions.useAsReference && item.resourceId ? (
+                                                    <Tooltip title="继续改图">
+                                                        <button type="button" className="wb-stage-grid-action" data-icon-only aria-label="继续改图" onClick={() => actions.useAsReference?.(item)}>
+                                                            <ImagePlus />
+                                                        </button>
+                                                    </Tooltip>
+                                                ) : null}
+                                                {actions.makeVideo && item.resourceId ? (
+                                                    <Tooltip title="做成视频">
+                                                        <button type="button" className="wb-stage-grid-action" data-icon-only aria-label="做成视频" onClick={() => actions.makeVideo?.(item)}>
+                                                            <Clapperboard />
+                                                        </button>
+                                                    </Tooltip>
+                                                ) : null}
+                                                <Tooltip title="全屏预览">
+                                                    <button type="button" className="wb-stage-grid-action is-primary" data-icon-only aria-label="全屏预览" onClick={() => actions.openOutput(batch, item)}>
+                                                        <Maximize2 />
+                                                    </button>
+                                                </Tooltip>
+                                            </div>
+                                        </div>
+                                    ))}
                                 </div>
-                            ) : currentOutput.kind === "video" ? (
-                                <video key={currentOutput.key} src={currentOutput.url} poster={currentOutput.posterUrl} controls playsInline onError={() => setFailedOutputKeys((current) => new Set(current).add(currentOutput.key))} />
-                            ) : (
-                                <img
-                                    key={currentOutput.key}
-                                    src={currentOutput.url}
-                                    alt={batch.prompt.slice(0, 60) || "生成结果"}
-                                    onClick={() => actions.openOutput(batch, currentOutput)}
-                                    onError={() => setFailedOutputKeys((current) => new Set(current).add(currentOutput.key))}
-                                />
-                            )}
+                                {batch.counts.active > 0 ? (
+                                    <span className="wb-stage-live-badge">
+                                        <LoaderCircle className="wb-spin" />
+                                        还有 {batch.counts.active} 张生成中
+                                    </span>
+                                ) : null}
+                            </div>
+
+                            <footer className="wb-stage-dock">
+                                <div className="wb-stage-dock-left">
+                                    <Button type="primary" icon={<Download className="size-3.5" />} onClick={() => actions.downloadAll(batch)}>
+                                        全部下载 ({outputs.length})
+                                    </Button>
+                                    {currentTask || batch.tasks.length ? (
+                                        <Button icon={<SquarePen className="size-3.5" />} onClick={() => actions.reuse(batch)}>
+                                            调整后再生成
+                                        </Button>
+                                    ) : null}
+                                </div>
+                                <Button className={cn("wb-fav-btn", isFav && "is-active")} icon={<Star className="size-3.5" fill={isFav ? "currentColor" : "none"} />} onClick={() => onToggleFavorite(batch.key)}>
+                                    {isFav ? "已收藏" : "收藏"}
+                                </Button>
+                            </footer>
+                        </>
+                    ) : (
+                        <>
+                            <div className="wb-stage-canvas" data-backdrop={kind === "video" ? "darkroom" : backdrop}>
+                                {failedOutputKeys.has(currentOutput.key) ? (
+                                    <div className="wb-stage-state">
+                                        <ImageOff />
+                                        <strong>预览暂时不可用</strong>
+                                        <small>文件可能仍在同步或已被清理，可尝试刷新或重新生成。</small>
+                                    </div>
+                                ) : currentOutput.kind === "video" ? (
+                                    <video key={currentOutput.key} src={currentOutput.url} poster={currentOutput.posterUrl} controls playsInline onError={() => setFailedOutputKeys((current) => new Set(current).add(currentOutput.key))} />
+                                ) : (
+                                    <img
+                                        key={currentOutput.key}
+                                        src={currentOutput.url}
+                                        alt={batch.prompt.slice(0, 60) || "生成结果"}
+                                        onClick={() => actions.openOutput(batch, currentOutput)}
+                                        onError={() => setFailedOutputKeys((current) => new Set(current).add(currentOutput.key))}
+                                    />
+                                )}
+
+                                {outputs.length > 1 ? (
+                                    <>
+                                        <span className="wb-viewer-counter">
+                                            {currentIndex + 1} / {outputs.length}
+                                        </span>
+                                        <button type="button" className="wb-viewer-nav is-prev" data-icon-only aria-label="上一个" onClick={() => onSelectOutputKey(outputs[(currentIndex - 1 + outputs.length) % outputs.length].key)}>
+                                            <ChevronLeft />
+                                        </button>
+                                        <button type="button" className="wb-viewer-nav is-next" data-icon-only aria-label="下一个" onClick={() => onSelectOutputKey(outputs[(currentIndex + 1) % outputs.length].key)}>
+                                            <ChevronRight />
+                                        </button>
+                                    </>
+                                ) : null}
+
+                                {batch.counts.active > 0 ? (
+                                    <span className="wb-stage-live-badge">
+                                        <LoaderCircle className="wb-spin" />
+                                        还有 {batch.counts.active} {kind === "image" ? "张" : "条"}生成中
+                                    </span>
+                                ) : null}
+                            </div>
 
                             {outputs.length > 1 ? (
-                                <>
-                                    <span className="wb-viewer-counter">
-                                        {currentIndex + 1} / {outputs.length}
-                                    </span>
-                                    <button type="button" className="wb-viewer-nav is-prev" data-icon-only aria-label="上一个" onClick={() => onSelectOutputKey(outputs[(currentIndex - 1 + outputs.length) % outputs.length].key)}>
-                                        <ChevronLeft />
-                                    </button>
-                                    <button type="button" className="wb-viewer-nav is-next" data-icon-only aria-label="下一个" onClick={() => onSelectOutputKey(outputs[(currentIndex + 1) % outputs.length].key)}>
-                                        <ChevronRight />
-                                    </button>
-                                </>
+                                <div className="wb-stage-strip" role="listbox" aria-label="同批生成作品">
+                                    {outputs.map((item, idx) => (
+                                        <button
+                                            key={item.key}
+                                            type="button"
+                                            role="option"
+                                            aria-selected={item.key === currentOutput.key}
+                                            className={cn("wb-stage-thumb", item.key === currentOutput.key && "is-active")}
+                                            onClick={() => onSelectOutputKey(item.key)}
+                                        >
+                                            {item.thumbUrl ? <img src={item.thumbUrl} alt={`第 ${idx + 1} 个`} loading="lazy" /> : <span>#{idx + 1}</span>}
+                                        </button>
+                                    ))}
+                                </div>
                             ) : null}
 
-                            {batch.counts.active > 0 ? (
-                                <span className="wb-stage-live-badge">
-                                    <LoaderCircle className="wb-spin" />
-                                    还有 {batch.counts.active} {kind === "image" ? "张" : "条"}生成中
-                                </span>
-                            ) : null}
-                        </div>
-
-                        {outputs.length > 1 ? (
-                            <div className="wb-stage-strip" role="listbox" aria-label="同批生成作品">
-                                {outputs.map((item, idx) => (
-                                    <button
-                                        key={item.key}
-                                        type="button"
-                                        role="option"
-                                        aria-selected={item.key === currentOutput.key}
-                                        className={cn("wb-stage-thumb", item.key === currentOutput.key && "is-active")}
-                                        onClick={() => onSelectOutputKey(item.key)}
-                                    >
-                                        {item.thumbUrl ? <img src={item.thumbUrl} alt={`第 ${idx + 1} 个`} loading="lazy" /> : <span>#{idx + 1}</span>}
-                                    </button>
-                                ))}
-                            </div>
-                        ) : null}
-
-                        <footer className="wb-stage-dock">
-                            <div className="wb-stage-dock-left">
-                                <Button type="primary" icon={<Download className="size-3.5" />} onClick={() => actions.download(currentOutput, batch)}>
-                                    下载{currentOutput.kind === "video" ? "视频" : "原图"}
+                            <footer className="wb-stage-dock">
+                                <div className="wb-stage-dock-left">
+                                    <Button type="primary" icon={<Download className="size-3.5" />} onClick={() => actions.download(currentOutput, batch)}>
+                                        下载{currentOutput.kind === "video" ? "视频" : "原图"}
+                                    </Button>
+                                    {outputs.length > 1 ? <Button onClick={() => actions.downloadAll(batch)}>全部下载 ({outputs.length})</Button> : null}
+                                    {kind === "image" && actions.useAsReference && currentOutput.resourceId ? (
+                                        <Button icon={<ImagePlus className="size-3.5" />} onClick={() => actions.useAsReference?.(currentOutput)}>
+                                            继续改图
+                                        </Button>
+                                    ) : null}
+                                    {kind === "image" && actions.makeVideo && currentOutput.resourceId ? (
+                                        <Button icon={<Clapperboard className="size-3.5" />} onClick={() => actions.makeVideo?.(currentOutput)}>
+                                            做成视频
+                                        </Button>
+                                    ) : null}
+                                    {currentTask || batch.tasks.length ? (
+                                        <Button icon={<SquarePen className="size-3.5" />} onClick={() => actions.reuse(batch)}>
+                                            调整后再生成
+                                        </Button>
+                                    ) : null}
+                                </div>
+                                <Button className={cn("wb-fav-btn", isFav && "is-active")} icon={<Star className="size-3.5" fill={isFav ? "currentColor" : "none"} />} onClick={() => onToggleFavorite(batch.key)}>
+                                    {isFav ? "已收藏" : "收藏"}
                                 </Button>
-                                {outputs.length > 1 ? <Button onClick={() => actions.downloadAll(batch)}>全部下载 ({outputs.length})</Button> : null}
-                                {kind === "image" && actions.useAsReference && currentOutput.resourceId ? (
-                                    <Button icon={<ImagePlus className="size-3.5" />} onClick={() => actions.useAsReference?.(currentOutput)}>
-                                        继续改图
-                                    </Button>
-                                ) : null}
-                                {kind === "image" && actions.makeVideo && currentOutput.resourceId ? (
-                                    <Button icon={<Clapperboard className="size-3.5" />} onClick={() => actions.makeVideo?.(currentOutput)}>
-                                        做成视频
-                                    </Button>
-                                ) : null}
-                                {currentTask || batch.tasks.length ? (
-                                    <Button icon={<SquarePen className="size-3.5" />} onClick={() => actions.reuse(batch)}>
-                                        调整后再生成
-                                    </Button>
-                                ) : null}
-                            </div>
-                            <Button className={cn("wb-fav-btn", isFav && "is-active")} icon={<Star className="size-3.5" fill={isFav ? "currentColor" : "none"} />} onClick={() => onToggleFavorite(batch.key)}>
-                                {isFav ? "已收藏" : "收藏"}
-                            </Button>
-                        </footer>
-                    </>
+                            </footer>
+                        </>
+                    )
                 ) : isActive ? (
                     <div className="wb-stage-state-wrap">
                         <div className="wb-stage-progress-card">
@@ -391,13 +506,13 @@ export function WorkbenchStage({
                     renderSelectedBatch(selectedBatch)
                 ) : (
                     <div className="wb-onboard">
-                        <div className="wb-onboard-card">
-                            <div className="wb-onboard-head">
-                                <div>
-                                    <h2>{kind === "image" ? "在这里查看生成的图片" : "在这里播放生成的视频"}</h2>
-                                    <p>生成后可以下载，或继续调整。</p>
-                                </div>
-                            </div>
+                        <div className="wb-onboard-hero">
+                            <span className="wb-onboard-badge">
+                                <Sparkles />
+                                <span>{kind === "image" ? "灵感画室已就绪" : "视频导演台就绪"}</span>
+                            </span>
+                            <h2>{kind === "image" ? "在这里查看生成的图片" : "在这里播放生成的视频"}</h2>
+                            <p>{kind === "image" ? "生成后支持 2×2 同屏挑图、下载，或一键继续调整。" : "生成后可立即播放预览、下载，或截取画面继续创作。"}</p>
                             <Button className="wb-back-compose" onClick={onNewDraft}>
                                 返回创作
                             </Button>
@@ -418,15 +533,20 @@ export function WorkbenchStage({
                                     </div>
                                 </div>
                                 <div className="wb-quick-templates-list" aria-live="polite">
-                                    {quickTemplates.map((item) => (
-                                        <button key={item.id} type="button" className="wb-quick-template" onClick={() => onChooseTool(item)}>
-                                            <SceneGlyph tool={item} kind={kind} size="sm" />
-                                            <span>
-                                                <strong>{item.name}</strong>
-                                                <small>{sceneRequirement(item)}</small>
-                                            </span>
-                                        </button>
-                                    ))}
+                                    {quickTemplates.map((item) => {
+                                        const cover = item.coverUrl || item.iconUrl;
+                                        return (
+                                            <button key={item.id} type="button" className="wb-quick-template" onClick={() => onChooseTool(item)}>
+                                                <div className="wb-template-cover" data-tone={workbenchSceneTone(item, kind)} aria-hidden>
+                                                    {cover ? <img src={cover} alt="" loading="lazy" /> : <SceneGlyph tool={item} kind={kind} size="lg" />}
+                                                </div>
+                                                <span className="wb-template-copy">
+                                                    <strong>{item.name}</strong>
+                                                    <small>{sceneRequirement(item)}</small>
+                                                </span>
+                                            </button>
+                                        );
+                                    })}
                                 </div>
                             </div>
                         ) : null}

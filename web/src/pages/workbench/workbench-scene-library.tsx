@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 import type { WorkbenchKind, WorkbenchTool } from "@/services/api/workbench";
 
 import { SceneGlyph } from "./workbench-composer";
-import { filterWorkbenchTools, sortWorkbenchTools, toolMatchesFacet, WORKBENCH_SCENE_FACETS, workbenchPageCategories, workbenchToolSubtitle, workbenchUseCase } from "./workbench-presets";
+import { filterWorkbenchTools, sortWorkbenchTools, toolMatchesFacet, WORKBENCH_SCENE_FACETS, workbenchPageCategories, workbenchSceneTone, workbenchToolSubtitle, workbenchUseCase } from "./workbench-presets";
 
 export function sceneRequirement(tool: WorkbenchTool) {
     const required = tool.inputContract?.slots.filter((slot) => slot.required || slot.minCount > 0) || [];
@@ -130,25 +130,35 @@ export function WorkbenchSceneGrid({
                         <div className="wb-library-grid">
                             {category === "all" && !query.trim() && !facet ? (
                                 <button type="button" className={cn("wb-scene-card", !selectedId && "is-selected")} aria-pressed={!selectedId} onClick={() => onChoose(null)}>
-                                    <SceneGlyph tool={null} kind={kind} />
+                                    <div className="wb-scene-card-cover" data-tone="creative" aria-hidden>
+                                        <SceneGlyph tool={null} kind={kind} size="lg" />
+                                        {!selectedId ? (
+                                            <span className="wb-scene-card-check">
+                                                <Check />
+                                            </span>
+                                        ) : null}
+                                    </div>
                                     <span className="wb-scene-card-copy">
                                         <strong>自由创作</strong>
                                         <small>从一句话开始，也可以添加参考素材</small>
                                     </span>
                                     <span className="wb-scene-card-meta">只需描述</span>
-                                    {!selectedId ? (
-                                        <span className="wb-scene-card-check">
-                                            <Check />
-                                        </span>
-                                    ) : null}
                                 </button>
                             ) : null}
                             {filtered.map((tool) => {
                                 const selected = tool.id === selectedId;
                                 const subtitle = workbenchToolSubtitle(tool);
+                                const cover = tool.coverUrl || tool.iconUrl;
                                 return (
                                     <button key={tool.id} type="button" className={cn("wb-scene-card", selected && "is-selected")} aria-pressed={selected} title={`${tool.name}\n${subtitle}`} onClick={() => onChoose(tool)}>
-                                        <SceneGlyph tool={tool} kind={kind} />
+                                        <div className="wb-scene-card-cover" data-tone={workbenchSceneTone(tool, kind)} aria-hidden>
+                                            {cover ? <img src={cover} alt="" loading="lazy" /> : <SceneGlyph tool={tool} kind={kind} size="lg" />}
+                                            {selected ? (
+                                                <span className="wb-scene-card-check">
+                                                    <Check />
+                                                </span>
+                                            ) : null}
+                                        </div>
                                         <span className="wb-scene-card-copy">
                                             <strong>{tool.name}</strong>
                                             <small>{subtitle}</small>
@@ -157,11 +167,6 @@ export function WorkbenchSceneGrid({
                                             {sceneRequirement(tool)}
                                             {tool.presets.length ? ` · ${tool.presets.length} 个模板` : ""}
                                         </span>
-                                        {selected ? (
-                                            <span className="wb-scene-card-check">
-                                                <Check />
-                                            </span>
-                                        ) : null}
                                     </button>
                                 );
                             })}

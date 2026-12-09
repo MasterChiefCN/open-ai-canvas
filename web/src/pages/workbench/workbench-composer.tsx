@@ -1,5 +1,6 @@
 import { Button, Dropdown, Popover, Progress, Select, Switch } from "antd";
 import {
+    ArrowLeftRight,
     ArrowRight,
     ArrowUp,
     BookmarkPlus,
@@ -7,6 +8,7 @@ import {
     ChevronDown,
     ChevronUp,
     Clapperboard,
+    Film,
     FolderOpen,
     ImagePlus,
     Images,
@@ -384,34 +386,167 @@ export function ReferenceSection({
     );
 }
 
-/** 极简一体化卡片内的可视化槽位条：支持拖拽、直观分槽、上传与素材库合一。 */
+function VideoFrameSlot({
+    label,
+    hint,
+    reference,
+    onPick,
+    onRemove,
+}: {
+    label: string;
+    hint: string;
+    reference?: WorkbenchReference;
+    onPick: () => void;
+    onRemove: (reference: WorkbenchReference) => void;
+}) {
+    if (!reference) {
+        return (
+            <div className="wb-frame-slot">
+                <button type="button" className="wb-frame-empty" onClick={onPick}>
+                    <ImagePlus />
+                    <strong>添加{label}</strong>
+                    <small>{hint}</small>
+                </button>
+            </div>
+        );
+    }
+    return (
+        <div className={cn("wb-frame-slot is-filled", reference.error && "is-error")} title={reference.error || reference.name}>
+            <div className="wb-frame-preview">
+                {reference.previewUrl ? (
+                    <img src={reference.previewUrl} alt={reference.name} loading="lazy" />
+                ) : (
+                    <span className="wb-ref-audio">
+                        <ImagePlus />
+                    </span>
+                )}
+                {reference.uploading ? (
+                    <span className="wb-ref-progress">
+                        <Progress type="circle" percent={Math.round(reference.progress)} size={30} strokeWidth={10} showInfo={false} />
+                    </span>
+                ) : null}
+                {reference.error ? <span className="wb-ref-error">上传失败</span> : null}
+                <button type="button" className="wb-ref-remove" data-icon-only aria-label={`移除${reference.name}`} onClick={() => onRemove(reference)}>
+                    <X />
+                </button>
+            </div>
+            <div className="wb-frame-label">
+                <strong>{label}</strong>
+                <span>{reference.uploading ? "上传中…" : "已就绪"}</span>
+            </div>
+        </div>
+    );
+}
+
+/** 极简一体化卡片内的可视化槽位条：支持拖拽、直观分槽、视频首尾帧连接。 */
 function WorkbenchReferenceStrip({
     kind,
     tool,
     references,
     unslottedLimit,
+    imageRefLimit,
     supportsFrames,
     availableMedia,
     onOpenPicker,
     onDropFiles,
     onRemove,
     onRoleChange,
+    onSwapFrames,
 }: {
     kind: WorkbenchKind;
     tool: WorkbenchTool | null;
     references: WorkbenchReference[];
     unslottedLimit: number;
+    imageRefLimit?: number;
     supportsFrames: boolean;
     availableMedia: WorkbenchReference["kind"][];
-    onOpenPicker: (slotKey?: string, acceptOverride?: Array<"image" | "video" | "audio">) => void;
+    onOpenPicker: (slotKey?: string, acceptOverride?: Array<"image" | "video" | "audio">, preferredRole?: WorkbenchReference["role"]) => void;
     onDropFiles: (files: File[], slotKey?: string) => void;
     onRemove: (reference: WorkbenchReference) => void;
     onRoleChange: (reference: WorkbenchReference, role: WorkbenchReference["role"]) => void;
+    onSwapFrames?: () => void;
 }) {
     const [dragging, setDragging] = useState(false);
     const declaredSlots = tool?.inputContract?.slots || [];
 
     if (!declaredSlots.length && unslottedLimit <= 0 && !references.length) return null;
+
+    const showVideoFramePair = kind === "video" && supportsFrames && !declaredSlots.length && (imageRefLimit ?? unslottedLimit) > 0;
+    if (showVideoFramePair) {
+        const firstFrame = references.find((ref) => ref.kind === "image" && ref.role === "first_frame");
+        const lastFrame = references.find((ref) => ref.kind === "image" && ref.role === "last_frame");
+        const extraRefs = references.filter((ref) => ref.id !== firstFrame?.id && ref.id !== lastFrame?.id);
+        const otherMedia = availableMedia.filter((media) => media !== "image");
+        const canAddExtraImage = availableMedia.includes("image") && (Boolean(firstFrame) || Boolean(lastFrame));
+
+        return (
+            <div
+                className={cn("wb-frame-strip", dragging && "is-dragging")}
+                onDragOver={(event) => {
+                    if (!hasDraggedFiles(event)) return;
+                    event.preventDefault();
+                    setDragging(true);
+                }}
+                onDragLeave={(event) => {
+                    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false);
+                }}
+                onDrop={(event) => {
+                    if (!hasDraggedFiles(event)) return;
+                    event.preventDefault();
+                    setDragging(false);
+                    onDropFiles(Array.from(event.dataTransfer.files));
+                }}
+            >
+                <div className="wb-frame-pair">
+                    <VideoFrameSlot
+                        label="首帧"
+                        hint="起始画面"
+                        reference={firstFrame}
+                        onPick={() => onOpenPicker(undefined, ["image"], "first_frame")}
+                        onRemove={onRemove}
+                    />
+                    <Tooltip title="互换首尾帧">
+                        <button
+                            type="button"
+                            className="wb-frame-swap"
+                            data-icon-only
+                            aria-label="互换首尾帧"
+                            disabled={!firstFrame && !lastFrame}
+                            onClick={() => onSwapFrames?.()}
+                        >
+                            <ArrowLeftRight />
+                        </button>
+                    </Tooltip>
+                    <VideoFrameSlot
+                        label="尾帧"
+                        hint="可选结束"
+                        reference={lastFrame}
+                        onPick={() => onOpenPicker(undefined, ["image"], "last_frame")}
+                        onRemove={onRemove}
+                    />
+                </div>
+                {extraRefs.length || canAddExtraImage || otherMedia.length ? (
+                    <div className="wb-ref-extra-row">
+                        {extraRefs.map((ref) => (
+                            <ReferenceThumb key={ref.id} reference={ref} kind={kind} supportsFrames={supportsFrames} onRemove={() => onRemove(ref)} onRoleChange={(role) => onRoleChange(ref, role)} />
+                        ))}
+                        {canAddExtraImage ? (
+                            <button type="button" className="wb-chip is-soft" onClick={() => onOpenPicker(undefined, ["image"], "reference")}>
+                                <Plus />
+                                <span>更多参考图</span>
+                            </button>
+                        ) : null}
+                        {otherMedia.length ? (
+                            <button type="button" className="wb-chip is-soft" onClick={() => onOpenPicker(undefined, otherMedia)}>
+                                <Film />
+                                <span>添加{otherMedia.map(workbenchMediaLabel).join(" / ")}参考</span>
+                            </button>
+                        ) : null}
+                    </div>
+                ) : null}
+            </div>
+        );
+    }
 
     return (
         <div
@@ -443,10 +578,22 @@ function WorkbenchReferenceStrip({
                                 <ReferenceThumb key={ref.id} reference={ref} kind={kind} badgeText={slot.name} supportsFrames={supportsFrames} onRemove={() => onRemove(ref)} onRoleChange={(role) => onRoleChange(ref, role)} />
                             ))}
                             {!full ? (
-                                <Button className="wb-add-ref" danger={missing} icon={<ImagePlus />} onClick={() => onOpenPicker(slot.key, slot.mediaTypes)}>
-                                    {slot.name || "添加素材"}
-                                    {required ? "（必填）" : ""}
-                                </Button>
+                                <button
+                                    type="button"
+                                    className={cn("wb-ref-tile-add", !items.length && "is-wide", missing && "is-missing")}
+                                    onClick={() => onOpenPicker(slot.key, slot.mediaTypes)}
+                                >
+                                    <span className="wb-ref-tile-add-icon">
+                                        <ImagePlus />
+                                    </span>
+                                    <span className="wb-ref-tile-add-copy">
+                                        <strong>
+                                            {slot.name || "添加素材"}
+                                            {required ? "（必填）" : ""}
+                                        </strong>
+                                        {!items.length ? <small>{slotRequirementText(slot)}</small> : null}
+                                    </span>
+                                </button>
                             ) : null}
                         </div>
                     );
@@ -457,14 +604,25 @@ function WorkbenchReferenceStrip({
                         <ReferenceThumb key={ref.id} reference={ref} kind={kind} supportsFrames={supportsFrames} onRemove={() => onRemove(ref)} onRoleChange={(role) => onRoleChange(ref, role)} />
                     ))}
                     {availableMedia.includes("image") ? (
-                        <Button className="wb-add-ref" icon={<ImagePlus />} onClick={() => onOpenPicker(undefined, ["image"])}>
-                            {kind === "image" ? "添加参考图（选填）" : references.some((ref) => ref.kind === "image") ? "再加一张照片" : "用照片做视频"}
-                        </Button>
+                        <button
+                            type="button"
+                            className={cn("wb-ref-tile-add", !references.length && "is-wide")}
+                            aria-label={kind === "image" ? "添加参考图（选填）" : references.some((ref) => ref.kind === "image") ? "再加一张照片" : "用照片做视频"}
+                            onClick={() => onOpenPicker(undefined, ["image"])}
+                        >
+                            <span className="wb-ref-tile-add-icon">
+                                <ImagePlus />
+                            </span>
+                            <span className="wb-ref-tile-add-copy">
+                                <strong>{kind === "image" ? (references.length ? "加图" : "添加参考图（选填）") : references.some((ref) => ref.kind === "image") ? "加图" : "用照片做视频"}</strong>
+                                {!references.length ? <small>支持拖拽、粘贴截图或从素材库挑选</small> : null}
+                            </span>
+                        </button>
                     ) : null}
                     {availableMedia.some((media) => media !== "image") ? (
-                        <Button
-                            className="wb-add-ref"
-                            icon={<Plus />}
+                        <button
+                            type="button"
+                            className="wb-ref-tile-add"
                             onClick={() =>
                                 onOpenPicker(
                                     undefined,
@@ -472,12 +630,18 @@ function WorkbenchReferenceStrip({
                                 )
                             }
                         >
-                            添加
-                            {availableMedia
-                                .filter((media) => media !== "image")
-                                .map(workbenchMediaLabel)
-                                .join("或")}
-                        </Button>
+                            <span className="wb-ref-tile-add-icon">
+                                <Plus />
+                            </span>
+                            <span className="wb-ref-tile-add-copy">
+                                <strong>
+                                    {availableMedia
+                                        .filter((media) => media !== "image")
+                                        .map(workbenchMediaLabel)
+                                        .join(" / ")}
+                                </strong>
+                            </span>
+                        </button>
                     ) : null}
                 </>
             )}
@@ -493,6 +657,7 @@ export function ComposerCard({
     preset,
     references,
     unslottedLimit,
+    imageRefLimit,
     supportsFrames,
     availableMedia,
     prompt,
@@ -502,6 +667,7 @@ export function ComposerCard({
     onDropFiles,
     onRemoveRef,
     onRoleChange,
+    onSwapFrames,
     onClearRefs,
     onChoosePreset,
     onInsertMention,
@@ -517,15 +683,17 @@ export function ComposerCard({
     preset: WorkbenchPromptPreset | null;
     references: WorkbenchReference[];
     unslottedLimit: number;
+    imageRefLimit?: number;
     supportsFrames: boolean;
     availableMedia: WorkbenchReference["kind"][];
     prompt: string;
     maxChars: number;
     editor: ReactNode;
-    onOpenPicker: (slotKey?: string, acceptOverride?: Array<"image" | "video" | "audio">) => void;
+    onOpenPicker: (slotKey?: string, acceptOverride?: Array<"image" | "video" | "audio">, preferredRole?: WorkbenchReference["role"]) => void;
     onDropFiles: (files: File[], slotKey?: string) => void;
     onRemoveRef: (reference: WorkbenchReference) => void;
     onRoleChange: (reference: WorkbenchReference, role: WorkbenchReference["role"]) => void;
+    onSwapFrames?: () => void;
     onClearRefs: () => void;
     onChoosePreset: (preset: WorkbenchPromptPreset) => void;
     onInsertMention: (reference: WorkbenchReference) => void;
@@ -593,12 +761,14 @@ export function ComposerCard({
                 tool={tool}
                 references={references}
                 unslottedLimit={unslottedLimit}
+                imageRefLimit={imageRefLimit}
                 supportsFrames={supportsFrames}
                 availableMedia={availableMedia}
                 onOpenPicker={onOpenPicker}
                 onDropFiles={onDropFiles}
                 onRemove={onRemoveRef}
                 onRoleChange={onRoleChange}
+                onSwapFrames={onSwapFrames}
             />
             {references.length ? (
                 <div className="wb-unified-head">
@@ -620,15 +790,25 @@ export function ComposerCard({
     );
 }
 
-export function ComposerParamBar({ specSummary, hasSpecIssue, specPopoverContent }: { specSummary: string; hasSpecIssue: boolean; specPopoverContent: ReactNode }) {
+export function ComposerParamBar({ specSummary, hasSpecIssue, compact = false, specPopoverContent }: { specSummary: string; hasSpecIssue: boolean; compact?: boolean; specPopoverContent: ReactNode }) {
     const [specOpen, setSpecOpen] = useState(false);
+    const trigger = compact ? (
+        <Tooltip title={hasSpecIssue ? "参数需要注意 · 点击调整更多设置" : `更多设置（${specSummary}）`}>
+            <button type="button" className={cn("wb-dock-more-btn", specOpen && "is-open", hasSpecIssue && "has-issue")} aria-label="更多设置" aria-expanded={specOpen}>
+                <SlidersHorizontal />
+                {hasSpecIssue ? <span className="wb-issue-dot" aria-hidden /> : null}
+            </button>
+        </Tooltip>
+    ) : (
+        <button type="button" className={cn("wb-capsule-spec", specOpen && "is-open", hasSpecIssue && "has-issue")} aria-expanded={specOpen}>
+            <strong>{specSummary}</strong>
+            <span className="wb-capsule-kicker">{hasSpecIssue ? <span className="wb-issue-dot" aria-label="参数需要注意" /> : null}更多设置</span>
+            <SlidersHorizontal className="wb-capsule-spec-icon" aria-hidden />
+        </button>
+    );
     return (
         <Popover open={specOpen} onOpenChange={setSpecOpen} trigger="click" placement="topRight" arrow={false} classNames={{ root: "wb-spec-popover" }} content={<div className="wb-spec-popover-body">{specPopoverContent}</div>}>
-            <button type="button" className={cn("wb-capsule-spec", specOpen && "is-open", hasSpecIssue && "has-issue")} aria-expanded={specOpen}>
-                <strong>{specSummary}</strong>
-                <span className="wb-capsule-kicker">{hasSpecIssue ? <span className="wb-issue-dot" aria-label="参数需要注意" /> : null}更多设置</span>
-                <SlidersHorizontal className="wb-capsule-spec-icon" aria-hidden />
-            </button>
+            {trigger}
         </Popover>
     );
 }

@@ -1,5 +1,5 @@
 import { App, Button } from "antd";
-import { Plus, X } from "lucide-react";
+import { ImagePlay, Plus, Video, Volume2, VolumeX, X } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ClipboardEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 
@@ -14,7 +14,8 @@ import { normalizeCanvasNodeMentionTokens, type CanvasResourceReference } from "
 import { audioUploadTitleFromFileName } from "@/lib/audio-upload-title";
 import { createClientUUID } from "@/lib/client-id";
 import { imageQualityLabel } from "@/lib/image-quality";
-import { imageResolutionUsesQuality } from "@/lib/image-size-presets";
+import { imageDeclaredSizePresets, imagePresetValue, imageQualityForSelection, imageQualityForTier, imageResolutionUsesQuality, imageSizePresets, imageTierAvailable } from "@/lib/image-size-presets";
+import { cn } from "@/lib/utils";
 import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
 import { preserveImageSettings as normalizeImageValue, preserveVideoSettings as normalizeVideoValue, mediaSettingIssues } from "@/lib/media-settings";
 import { MediaSettingsNotice } from "@/components/media-settings-notice";
@@ -192,7 +193,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
     }, []);
     useEffect(() => () => referencesRef.current.forEach(revokeReferencePreview), []);
     const mentionActionsRef = useRef<CanvasResourceMentionTextareaActions | null>(null);
-    const [assetPicker, setAssetPicker] = useState<{ slotKey?: string; acceptOverride?: MediaKind[] } | null>(null);
+    const [assetPicker, setAssetPicker] = useState<{ slotKey?: string; acceptOverride?: MediaKind[]; preferredRole?: WorkbenchReference["role"] } | null>(null);
 
     const preferencesHydrated = useCreationPreferencesStore((state) => state.hydrated);
     const rememberImageSettings = useCreationPreferencesStore((state) => state.rememberImageSettings);
@@ -795,7 +796,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
 
     const availableMedia = (["image", "video", "audio"] as const).filter((media) => references.filter((ref) => ref.kind === media).length < referenceLimitFor(media));
 
-    const appendReferences = (items: Array<{ kind: MediaKind; name: string; previewUrl: string; resourceId?: string; file?: File }>, preferredSlotKey?: string) => {
+    const appendReferences = (items: Array<{ kind: MediaKind; name: string; previewUrl: string; resourceId?: string; file?: File }>, preferredSlotKey?: string, preferredRole?: WorkbenchReference["role"]) => {
         const slots = tool?.inputContract?.slots || [];
         const accepted: Array<{ reference: WorkbenchReference; file?: File }> = [];
         const rejected = new Set<string>();
@@ -826,7 +827,8 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
                 }
                 if (isStarterSlotKey(preferredSlotKey)) slotKey = preferredSlotKey;
             }
-            const role = supportsFrames && item.kind === "image" ? defaultVideoRole(slot, [...referencesRef.current, ...pending]) : "reference";
+            const explicitRole = preferredRole && preferredRole !== "reference" && !pending.some((entry) => entry.role === preferredRole) ? preferredRole : undefined;
+            const role = supportsFrames && item.kind === "image" ? explicitRole || defaultVideoRole(slot, [...referencesRef.current, ...pending]) : "reference";
             accepted.push({
                 file: item.file,
                 reference: {
@@ -843,11 +845,22 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
             });
         }
         if (rejected.size) message.warning([...rejected].join("；"));
-        if (accepted.length) setReferences((current) => [...current, ...accepted.map((entry) => entry.reference)]);
+        if (accepted.length) {
+            setReferences((current) => {
+                let next = current;
+                for (const entry of accepted) {
+                    if (entry.reference.role !== "reference") {
+                        next = next.map((item) => (item.role === entry.reference.role ? { ...item, role: "reference" as const } : item));
+                    }
+                    next = [...next, entry.reference];
+                }
+                return next;
+            });
+        }
         return accepted;
     };
 
-    const addFiles = async (files: FileList | File[], preferredSlotKey?: string) => {
+    const addFiles = async (files: FileList | File[], preferredSlotKey?: string, preferredRole?: WorkbenchReference["role"]) => {
         const list = Array.from(files);
         const allowed = kind === "image" ? ["image"] : ["image", "video", "audio"];
         const typed = list.flatMap((file) => {
@@ -858,6 +871,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
         const accepted = appendReferences(
             typed.map(({ file, mediaKind }) => ({ kind: mediaKind, name: mediaKind === "audio" ? audioUploadTitleFromFileName(file.name) : file.name, previewUrl: URL.createObjectURL(file), file })),
             preferredSlotKey,
+            preferredRole,
         );
         await Promise.all(
             accepted.map(async ({ reference, file }) => {
@@ -875,11 +889,22 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
     };
 
     /** 已在服务端的资源直接作为参考；换不到展示地址通常是资源已删除或不属于当前账号，不放进面板。 */
-    const addResourceReferences = async (items: Array<{ resourceId: string; kind: MediaKind; name: string }>, preferredSlotKey?: string) => {
+    const addResourceReferences = async (items: Array<{ resourceId: string; kind: MediaKind; name: string }>, preferredSlotKey?: string, preferredRole?: WorkbenchReference["role"]) => {
         const resolved = await Promise.all(items.map(async (item) => ({ ...item, previewUrl: (await resolveWorkbenchResourceURL(item.resourceId, item.kind === "image" ? "thumbnail" : "original")) || "" })));
         const available = resolved.filter((item) => item.previewUrl);
         if (available.length < resolved.length) message.warning(`${resolved.length - available.length} 个素材已不存在或暂时无法读取，未添加`);
-        return appendReferences(available, preferredSlotKey);
+        return appendReferences(available, preferredSlotKey, preferredRole);
+    };
+
+    const swapVideoFrames = () => {
+        setReferences((current) =>
+            current.map((item) => {
+                if (item.kind !== "image") return item;
+                if (item.role === "first_frame") return { ...item, role: "last_frame" as const };
+                if (item.role === "last_frame") return { ...item, role: "first_frame" as const };
+                return item;
+            }),
+        );
     };
 
     const removeReference = (reference: WorkbenchReference) => {
@@ -1503,7 +1528,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
     const formatSummary = ratio === "auto" ? "自动比例" : ratio === "adaptive" ? "跟随素材" : [formatLabel, ratio].filter(Boolean).join(" ");
     const specSummary = selectedModel ? [ratio ? formatSummary : "", kind === "video" && videoProfile?.durationSupported !== false ? `${seconds} 秒` : "", `${requestedCount} ${unit}`].filter(Boolean).join(" · ") : "选择模型";
     const hasSpecIssue = Boolean(settingsError);
-    const queueCollapsed = mobileTab !== "queue" && (queuePreference ?? galleryBatches.length === 0);
+    const queueCollapsed = mobileTab !== "queue" && (queuePreference ?? true);
     const promptQuestion = kind === "image" ? (hasReferenceImage ? "想改哪里？" : "你想画什么？") : hasReferenceImage ? "想让画面怎么动？" : "描述一小段会发生的事";
 
     const handleInsertMention = (reference: WorkbenchReference) => {
@@ -1669,6 +1694,68 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
         <p className="wb-muted-note">请先选择可用的{kindLabel}模型</p>
     );
 
+    const quickImageChips = useMemo(() => {
+        if (kind !== "image" || !imageProfile || imageProfile.size.parameter === "none") return [];
+        const declared = imageDeclaredSizePresets(imageProfile);
+        const allPresets = (declared.length ? declared : imageSizePresets(imageProfile)).filter((item) => imageTierAvailable(imageProfile, item.tier));
+        if (!allPresets.length) return [];
+        const tiers = [...new Set(allPresets.map((item) => item.tier))];
+        const resTier = imageProfile.resolution.supported ? tiers.find((t) => t === (imageResolution || "").toLowerCase()) : undefined;
+        const qualTier = !imageProfile.resolution.supported && imageResolutionUsesQuality(imageProfile) ? tiers.find((t) => imageQualityForTier(imageProfile, t) === (quality || imageProfile.quality.default)) : tiers.find((t) => t === (quality || "").toLowerCase());
+        const activeTier = resTier || qualTier || tiers[0];
+        const tierPresets = allPresets.filter((item) => item.tier === activeTier);
+        if (!tierPresets.length) return [];
+        const preferredOrder = ["1:1", "3:4", "4:3", "16:9", "9:16"];
+        const sorted = [...tierPresets].sort((a, b) => {
+            const ai = preferredOrder.indexOf(a.ratio);
+            const bi = preferredOrder.indexOf(b.ratio);
+            return (ai === -1 ? 99 : ai) - (bi === -1 ? 99 : bi);
+        });
+        const activePreset = sorted.find((item) => imagePresetValue(imageProfile, item) === ratio);
+        const picked = sorted.slice(0, 4);
+        if (activePreset && !picked.some((item) => item.ratio === activePreset.ratio)) picked[picked.length - 1] = activePreset;
+        return picked.map((item) => {
+            const value = imagePresetValue(imageProfile, item);
+            return {
+                label: item.ratio,
+                active: value === ratio,
+                onSelect: () => {
+                    const nextQuality = imageProfile.resolution.supported ? undefined : imageProfile.size.parameter === "aspect_ratio" ? imageQualityForSelection(imageProfile, item.tier) : undefined;
+                    const nextResolution = imageProfile.resolution.supported ? imageProfile.resolution.values.find((val) => val.toLowerCase() === item.tier) || item.tier : undefined;
+                    updateImageSettings(value, nextQuality, nextResolution);
+                },
+            };
+        });
+    }, [imageProfile, imageResolution, kind, quality, ratio]);
+
+    const quickImageCounts = useMemo(() => {
+        if (kind !== "image" || batchLimit <= 1) return [];
+        const base = [1, 2, 4].filter((n) => n <= batchLimit);
+        if (requestedCount <= batchLimit && !base.includes(requestedCount)) base.push(requestedCount);
+        return base.sort((a, b) => a - b);
+    }, [batchLimit, kind, requestedCount]);
+
+    const quickVideoRatios = useMemo(() => {
+        if (kind !== "video" || !videoProfile || !videoProfile.ratios.length) return [];
+        const order = ["16:9", "9:16", "adaptive", "1:1", "4:3", "3:4"];
+        const sorted = [...videoProfile.ratios].sort((a, b) => {
+            const ai = order.indexOf(a);
+            const bi = order.indexOf(b);
+            return (ai === -1 ? 99 : ai) - (bi === -1 ? 99 : bi);
+        });
+        const picked = sorted.slice(0, 3);
+        if (ratio && videoProfile.ratios.includes(ratio) && !picked.includes(ratio)) picked[picked.length - 1] = ratio;
+        return picked;
+    }, [kind, ratio, videoProfile]);
+
+    const quickVideoDurations = useMemo(() => {
+        if (kind !== "video" || !videoProfile || videoProfile.durationSupported === false || !durationOptions.length) return [];
+        const picked = durationOptions.slice(0, 3);
+        const currentOption = durationOptions.find((item) => item.value === seconds);
+        if (currentOption && !picked.some((item) => item.value === currentOption.value)) picked[picked.length - 1] = currentOption;
+        return picked;
+    }, [durationOptions, kind, seconds, videoProfile]);
+
     const modelSlot = models.length ? (
         <ModelPicker
             config={config}
@@ -1716,7 +1803,23 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
                 <aside className="wb-composer" aria-label={`${kindLabel}创作面板`} onPasteCapture={handlePaste}>
                     <header className="wb-composer-head">
                         <div className="wb-composer-head-left">
-                            <h1 className="wb-composer-title">{kind === "image" ? "AI 图片" : "AI 视频"}</h1>
+                            {features.imageWorkbenchEnabled && features.videoWorkbenchEnabled ? (
+                                <>
+                                    <h1 className="sr-only">{kind === "image" ? "AI 图片" : "AI 视频"}</h1>
+                                    <div className="wb-kind-switch" role="navigation" aria-label="切换工作台类型">
+                                        <button type="button" className={kind === "image" ? "is-active" : undefined} aria-current={kind === "image" ? "page" : undefined} onClick={() => kind !== "image" && navigate("/toolbox/image")}>
+                                            <ImagePlay />
+                                            <span>AI 图片</span>
+                                        </button>
+                                        <button type="button" className={kind === "video" ? "is-active" : undefined} aria-current={kind === "video" ? "page" : undefined} onClick={() => kind !== "video" && navigate("/toolbox/video")}>
+                                            <Video />
+                                            <span>AI 视频</span>
+                                        </button>
+                                    </div>
+                                </>
+                            ) : (
+                                <h1 className="wb-composer-title">{kind === "image" ? "AI 图片" : "AI 视频"}</h1>
+                            )}
                             {tool ? (
                                 <span className="wb-active-scene-pill" title={tool.name}>
                                     <button type="button" className="wb-active-scene-name" onClick={() => setLibraryOpen(true)}>
@@ -1740,15 +1843,17 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
                                 </button>
                             ) : null}
                         </div>
-                        <Button size="small" type="text" onClick={() => setLibraryOpen(true)}>
-                            选模板
-                        </Button>
-                        <Tooltip title="清空当前草稿并新建">
-                            <button type="button" className="wb-new-btn" onClick={resetComposer}>
-                                <Plus />
-                                <span>新建</span>
-                            </button>
-                        </Tooltip>
+                        <div className="wb-composer-head-actions">
+                            <Button size="small" type="text" onClick={() => setLibraryOpen(true)}>
+                                模板
+                            </Button>
+                            <Tooltip title="清空当前草稿并新建">
+                                <button type="button" className="wb-new-btn" onClick={resetComposer}>
+                                    <Plus />
+                                    <span>新建</span>
+                                </button>
+                            </Tooltip>
+                        </div>
                     </header>
 
                     <div className="wb-composer-body">
@@ -1759,14 +1864,16 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
                             preset={preset}
                             references={references}
                             unslottedLimit={unslottedLimit}
+                            imageRefLimit={referenceLimitFor("image")}
                             supportsFrames={supportsFrames}
                             availableMedia={availableMedia}
                             prompt={prompt}
                             maxChars={promptMaxChars}
-                            onOpenPicker={(slotKey, acceptOverride) => setAssetPicker({ slotKey, acceptOverride })}
+                            onOpenPicker={(slotKey, acceptOverride, preferredRole) => setAssetPicker({ slotKey, acceptOverride, preferredRole })}
                             onDropFiles={(files, slotKey) => void addFiles(files, slotKey)}
                             onRemoveRef={removeReference}
                             onRoleChange={(reference, role) => setReferences((current) => withUniqueFrameRole(current, reference.id, role))}
+                            onSwapFrames={swapVideoFrames}
                             onClearRefs={clearReferences}
                             onChoosePreset={choosePreset}
                             onInsertMention={handleInsertMention}
@@ -1828,19 +1935,77 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
                                 </Button>
                             </div>
                         ) : null}
-                        <ComposerParamBar
-                            specSummary={specSummary}
-                            hasSpecIssue={hasSpecIssue}
-                            specPopoverContent={
-                                <>
-                                    <div className="wb-capsule-model">
-                                        <span className="wb-capsule-kicker">模型</span>
-                                        {modelSlot}
-                                    </div>
-                                    {specPopoverContent}
-                                </>
-                            }
-                        />
+                        <div className="wb-dock-model">
+                            <span className="wb-capsule-kicker">模型</span>
+                            {modelSlot}
+                        </div>
+                        {selectedModel ? (
+                            <div className="wb-dock-quick-bar">
+                                <div className="wb-dock-quick-chips">
+                                    {kind === "image" ? (
+                                        <>
+                                            {quickImageChips.map((chip) => (
+                                                <button key={chip.label} type="button" className={cn("wb-dock-chip", chip.active && "is-active")} aria-pressed={chip.active} onClick={chip.onSelect}>
+                                                    {chip.label}
+                                                </button>
+                                            ))}
+                                            {quickImageCounts.length ? (
+                                                <div className="wb-dock-count-group" role="group" aria-label="快速选择数量">
+                                                    {quickImageCounts.map((num) => (
+                                                        <button key={num} type="button" className={cn("wb-dock-chip", requestedCount === num && "is-active")} aria-pressed={requestedCount === num} onClick={() => setCount(num)}>
+                                                            {num}张
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                            ) : null}
+                                        </>
+                                    ) : (
+                                        <>
+                                            {quickVideoRatios.map((val) => (
+                                                <button
+                                                    key={val}
+                                                    type="button"
+                                                    className={cn("wb-dock-chip", ratio === val && "is-active")}
+                                                    aria-pressed={ratio === val}
+                                                    onClick={() => {
+                                                        setRatio(val);
+                                                        rememberVideoSettings({ ratio: val });
+                                                    }}
+                                                >
+                                                    {val === "adaptive" ? "自适应" : val}
+                                                </button>
+                                            ))}
+                                            {quickVideoDurations.map((opt) => (
+                                                <button
+                                                    key={opt.value}
+                                                    type="button"
+                                                    className={cn("wb-dock-chip", seconds === opt.value && "is-active")}
+                                                    aria-pressed={seconds === opt.value}
+                                                    onClick={() => {
+                                                        setSeconds(opt.value);
+                                                        rememberVideoSettings({ seconds: opt.value });
+                                                    }}
+                                                >
+                                                    {opt.value}s
+                                                </button>
+                                            ))}
+                                            {videoProfile?.generateAudio.supported ? (
+                                                <button
+                                                    type="button"
+                                                    className={cn("wb-dock-chip is-audio", config.videoGenerateAudio === "true" && "is-active")}
+                                                    aria-pressed={config.videoGenerateAudio === "true"}
+                                                    onClick={() => updateConfig("videoGenerateAudio", String(config.videoGenerateAudio !== "true"))}
+                                                >
+                                                    {config.videoGenerateAudio === "true" ? <Volume2 /> : <VolumeX />}
+                                                    <span>{config.videoGenerateAudio === "true" ? "有声" : "静音"}</span>
+                                                </button>
+                                            ) : null}
+                                        </>
+                                    )}
+                                </div>
+                                <ComposerParamBar compact specSummary={specSummary} hasSpecIssue={hasSpecIssue} specPopoverContent={specPopoverContent} />
+                            </div>
+                        ) : null}
                         <ComposerFooter
                             kind={kind}
                             count={requestedCount}
@@ -2017,8 +2182,8 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
                         })()}
                         slotName={tool?.inputContract?.slots.find((item) => item.key === assetPicker.slotKey)?.name || (assetPicker.acceptOverride?.length === 1 && assetPicker.acceptOverride[0] === "image" ? "参考图" : undefined)}
                         onClose={() => setAssetPicker(null)}
-                        onPick={(items) => void addResourceReferences(items, assetPicker.slotKey)}
-                        onUploadFiles={(files) => void addFiles(files, assetPicker.slotKey)}
+                        onPick={(items) => void addResourceReferences(items, assetPicker.slotKey, assetPicker.preferredRole)}
+                        onUploadFiles={(files) => void addFiles(files, assetPicker.slotKey, assetPicker.preferredRole)}
                     />
                 </Suspense>
             ) : null}

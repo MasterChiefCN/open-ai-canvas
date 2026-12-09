@@ -147,9 +147,14 @@ async function checkHistoryDeletion(host: HTMLElement, kind: WorkbenchKind) {
         { ...task, id: "finished-2", prompt: "完成的测试作品", status: "failed", clientContext: { batchId: "finished-batch", batchIndex: 1, batchCount: 2 } },
         { ...task, id: "running-1", prompt: "生成中的测试作品", status: "running" },
     ];
-    const refresh = host.querySelector<HTMLButtonElement>('[aria-label="刷新作品记录"]')!;
+    const refresh = () => host.querySelector<HTMLButtonElement>('[aria-label="刷新作品记录"]')!;
     const row = (title: string) => Array.from(host.querySelectorAll(".wb-queue-item")).find((item) => item.textContent?.includes(title));
-    await act(async () => refresh.click());
+    assert.equal(host.querySelector(".wb-shell")?.getAttribute("data-queue-collapsed"), "true");
+    await act(async () => refresh().click());
+    assert.ok(host.querySelectorAll(".wb-queue-rail-thumb").length >= 2);
+    assert.ok(host.querySelector('.wb-queue-rail-thumb[aria-label*="完成的测试作品"]'));
+    await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="展开我的作品"]')!.click());
+    assert.equal(host.querySelector(".wb-shell")?.getAttribute("data-queue-collapsed"), "false");
     const completed = row("完成的测试作品")!;
     assert.ok(completed);
     const remove = completed.querySelector<HTMLButtonElement>('[aria-label="删除记录"]')!;
@@ -172,7 +177,7 @@ async function checkHistoryDeletion(host: HTMLElement, kind: WorkbenchKind) {
     assert.equal(errors.pop(), "模拟删除失败");
 
     deferHistoryLoad = true;
-    await act(async () => refresh.click());
+    await act(async () => refresh().click());
     assert.ok(deliverHistory);
     await act(async () => remove.click());
     await act(async () => confirmation!.onOk());
@@ -180,10 +185,13 @@ async function checkHistoryDeletion(host: HTMLElement, kind: WorkbenchKind) {
     assert.equal(row("完成的测试作品"), undefined);
     await act(async () => deliverHistory!());
     assert.equal(row("完成的测试作品"), undefined, "a history response started before deletion must not restore the record");
-    await act(async () => refresh.click());
+    await act(async () => refresh().click());
     assert.equal(row("完成的测试作品"), undefined);
     assert.ok(row("生成中的测试作品"));
     assert.equal(dom.localStorage.getItem(`yingce:workbench:v1:guest:favorites:${kind}`), "[]");
+    await act(async () => host.querySelector<HTMLButtonElement>(".wb-queue-collapse")!.click());
+    assert.equal(host.querySelector(".wb-shell")?.getAttribute("data-queue-collapsed"), "true");
+    dom.localStorage.removeItem("yingce:workbench:v1:guest:queue-collapsed");
 }
 
 useUserStore.setState({ features: { ...useUserStore.getState().features, creditsEnabled: true } });

@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Window } from "happy-dom";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 
+import type { GalleryActions, GalleryBatch } from "../src/pages/workbench/workbench-gallery";
+import { WorkbenchQueue } from "../src/pages/workbench/workbench-queue";
+import { WorkbenchStage } from "../src/pages/workbench/workbench-stage";
 import { resolveWorkbenchAssistTextModel, stripPromptMarkdownFence, workbenchAssistInstructions, workbenchAssistOptions } from "../src/pages/workbench/workbench-prompt-assist";
 import { deleteWorkbenchPrompt, isStarterSlotKey, loadFavoriteBatchKeys, loadQueueCollapsed, loadSavedPrompts, saveQueueCollapsed, saveWorkbenchPrompt, toggleFavoriteBatchKey } from "../src/pages/workbench/workbench-storage";
 import { createModelChannel, defaultConfig, type AiConfig } from "../src/stores/use-config-store";
@@ -96,5 +101,192 @@ describe("workbench-prompt-assist", () => {
         expect(commerce.defaultIdea).toContain("商品展示");
         expect(workbenchAssistOptions(kind, false).directions[0]?.title).toBe("按我的想法");
         expect(workbenchAssistOptions(kind, true).directions[0]?.title).not.toBe("按我的想法");
+    });
+});
+
+describe("workbench stage and visual queue defaults", () => {
+    const noopActions: GalleryActions = {
+        openOutput: () => {},
+        download: () => {},
+        cancelTask: () => {},
+        retryTask: () => {},
+        reuse: () => {},
+        copyPrompt: () => {},
+        downloadAll: () => {},
+        cancelBatch: () => {},
+        retryFailed: () => {},
+        resume: () => {},
+        dismiss: () => {},
+        visible: () => {},
+        measure: () => {},
+    };
+
+    const makeBatch = (kind: "image" | "video", count: number): GalleryBatch => {
+        const outputs = Array.from({ length: count }, (_, idx) => ({
+            key: `task-1:${idx}`,
+            taskId: "task-1",
+            index: idx,
+            kind,
+            url: `https://example.com/${kind}-${idx}.${kind === "image" ? "png" : "mp4"}`,
+            thumbUrl: `https://example.com/${kind}-${idx}-thumb.jpg`,
+            resourceId: `res-${idx}`,
+        }));
+        return {
+            key: "batch:1",
+            createdAt: "2026-12-09T06:00:00Z",
+            prompt: "测试画面描述",
+            modelLabel: "测试模型",
+            chips: ["1:1", `${count} 张`],
+            tiles: outputs.map((output) => ({
+                type: "output" as const,
+                key: output.key,
+                output,
+                task: { id: "task-1", type: kind === "image" ? "canvas_image" : "canvas_video", prompt: "测试画面描述", status: "succeeded", attempts: 1, createdAt: "2026-12-09T06:00:00Z", updatedAt: "2026-12-09T06:00:00Z" },
+            })),
+            tasks: [{ id: "task-1", type: kind === "image" ? "canvas_image" : "canvas_video", prompt: "测试画面描述", status: "succeeded", attempts: 1, createdAt: "2026-12-09T06:00:00Z", updatedAt: "2026-12-09T06:00:00Z" }],
+            outputs,
+            counts: { done: count, active: 0, failed: 0, pending: 0, total: count },
+            resumable: 0,
+            submitting: false,
+            localOnly: false,
+        };
+    };
+
+    test("image multi-output defaults to 2x2 comparison grid with matte backdrop, while single/video renders single canvas", () => {
+        const multiBatch = makeBatch("image", 4);
+        const multiHtml = renderToStaticMarkup(
+            createElement(WorkbenchStage, {
+                kind: "image",
+                stageTab: "preview",
+                onStageTabChange: () => {},
+                tools: [],
+                selectedTool: null,
+                directoryLoading: false,
+                directoryError: "",
+                onRetryDirectory: () => {},
+                onChooseTool: () => {},
+                batches: [multiBatch],
+                selectedBatch: multiBatch,
+                selectedOutputKey: multiBatch.outputs[0]!.key,
+                onSelectBatch: () => {},
+                onSelectOutputKey: () => {},
+                favoriteKeys: new Set(),
+                onToggleFavorite: () => {},
+                actions: noopActions,
+                busyTaskIds: new Set(),
+                onNewDraft: () => {},
+            }),
+        );
+        expect(multiHtml).toContain('class="wb-stage-grid-wrap" data-backdrop="matte"');
+        expect(multiHtml).toContain('class="wb-stage-grid"');
+        expect((multiHtml.match(/class="wb-stage-grid-item/g) || []).length).toBe(4);
+        expect(multiHtml).toContain("wb-stage-view-toggle");
+
+        const singleImageBatch = makeBatch("image", 1);
+        const singleHtml = renderToStaticMarkup(
+            createElement(WorkbenchStage, {
+                kind: "image",
+                stageTab: "preview",
+                onStageTabChange: () => {},
+                tools: [],
+                selectedTool: null,
+                directoryLoading: false,
+                directoryError: "",
+                onRetryDirectory: () => {},
+                onChooseTool: () => {},
+                batches: [singleImageBatch],
+                selectedBatch: singleImageBatch,
+                selectedOutputKey: singleImageBatch.outputs[0]!.key,
+                onSelectBatch: () => {},
+                onSelectOutputKey: () => {},
+                favoriteKeys: new Set(),
+                onToggleFavorite: () => {},
+                actions: noopActions,
+                busyTaskIds: new Set(),
+                onNewDraft: () => {},
+            }),
+        );
+        expect(singleHtml).toContain('class="wb-stage-canvas" data-backdrop="matte"');
+        expect(singleHtml).not.toContain('class="wb-stage-grid"');
+
+        const videoBatch = makeBatch("video", 1);
+        const videoHtml = renderToStaticMarkup(
+            createElement(WorkbenchStage, {
+                kind: "video",
+                stageTab: "preview",
+                onStageTabChange: () => {},
+                tools: [],
+                selectedTool: null,
+                directoryLoading: false,
+                directoryError: "",
+                onRetryDirectory: () => {},
+                onChooseTool: () => {},
+                batches: [videoBatch],
+                selectedBatch: videoBatch,
+                selectedOutputKey: videoBatch.outputs[0]!.key,
+                onSelectBatch: () => {},
+                onSelectOutputKey: () => {},
+                favoriteKeys: new Set(),
+                onToggleFavorite: () => {},
+                actions: noopActions,
+                busyTaskIds: new Set(),
+                onNewDraft: () => {},
+            }),
+        );
+        expect(videoHtml).toContain('class="wb-stage-canvas" data-backdrop="darkroom"');
+    });
+
+    test("queue renders 72px visual thumbnail rail when collapsed and 2-col visual grid without zero KPI blocks when expanded", () => {
+        const batch = makeBatch("image", 2);
+        const collapsedHtml = renderToStaticMarkup(
+            createElement(WorkbenchQueue, {
+                kind: "image",
+                batches: [batch],
+                loading: false,
+                collapsed: true,
+                onToggleCollapse: () => {},
+                selectedBatchKey: batch.key,
+                onSelectBatch: () => {},
+                filter: "all",
+                onFilterChange: () => {},
+                query: "",
+                onQueryChange: () => {},
+                onRefresh: () => {},
+                favoriteKeys: new Set(),
+                onToggleFavorite: () => {},
+                onDeleteBatch: () => {},
+                hasActiveToolOrDraft: false,
+                draftTitle: "",
+                historyCapped: false,
+            }),
+        );
+        expect(collapsedHtml).toContain("wb-queue is-collapsed");
+        expect(collapsedHtml).toContain("wb-queue-rail-thumb");
+
+        const expandedHtml = renderToStaticMarkup(
+            createElement(WorkbenchQueue, {
+                kind: "image",
+                batches: [batch],
+                loading: false,
+                collapsed: false,
+                onToggleCollapse: () => {},
+                selectedBatchKey: batch.key,
+                onSelectBatch: () => {},
+                filter: "all",
+                onFilterChange: () => {},
+                query: "",
+                onQueryChange: () => {},
+                onRefresh: () => {},
+                favoriteKeys: new Set(),
+                onToggleFavorite: () => {},
+                onDeleteBatch: () => {},
+                hasActiveToolOrDraft: false,
+                draftTitle: "",
+                historyCapped: false,
+            }),
+        );
+        expect(expandedHtml).toContain("wb-queue-grid");
+        expect(expandedHtml).not.toContain("wb-queue-stats");
+        expect(expandedHtml).not.toContain("编辑中");
     });
 });
