@@ -1,9 +1,9 @@
 import { App, Button } from "antd";
-import { Clapperboard, Image as ImageIcon, RotateCcw } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 
-import { CanvasResourceMentionTextarea } from "@/components/canvas/canvas-resource-mention-textarea";
+import { CanvasResourceMentionTextarea, type CanvasResourceMentionTextareaActions } from "@/components/canvas/canvas-resource-mention-textarea";
 import { ImageSizePicker } from "@/components/image-size-picker";
 import { WorkspacePage } from "@/components/layout/workspace-page";
 import { ModelPicker } from "@/components/model-picker";
@@ -13,7 +13,6 @@ import { AppModal } from "@/components/ui/product/app-modal/app-modal";
 import { normalizeCanvasNodeMentionTokens, type CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import { audioUploadTitleFromFileName } from "@/lib/audio-upload-title";
 import { createClientUUID } from "@/lib/client-id";
-import { togglePromptPhrase } from "@/lib/prompt-phrases";
 import { imageQualityLabel } from "@/lib/image-quality";
 import { imageResolutionUsesQuality } from "@/lib/image-size-presets";
 import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
@@ -31,6 +30,7 @@ import { useCreationPreferencesStore } from "@/stores/use-creation-preferences-s
 import { logicalModelIDForConfig, modelDisplayName, modelOptionName, resolveModelChannel, resolveModelRequestConfig, selectableModelsByCapability, useConfigStore, useEffectiveConfig } from "@/stores/use-config-store";
 import { useUserStore } from "@/stores/use-user-store";
 
+import { ExpandedPromptModal, SavedPromptsModal, WorkbenchAiAssistModal } from "./workbench-ai-assist";
 import {
     aspectRatioOf,
     groupWorkbenchTasks,
@@ -44,11 +44,14 @@ import {
     type WorkbenchOutput,
     type WorkbenchTaskGroup,
 } from "./workbench-batches";
-import { ChoiceChips, ComposerFooter, ComposerSection, CountStepper, PromptSection, ReferenceSection, SceneSection, SwitchRow, videoRatioOptions, type WorkbenchReference } from "./workbench-composer";
-import { WorkbenchGallery, type GalleryActions, type GalleryBatch, type GalleryFilter, type GalleryTile } from "./workbench-gallery";
+import { ChoiceChips, ComposerCard, ComposerFooter, ComposerParamBar, CountStepper, SwitchRow, videoRatioOptions, type WorkbenchReference } from "./workbench-composer";
+import { type GalleryActions, type GalleryBatch, type GalleryFilter, type GalleryTile } from "./workbench-gallery";
 import { missingWorkbenchInput, workbenchPromptRequired, workbenchVideoOperation } from "./workbench-input";
-import { isModelIdLike, WORKBENCH_INSPIRATIONS, WORKBENCH_SPEC_TIPS, workbenchQuickTools, workbenchRatioUsage } from "./workbench-presets";
+import { isModelIdLike, WORKBENCH_SPEC_TIPS, workbenchQuickTools, workbenchRatioUsage } from "./workbench-presets";
+import { WorkbenchQueue } from "./workbench-queue";
 import { SceneLibraryModal } from "./workbench-scene-library";
+import { WorkbenchStage, type WorkbenchStageTab } from "./workbench-stage";
+import { deleteWorkbenchPrompt, isStarterSlotKey, loadFavoriteBatchKeys, loadQueueCollapsed, loadSavedPrompts, saveQueueCollapsed, saveWorkbenchPrompt, toggleFavoriteBatchKey, type WorkbenchSavedPrompt } from "./workbench-storage";
 import { WorkbenchViewer } from "./workbench-viewer";
 import "./workbench.css";
 
@@ -156,6 +159,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
     const updateConfig = useConfigStore((state) => state.updateConfig);
     const isAiConfigReady = useConfigStore((state) => state.isAiConfigReady);
     const features = useUserStore((state) => state.features);
+    const userId = useUserStore((state) => state.user?.id);
     const creditsEnabled = features.creditsEnabled;
     const activeTaskLimit = useUserStore((state) => state.runtimeLimits.activeTaskLimit);
     const [searchParams, setSearchParams] = useSearchParams();
@@ -176,9 +180,8 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
         setReferencesState(next);
     }, []);
     useEffect(() => () => referencesRef.current.forEach(revokeReferencePreview), []);
-    const fileRef = useRef<HTMLInputElement>(null);
-    const [uploadSlotKey, setUploadSlotKey] = useState<string | undefined>();
-    const [assetPicker, setAssetPicker] = useState<{ slotKey?: string } | null>(null);
+    const mentionActionsRef = useRef<CanvasResourceMentionTextareaActions | null>(null);
+    const [assetPicker, setAssetPicker] = useState<{ slotKey?: string; acceptOverride?: MediaKind[] } | null>(null);
 
     const preferencesHydrated = useCreationPreferencesStore((state) => state.hydrated);
     const rememberImageSettings = useCreationPreferencesStore((state) => state.rememberImageSettings);
@@ -213,8 +216,29 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
     const [viewer, setViewer] = useState<{ batchKey: string; outputKey: string } | null>(null);
     const [filter, setFilter] = useState<GalleryFilter>("all");
     const [query, setQuery] = useState("");
-    const [mobileTab, setMobileTab] = useState<"compose" | "gallery">("compose");
+    const [mobileTab, setMobileTab] = useState<"compose" | "stage" | "queue">("compose");
+    const [stageTab, setStageTab] = useState<WorkbenchStageTab>("preview");
+    const [selectedBatchKey, setSelectedBatchKey] = useState<string | null>(null);
+    const [selectedOutputKey, setSelectedOutputKey] = useState<string | null>(null);
+    const [queueCollapsed, setQueueCollapsed] = useState(() => loadQueueCollapsed(userId));
+    const [favoriteKeys, setFavoriteKeys] = useState<string[]>(() => loadFavoriteBatchKeys(userId, kind));
+    const [savedPrompts, setSavedPrompts] = useState<WorkbenchSavedPrompt[]>(() => loadSavedPrompts(userId, kind));
+    const [aiAssistOpen, setAiAssistOpen] = useState(false);
+    const [savedPromptsOpen, setSavedPromptsOpen] = useState(false);
+    const [expandedEditorOpen, setExpandedEditorOpen] = useState(false);
     const [estimateState, setEstimateState] = useState<{ key?: string; credits: number | null; estimated: boolean; tone: "quote" | "local" | "usage" | "loading" | "unavailable" }>({ credits: null, estimated: false, tone: "unavailable" });
+
+    useEffect(() => {
+        setQueueCollapsed(loadQueueCollapsed(userId));
+    }, [userId]);
+
+    useEffect(() => {
+        setFavoriteKeys(loadFavoriteBatchKeys(userId, kind));
+        setSavedPrompts(loadSavedPrompts(userId, kind));
+        setSelectedBatchKey(null);
+        setSelectedOutputKey(null);
+        setStageTab("preview");
+    }, [kind, userId]);
 
     const capability = kind;
     const configuredModel = kind === "image" ? config.imageModel || config.model : config.videoModel || config.model;
@@ -703,7 +727,6 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
 
     const chooseTool = (next: WorkbenchTool | null) => {
         reassignReferences(next);
-        setUploadSlotKey(undefined);
         setTool(next);
         setLibraryOpen(false);
         const params = new URLSearchParams(searchParams);
@@ -712,6 +735,8 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
         params.delete("preset");
         setSearchParams(params, { replace: true });
         switchToolPrompt(next);
+        setSelectedBatchKey(null);
+        setStageTab("preview");
         setMobileTab("compose");
     };
 
@@ -783,6 +808,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
                     if (item.previewUrl.startsWith("blob:")) URL.revokeObjectURL(item.previewUrl);
                     continue;
                 }
+                if (isStarterSlotKey(preferredSlotKey)) slotKey = preferredSlotKey;
             }
             const role = kind === "video" && item.kind === "image" ? defaultVideoRole(slot, [...referencesRef.current, ...pending]) : "reference";
             accepted.push({
@@ -900,7 +926,6 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
     const resetComposer = () => {
         referencesRef.current.forEach(revokeReferencePreview);
         setReferences([]);
-        setUploadSlotKey(undefined);
         setTool(null);
         setPreset(null);
         setPresetPending(null);
@@ -916,7 +941,10 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
         params.delete("tool");
         params.delete("preset");
         setSearchParams(params, { replace: true });
-        message.success("创作面板已重置，作品不受影响");
+        setSelectedBatchKey(null);
+        setSelectedOutputKey(null);
+        setStageTab("preview");
+        message.success("已新建空白创作，历史记录保留在右侧队列");
     };
 
     // ---------- 提交 ----------
@@ -997,7 +1025,12 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
         const batch = { id: batchId, index, count: batchPlan.length };
         const outputs = batchPlan[index] || 1;
         const parameters = request.kind === "image" ? { ...request.parameters, count: outputs } : request.parameters;
-        const referenceSnapshot = request.references.map((reference) => ({ resourceId: reference.resourceId!, kind: reference.kind, role: reference.role, ...(reference.slotKey ? { slotKey: reference.slotKey } : {}) }));
+        const referenceSnapshot = request.references.map((reference) => ({
+            resourceId: reference.resourceId!,
+            kind: reference.kind,
+            role: reference.role,
+            ...(reference.slotKey && !isStarterSlotKey(reference.slotKey) ? { slotKey: reference.slotKey } : {}),
+        }));
         if (request.route === "workbench") {
             const created = await createWorkbenchTask({
                 kind: request.kind,
@@ -1018,7 +1051,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
             type,
             storageKey: resourceStorageKey(reference.resourceId!),
             role: reference.role,
-            ...(reference.slotKey ? { slotKey: reference.slotKey } : {}),
+            ...(reference.slotKey && !isStarterSlotKey(reference.slotKey) ? { slotKey: reference.slotKey } : {}),
         });
         const taskInput = await prepareBackendGenerationTask({
             mode: request.kind,
@@ -1103,7 +1136,10 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
         setLocalBatches((current) => [local, ...current]);
         setFilter("all");
         setQuery("");
-        setMobileTab("gallery");
+        setSelectedBatchKey(`batch:${local.id}`);
+        setSelectedOutputKey(null);
+        setStageTab("preview");
+        setMobileTab("stage");
         await runBatchSubmission(
             local.id,
             batchPlan.map((_, index) => index),
@@ -1207,7 +1243,6 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
         setPreset(restoredPreset);
         setPresetPending(null);
         setPrompt(detail.prompt || first.prompt || "");
-        setUploadSlotKey(undefined);
         referencesRef.current.forEach(revokeReferencePreview);
         const restoredReferences = await Promise.all(
             snapshot.references.map(async (reference, index): Promise<WorkbenchReference> => ({
@@ -1230,6 +1265,8 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
         else params.delete("preset");
         setSearchParams(params, { replace: true });
         setViewer(null);
+        setSelectedBatchKey(null);
+        setStageTab("preview");
         setMobileTab("compose");
         message.success("参数已载入创作面板，确认后点击生成");
     };
@@ -1260,10 +1297,13 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
 
     const useAsReference = async (output: WorkbenchOutput) => {
         if (!output.resourceId) return;
-        const accepted = await addResourceReferences([{ resourceId: output.resourceId, kind: "image", name: "生成结果" }]);
+        const preferredSlot = tool?.inputContract?.slots.length ? undefined : "__starter_product";
+        const accepted = await addResourceReferences([{ resourceId: output.resourceId, kind: "image", name: "生成结果" }], preferredSlot);
         if (accepted.length) {
-            message.success("已加入商品素材，可继续调整描述再生成");
+            message.success("已加入参考素材，可继续调整描述再生成");
             setViewer(null);
+            setSelectedBatchKey(null);
+            setStageTab("preview");
             setMobileTab("compose");
         }
     };
@@ -1364,8 +1404,15 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
     const viewerBatch = viewer ? galleryBatches.find((batch) => batch.key === viewer.batchKey) || null : null;
     const viewerOutput = viewerBatch?.outputs.find((output) => output.key === viewer?.outputKey);
     const viewerDetail = viewerOutput ? details[viewerOutput.taskId] : undefined;
+    const favoriteKeySet = useMemo(() => new Set(favoriteKeys), [favoriteKeys]);
+    const selectedBatch = selectedBatchKey ? galleryBatches.find((batch) => batch.key === selectedBatchKey) || null : null;
+    const effectiveSelectedOutputKey = selectedBatch && selectedBatch.outputs.length ? (selectedBatch.outputs.some((item) => item.key === selectedOutputKey) ? selectedOutputKey : selectedBatch.outputs[0].key) : null;
 
-    // ---------- 文案 ----------
+    useEffect(() => {
+        if (selectedBatch) handlersRef.current?.visible(selectedBatch.key);
+    }, [selectedBatch]);
+
+    // ---------- 文案与汇总 ----------
     const unit = kind === "image" ? "张" : "条";
     const estimateLabel = !creditsEnabled
         ? ""
@@ -1393,8 +1440,53 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
               : Array.from({ length: Math.floor(((videoProfile.duration.max || 15) - (videoProfile.duration.min || 1)) / (videoProfile.duration.step || 1)) + 1 }, (_, index) => (videoProfile.duration.min || 1) + index * (videoProfile.duration.step || 1))
           ).map((value) => ({ value: String(value), label: `${value} 秒` }))
         : [];
-    const bothKinds = features.imageWorkbenchEnabled && features.videoWorkbenchEnabled;
     const galleryCount = galleryBatches.reduce((sum, batch) => sum + batch.outputs.length, 0);
+    const activeModelLabel = selectedModel ? modelDisplayName(config, selectedModel) : `选择${kindLabel}模型`;
+    const specSummary =
+        kind === "image"
+            ? [ratio === "auto" ? "自动比例" : ratio, imageProfile?.resolution.supported ? (imageResolution === "auto" ? "自动" : imageResolution.toUpperCase()) : quality && quality !== "auto" ? imageQualityLabel(quality) : "", `${requestedCount} 张`]
+                  .filter(Boolean)
+                  .join(" · ")
+            : [
+                  ratio === "adaptive" ? "自适应" : ratio,
+                  videoProfile?.resolutions.length ? `${videoQuality}p` : "",
+                  videoProfile?.durationSupported !== false ? `${seconds} 秒` : "",
+                  videoProfile?.generateAudio.supported ? (config.videoGenerateAudio === "true" ? "有声" : "静音") : "",
+                  requestedCount > 1 ? `${requestedCount} 条` : "",
+              ]
+                  .filter(Boolean)
+                  .join(" · ");
+    const hasSpecIssue = Boolean(settingsError);
+    const supportsAudio = kind === "video" && (videoProfile?.references.maxAudios || 0) > 0;
+
+    const handleInsertMention = (reference: WorkbenchReference) => {
+        const token = `@${reference.name} `;
+        if (mentionActionsRef.current?.insertTextAtSelection(token)) return;
+        setPrompt((current) => (current.trim() ? `${current.trimEnd()} ${token}` : token));
+    };
+
+    const handleSaveCurrentPrompt = () => {
+        if (!prompt.trim()) {
+            message.warning("请先填写画面描述再保存");
+            return;
+        }
+        setSavedPrompts(saveWorkbenchPrompt(userId, kind, { title: tool?.name, prompt }));
+        message.success("已保存到「我的常用提示词」");
+    };
+
+    const handleToggleQueueCollapse = () => {
+        setQueueCollapsed((current) => {
+            const next = !current;
+            saveQueueCollapsed(userId, next);
+            return next;
+        });
+    };
+
+    const handleToggleFavorite = (batchKey: string) => {
+        const next = toggleFavoriteBatchKey(userId, kind, batchKey);
+        setFavoriteKeys(next);
+        message.success(next.includes(batchKey) ? "已加入收藏" : "已取消收藏");
+    };
 
     const specControls =
         kind === "image" && imageProfile ? (
@@ -1461,200 +1553,279 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
             </>
         ) : null;
 
+    const specPopoverContent = selectedModel ? (
+        <div className="wb-spec-content">
+            <MediaSettingsNotice
+                config={composerConfig}
+                capability={kind}
+                onChange={(field, value) => {
+                    if (field === "size") {
+                        setRatio(value);
+                        kind === "image" ? rememberImageSettings({ ratio: value }) : rememberVideoSettings({ ratio: value });
+                    } else if (field === "quality") {
+                        setQuality(value);
+                        rememberImageSettings({ quality: value });
+                    } else if (field === "imageResolution") {
+                        setImageResolution(value);
+                        rememberImageSettings({ imageResolution: value });
+                    } else if (field === "videoSeconds") {
+                        setSeconds(value);
+                        rememberVideoSettings({ seconds: value });
+                    } else if (field === "vquality") {
+                        setVideoQuality(value);
+                        rememberVideoSettings({ videoQuality: value });
+                    } else updateConfig(field as keyof typeof config, value);
+                }}
+            />
+            {specControls}
+            <div className="wb-field">
+                <div className="wb-field-head">
+                    <span className="wb-field-label">生成数量</span>
+                    <small>{limitHint ? `${countHint} · ${limitHint}` : countHint}</small>
+                </div>
+                <CountStepper kind={kind} value={requestedCount} max={batchLimit} onChange={changeCount} />
+            </div>
+            <p className="wb-muted-note">{WORKBENCH_SPEC_TIPS[kind]}</p>
+        </div>
+    ) : (
+        <p className="wb-muted-note">请先选择可用的{kindLabel}模型</p>
+    );
+
+    const modelSlot = models.length ? (
+        <ModelPicker
+            config={config}
+            value={selectedModel}
+            capability={capability}
+            requirements={pickerRequirements}
+            variant="creation"
+            fullWidth
+            className="creation-model-picker wb-model-picker"
+            showSelectedPrice={false}
+            showOptionPrices
+            onChange={(value) => {
+                updateConfig(kind === "image" ? "imageModel" : "videoModel", value);
+                updateConfig("model", value);
+            }}
+            placeholder={`选择${kindLabel}模型`}
+        />
+    ) : (
+        <div className="wb-inline-error">
+            <span>暂无可用模型</span>
+            <a href="/settings?section=models" target="_blank" rel="noreferrer">
+                去设置
+            </a>
+        </div>
+    );
+
+    const draftSummary = tool?.name || (prompt.trim() ? prompt.replace(/\s+/g, " ").trim().slice(0, 18) : references.length ? `已加 ${references.length} 个素材` : "");
+
     return (
         <WorkspacePage fluid scroll={false} className="wb-page">
-            <div className="wb-shell" data-kind={kind} data-mobile-tab={mobileTab}>
+            <div className="wb-shell" data-kind={kind} data-mobile-tab={mobileTab} data-queue-collapsed={queueCollapsed ? "true" : "false"}>
                 <div className="wb-mobile-tabs">
-                    <SegmentedControl<"compose" | "gallery">
+                    <SegmentedControl<"compose" | "stage" | "queue">
                         block
-                        ariaLabel="切换创作面板与作品"
+                        ariaLabel="切换创作、预览与队列"
                         value={mobileTab}
                         onChange={setMobileTab}
                         options={[
                             { value: "compose", label: "创作" },
-                            { value: "gallery", label: galleryCount ? `作品 ${galleryCount}` : "作品" },
+                            { value: "stage", label: "预览与技能" },
+                            { value: "queue", label: galleryCount ? `队列 ${galleryCount}` : "队列" },
                         ]}
                     />
                 </div>
                 <aside className="wb-composer" aria-label={`${kindLabel}创作面板`} onPasteCapture={handlePaste}>
                     <header className="wb-composer-head">
-                        <h1 className="sr-only">{kindLabel}生成</h1>
-                        {bothKinds ? (
-                            <nav className="wb-kind-switch" aria-label="切换生成类型">
-                                <button type="button" aria-pressed={kind === "image"} className={kind === "image" ? "is-active" : ""} onClick={() => kind !== "image" && navigate("/toolbox/image")}>
-                                    <ImageIcon />
-                                    商品图片
-                                </button>
-                                <button type="button" aria-pressed={kind === "video"} className={kind === "video" ? "is-active" : ""} onClick={() => kind !== "video" && navigate("/toolbox/video")}>
-                                    <Clapperboard />
-                                    商品视频
-                                </button>
-                            </nav>
-                        ) : (
-                            <strong className="wb-composer-title">{kind === "image" ? "商品图片" : "商品视频"}</strong>
-                        )}
-                        <Tooltip title="清空场景、素材、描述和参数（作品不受影响）">
-                            <button type="button" className="wb-icon-button" data-icon-only aria-label="重置创作面板" onClick={resetComposer}>
-                                <RotateCcw />
+                        <div className="wb-composer-head-left">
+                            <h1 className="wb-composer-title">{kind === "image" ? "AI 图片" : "AI 视频"}</h1>
+                            {tool ? (
+                                <span className="wb-active-scene-pill" title={tool.name}>
+                                    <button type="button" className="wb-active-scene-name" onClick={() => setStageTab("scenes")}>
+                                        {tool.name}
+                                    </button>
+                                    <button type="button" className="wb-active-scene-clear" aria-label="取消套用当前场景" onClick={() => chooseTool(null)}>
+                                        <X />
+                                    </button>
+                                </span>
+                            ) : null}
+                        </div>
+                        <Tooltip title="清空当前编辑并新建（历史任务保留在右侧队列）">
+                            <button type="button" className="wb-new-btn" onClick={resetComposer}>
+                                <Plus />
+                                <span>新建</span>
                             </button>
                         </Tooltip>
                     </header>
-                    <div className="wb-composer-scroll">
-                        <SceneSection kind={kind} tool={tool} quickTools={quickTools} loading={directoryLoading} error={directoryError} onOpenLibrary={() => setLibraryOpen(true)} onChoose={chooseTool} onRetry={() => loadDirectory()} />
-                        <ReferenceSection
-                            kind={kind}
-                            tool={tool}
-                            references={references}
-                            unslottedLimit={unslottedLimit}
-                            onPick={(slotKey) => {
-                                setUploadSlotKey(slotKey);
-                                window.setTimeout(() => fileRef.current?.click(), 0);
-                            }}
-                            onDropFiles={(files, slotKey) => void addFiles(files, slotKey)}
-                            onOpenLibrary={(slotKey) => setAssetPicker({ slotKey })}
-                            onRemove={removeReference}
-                            onRoleChange={(reference, role) => setReferences((current) => withUniqueFrameRole(current, reference.id, role))}
-                            onClear={clearReferences}
-                        />
-                        <PromptSection
+
+                    <div className="wb-composer-body">
+                        <ComposerCard
                             kind={kind}
                             tool={tool}
                             preset={preset}
+                            references={references}
+                            unslottedLimit={unslottedLimit}
+                            supportsAudio={supportsAudio}
                             prompt={prompt}
                             maxChars={promptMaxChars}
-                            inspirations={WORKBENCH_INSPIRATIONS[kind]}
+                            onOpenPicker={(slotKey, acceptOverride) => setAssetPicker({ slotKey, acceptOverride })}
+                            onDropFiles={(files, slotKey) => void addFiles(files, slotKey)}
+                            onRemoveRef={removeReference}
+                            onRoleChange={(reference, role) => setReferences((current) => withUniqueFrameRole(current, reference.id, role))}
+                            onClearRefs={clearReferences}
                             onChoosePreset={choosePreset}
-                            onTogglePhrase={(phrase) => setPrompt((current) => togglePromptPhrase(current, phrase))}
-                            onClear={() => {
-                                setPrompt("");
-                                setPreset(null);
-                            }}
+                            onInsertMention={handleInsertMention}
+                            onSavePrompt={handleSaveCurrentPrompt}
+                            onOpenSavedPrompts={() => setSavedPromptsOpen(true)}
+                            onOpenExpanded={() => setExpandedEditorOpen(true)}
+                            onOpenAiAssist={() => setAiAssistOpen(true)}
                             editor={
                                 <CanvasResourceMentionTextarea
                                     aria-label="画面描述，可输入 @ 引用素材"
+                                    actionsRef={mentionActionsRef}
                                     className="wb-prompt-input"
                                     containerClassName="wb-prompt-editor"
                                     value={prompt}
                                     references={promptReferences}
-                                    onChange={setPrompt}
+                                    onChange={(nextValue) => {
+                                        setPrompt(nextValue);
+                                        if (selectedBatchKey !== null) setSelectedBatchKey(null);
+                                    }}
                                     onSubmit={() => void submit()}
                                     sendOnEnter={false}
                                     style={{ color: "var(--wb-ink)" }}
-                                    placeholder={kind === "image" ? "例如：白色陶瓷马克杯放在浅色原木桌面上，清晨自然窗光，背景简洁，商品居中，保留杯身印花与把手细节" : "例如：镜头从商品正面缓慢推近，柔和光线从左向右扫过瓶身，结尾停在完整包装上 1 秒"}
+                                    placeholder={kind === "image" ? "描述想要生成的商品画面，输入 @ 可引用上方参考图，或点击右上角「AI 帮我写」…" : "输入视频脚本，使用 @ 指定上方参考素材，或点击右上角「智能编导」自动构思…"}
                                     maxLength={promptMaxChars}
                                 />
                             }
                         />
-                        <ComposerSection title="模型与规格" hint="可选参数随模型变化">
-                            {models.length ? (
-                                <ModelPicker
-                                    config={config}
-                                    value={selectedModel}
-                                    capability={capability}
-                                    requirements={pickerRequirements}
-                                    variant="creation"
-                                    fullWidth
-                                    className="creation-model-picker wb-model-picker"
-                                    showSelectedPrice={false}
-                                    showOptionPrices
-                                    onChange={(value) => {
-                                        updateConfig(kind === "image" ? "imageModel" : "videoModel", value);
-                                        updateConfig("model", value);
-                                    }}
-                                    placeholder={`选择${kindLabel}模型`}
-                                />
-                            ) : (
-                                <div className="wb-inline-error">
-                                    <span>暂无可用的{kindLabel}模型</span>
-                                    <a href="/settings?section=models" target="_blank" rel="noreferrer">
-                                        去模型设置
-                                    </a>
-                                </div>
-                            )}
-                            {selectedModel ? (
-                                <>
-                                    <MediaSettingsNotice
-                                        config={composerConfig}
-                                        capability={kind}
-                                        onChange={(field, value) => {
-                                            if (field === "size") {
-                                                setRatio(value);
-                                                kind === "image" ? rememberImageSettings({ ratio: value }) : rememberVideoSettings({ ratio: value });
-                                            } else if (field === "quality") {
-                                                setQuality(value);
-                                                rememberImageSettings({ quality: value });
-                                            } else if (field === "imageResolution") {
-                                                setImageResolution(value);
-                                                rememberImageSettings({ imageResolution: value });
-                                            } else if (field === "videoSeconds") {
-                                                setSeconds(value);
-                                                rememberVideoSettings({ seconds: value });
-                                            } else if (field === "vquality") {
-                                                setVideoQuality(value);
-                                                rememberVideoSettings({ videoQuality: value });
-                                            } else updateConfig(field as keyof typeof config, value);
-                                        }}
-                                    />
-                                    {specControls}
-                                </>
-                            ) : null}
-                            {selectedModel ? <p className="wb-muted-note">{WORKBENCH_SPEC_TIPS[kind]}</p> : null}
-                        </ComposerSection>
-                        <ComposerSection title="生成数量" hint={limitHint ? `${countHint} · ${limitHint}` : countHint}>
-                            <CountStepper kind={kind} value={requestedCount} max={batchLimit} onChange={changeCount} />
-                        </ComposerSection>
                     </div>
-                    <ComposerFooter kind={kind} count={requestedCount} taskCount={plan.length} estimate={estimateLabel} busy={busy} disabledReason={disabledReason} onSubmit={() => void submit()} />
+
+                    <div className="wb-composer-dock">
+                        <ComposerParamBar kind={kind} specSummary={specSummary} hasSpecIssue={hasSpecIssue} modelSlot={modelSlot} specPopoverContent={specPopoverContent} />
+                        <ComposerFooter kind={kind} count={requestedCount} taskCount={plan.length} estimate={estimateLabel} busy={busy} disabledReason={disabledReason} onSubmit={() => void submit()} />
+                    </div>
                 </aside>
-                <WorkbenchGallery
+
+                <WorkbenchStage
+                    kind={kind}
+                    stageTab={stageTab}
+                    onStageTabChange={setStageTab}
+                    tools={tools}
+                    selectedTool={tool}
+                    quickTools={quickTools}
+                    directoryLoading={directoryLoading}
+                    directoryError={directoryError}
+                    onRetryDirectory={() => loadDirectory()}
+                    onChooseTool={chooseTool}
+                    references={references}
+                    prompt={prompt}
+                    modelLabel={activeModelLabel}
+                    specSummary={specSummary}
+                    estimateLabel={estimateLabel}
+                    disabledReason={disabledReason}
+                    onOpenUpload={() => setAssetPicker(tool?.inputContract?.slots.length ? { slotKey: missingInput?.key || tool.inputContract.slots[0]?.key } : { slotKey: "__starter_product", acceptOverride: ["image"] })}
+                    onOpenAiAssist={() => setAiAssistOpen(true)}
+                    batches={galleryBatches}
+                    selectedBatch={selectedBatch}
+                    selectedOutputKey={effectiveSelectedOutputKey}
+                    onSelectBatch={(key) => {
+                        setSelectedBatchKey(key);
+                        setSelectedOutputKey(null);
+                    }}
+                    onSelectOutputKey={setSelectedOutputKey}
+                    favoriteKeys={favoriteKeySet}
+                    onToggleFavorite={handleToggleFavorite}
+                    actions={galleryActions}
+                    busyTaskIds={busyTaskIds}
+                    onNewDraft={() => {
+                        setSelectedBatchKey(null);
+                        setSelectedOutputKey(null);
+                        setStageTab("preview");
+                        setMobileTab("compose");
+                    }}
+                />
+
+                <WorkbenchQueue
                     kind={kind}
                     batches={galleryBatches}
                     loading={tasksLoading}
+                    collapsed={queueCollapsed}
+                    onToggleCollapse={handleToggleQueueCollapse}
+                    selectedBatchKey={selectedBatchKey}
+                    onSelectBatch={(key) => {
+                        setSelectedBatchKey(key);
+                        setSelectedOutputKey(null);
+                        setStageTab("preview");
+                        if (key) setMobileTab("stage");
+                        else setMobileTab("compose");
+                    }}
                     filter={filter}
-                    query={query}
-                    busyTaskIds={busyTaskIds}
-                    actions={galleryActions}
-                    quickTools={quickTools}
-                    historyCapped={tasks.length >= 100}
                     onFilterChange={setFilter}
+                    query={query}
                     onQueryChange={setQuery}
                     onRefresh={() => {
                         detailFailedRef.current.clear();
                         setDetailErrors(new Set());
                         void loadTasks();
                     }}
-                    onOpenLibrary={() => {
-                        setMobileTab("compose");
-                        setLibraryOpen(true);
-                    }}
-                    onChooseTool={chooseTool}
+                    favoriteKeys={favoriteKeySet}
+                    onToggleFavorite={handleToggleFavorite}
+                    hasActiveToolOrDraft={Boolean(tool || prompt.trim() || references.length)}
+                    draftTitle={draftSummary || "新创作引导"}
+                    historyCapped={tasks.length >= 100}
                 />
             </div>
 
-            <input
-                ref={fileRef}
-                type="file"
-                className="sr-only"
-                tabIndex={-1}
-                aria-hidden
-                accept={
-                    uploadSlotKey
-                        ? tool?.inputContract?.slots
-                              .find((slot) => slot.key === uploadSlotKey)
-                              ?.mediaTypes.map((type) => `${type}/*`)
-                              .join(",")
-                        : kind === "image"
-                          ? "image/*"
-                          : "image/*,video/*,audio/*"
-                }
-                multiple
-                onChange={(event) => {
-                    if (event.target.files?.length) void addFiles(event.target.files, uploadSlotKey);
-                    event.currentTarget.value = "";
+            <SceneLibraryModal open={libraryOpen} kind={kind} tools={tools} loading={directoryLoading} error={directoryError} selectedId={tool?.id} onRetry={() => loadDirectory()} onClose={() => setLibraryOpen(false)} onChoose={chooseTool} />
+
+            <WorkbenchAiAssistModal
+                open={aiAssistOpen}
+                kind={kind}
+                tool={tool}
+                references={references}
+                currentPrompt={prompt}
+                maxChars={promptMaxChars}
+                config={config}
+                onClose={() => setAiAssistOpen(false)}
+                onApply={(nextPrompt) => {
+                    setPrompt(nextPrompt);
+                    setSelectedBatchKey(null);
+                    setStageTab("preview");
+                    message.success(kind === "image" ? "已填入画面描述，确认规格后即可生成" : "已填入视频脚本，确认规格后即可生成");
                 }}
             />
 
-            <SceneLibraryModal open={libraryOpen} kind={kind} tools={tools} loading={directoryLoading} error={directoryError} selectedId={tool?.id} onRetry={() => loadDirectory()} onClose={() => setLibraryOpen(false)} onChoose={chooseTool} />
+            <SavedPromptsModal
+                open={savedPromptsOpen}
+                kind={kind}
+                items={savedPrompts}
+                onClose={() => setSavedPromptsOpen(false)}
+                onApply={(nextPrompt) => {
+                    setPrompt(nextPrompt);
+                    setSelectedBatchKey(null);
+                    message.success("已套用常用提示词");
+                }}
+                onDelete={(id) => {
+                    setSavedPrompts(deleteWorkbenchPrompt(userId, kind, id));
+                    message.success("已移除该条提示词");
+                }}
+            />
+
+            <ExpandedPromptModal
+                open={expandedEditorOpen}
+                kind={kind}
+                prompt={prompt}
+                maxChars={promptMaxChars}
+                references={references}
+                promptReferences={promptReferences}
+                onChange={(nextValue) => {
+                    setPrompt(nextValue);
+                    if (selectedBatchKey !== null) setSelectedBatchKey(null);
+                }}
+                onCopy={() => void copyText(prompt)}
+                onClose={() => setExpandedEditorOpen(false)}
+            />
 
             <WorkbenchViewer
                 kind={kind}
@@ -1681,16 +1852,33 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
                         accept={(() => {
                             const slot = tool?.inputContract?.slots.find((item) => item.key === assetPicker.slotKey);
                             if (slot) return slot.mediaTypes;
-                            return kind === "image" ? (["image"] as const) : (["image", "video", "audio"] as const).filter((mediaKind) => referenceLimitFor(mediaKind) > 0);
+                            const supported = kind === "image" ? (["image"] as const) : (["image", "video", "audio"] as const).filter((mediaKind) => referenceLimitFor(mediaKind) > 0);
+                            if (assetPicker.acceptOverride?.length) {
+                                const filtered = assetPicker.acceptOverride.filter((mediaKind) => (supported as readonly MediaKind[]).includes(mediaKind));
+                                if (filtered.length) return filtered;
+                            }
+                            return supported;
                         })()}
                         maxCount={(() => {
                             const slot = tool?.inputContract?.slots.find((item) => item.key === assetPicker.slotKey);
                             if (slot) return Math.max(0, slot.maxCount - references.filter((item) => item.slotKey === slot.key).length);
                             return Math.max(0, unslottedLimit - references.length);
                         })()}
-                        slotName={tool?.inputContract?.slots.find((item) => item.key === assetPicker.slotKey)?.name}
+                        slotName={
+                            tool?.inputContract?.slots.find((item) => item.key === assetPicker.slotKey)?.name ||
+                            (assetPicker.slotKey === "__starter_product"
+                                ? "商品"
+                                : assetPicker.slotKey === "__starter_model"
+                                  ? "模特"
+                                  : assetPicker.slotKey === "__starter_scene" || assetPicker.slotKey === "__starter_style"
+                                    ? "场景"
+                                    : assetPicker.slotKey === "__starter_audio"
+                                      ? "声音"
+                                      : undefined)
+                        }
                         onClose={() => setAssetPicker(null)}
                         onPick={(items) => void addResourceReferences(items, assetPicker.slotKey)}
+                        onUploadFiles={(files) => void addFiles(files, assetPicker.slotKey)}
                     />
                 </Suspense>
             ) : null}
