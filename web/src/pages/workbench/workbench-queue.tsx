@@ -142,14 +142,7 @@ export function WorkbenchQueue({
                 </div>
                 <div className="wb-queue-head-actions">
                     <Tooltip title={searchOpen ? "收起搜索" : "搜索记录"}>
-                        <button
-                            type="button"
-                            className={cn("wb-icon-button", (searchOpen || query) && "is-active")}
-                            data-icon-only
-                            aria-label="切换搜索"
-                            aria-expanded={searchOpen || Boolean(query)}
-                            onClick={() => setSearchOpen((value) => !value)}
-                        >
+                        <button type="button" className={cn("wb-icon-button", (searchOpen || query) && "is-active")} data-icon-only aria-label="切换搜索" aria-expanded={searchOpen || Boolean(query)} onClick={() => setSearchOpen((value) => !value)}>
                             <Search />
                         </button>
                     </Tooltip>

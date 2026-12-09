@@ -3272,13 +3272,15 @@
     backdrop-filter: blur(16px);
     -webkit-backdrop-filter: blur(16px);
 }
-:root:not([data-skin="longying-ink"]) :is(.wb-kind-switch button.is-active, .wb-chip[aria-pressed="true"], .wb-preset[aria-pressed="true"], .wb-choice.is-active, .wb-count-cell.is-active, .wb-rail-item.is-active, .wb-dock-chip.is-active, .wb-stage-toggle-btn.is-active) {
+:root:not([data-skin="longying-ink"])
+    :is(.wb-kind-switch button.is-active, .wb-chip[aria-pressed="true"], .wb-preset[aria-pressed="true"], .wb-choice.is-active, .wb-count-cell.is-active, .wb-rail-item.is-active, .wb-dock-chip.is-active, .wb-stage-toggle-btn.is-active) {
     border-color: color-mix(in srgb, var(--workspace-accent) 30%, var(--wb-line));
     background: color-mix(in srgb, var(--workspace-accent) 12%, var(--wb-panel));
     color: var(--workspace-accent);
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--workspace-accent) 18%, transparent);
 }
-html.dark:not([data-skin="longying-ink"]) :is(.wb-kind-switch button.is-active, .wb-chip[aria-pressed="true"], .wb-preset[aria-pressed="true"], .wb-choice.is-active, .wb-count-cell.is-active, .wb-rail-item.is-active, .wb-dock-chip.is-active, .wb-stage-toggle-btn.is-active) {
+html.dark:not([data-skin="longying-ink"])
+    :is(.wb-kind-switch button.is-active, .wb-chip[aria-pressed="true"], .wb-preset[aria-pressed="true"], .wb-choice.is-active, .wb-count-cell.is-active, .wb-rail-item.is-active, .wb-dock-chip.is-active, .wb-stage-toggle-btn.is-active) {
     border-color: color-mix(in srgb, var(--workspace-accent) 36%, var(--wb-line));
     background: color-mix(in srgb, var(--workspace-accent) 18%, var(--wb-panel));
     color: var(--wb-ink);

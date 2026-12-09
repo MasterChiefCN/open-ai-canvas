@@ -386,19 +386,7 @@ export function ReferenceSection({
     );
 }
 
-function VideoFrameSlot({
-    label,
-    hint,
-    reference,
-    onPick,
-    onRemove,
-}: {
-    label: string;
-    hint: string;
-    reference?: WorkbenchReference;
-    onPick: () => void;
-    onRemove: (reference: WorkbenchReference) => void;
-}) {
+function VideoFrameSlot({ label, hint, reference, onPick, onRemove }: { label: string; hint: string; reference?: WorkbenchReference; onPick: () => void; onRemove: (reference: WorkbenchReference) => void }) {
     if (!reference) {
         return (
             <div className="wb-frame-slot">
@@ -498,32 +486,13 @@ function WorkbenchReferenceStrip({
                 }}
             >
                 <div className="wb-frame-pair">
-                    <VideoFrameSlot
-                        label="首帧"
-                        hint="起始画面"
-                        reference={firstFrame}
-                        onPick={() => onOpenPicker(undefined, ["image"], "first_frame")}
-                        onRemove={onRemove}
-                    />
+                    <VideoFrameSlot label="首帧" hint="起始画面" reference={firstFrame} onPick={() => onOpenPicker(undefined, ["image"], "first_frame")} onRemove={onRemove} />
                     <Tooltip title="互换首尾帧">
-                        <button
-                            type="button"
-                            className="wb-frame-swap"
-                            data-icon-only
-                            aria-label="互换首尾帧"
-                            disabled={!firstFrame && !lastFrame}
-                            onClick={() => onSwapFrames?.()}
-                        >
+                        <button type="button" className="wb-frame-swap" data-icon-only aria-label="互换首尾帧" disabled={!firstFrame && !lastFrame} onClick={() => onSwapFrames?.()}>
                             <ArrowLeftRight />
                         </button>
                     </Tooltip>
-                    <VideoFrameSlot
-                        label="尾帧"
-                        hint="可选结束"
-                        reference={lastFrame}
-                        onPick={() => onOpenPicker(undefined, ["image"], "last_frame")}
-                        onRemove={onRemove}
-                    />
+                    <VideoFrameSlot label="尾帧" hint="可选结束" reference={lastFrame} onPick={() => onOpenPicker(undefined, ["image"], "last_frame")} onRemove={onRemove} />
                 </div>
                 {extraRefs.length || canAddExtraImage || otherMedia.length ? (
                     <div className="wb-ref-extra-row">
@@ -578,11 +547,7 @@ function WorkbenchReferenceStrip({
                                 <ReferenceThumb key={ref.id} reference={ref} kind={kind} badgeText={slot.name} supportsFrames={supportsFrames} onRemove={() => onRemove(ref)} onRoleChange={(role) => onRoleChange(ref, role)} />
                             ))}
                             {!full ? (
-                                <button
-                                    type="button"
-                                    className={cn("wb-ref-tile-add", !items.length && "is-wide", missing && "is-missing")}
-                                    onClick={() => onOpenPicker(slot.key, slot.mediaTypes)}
-                                >
+                                <button type="button" className={cn("wb-ref-tile-add", !items.length && "is-wide", missing && "is-missing")} onClick={() => onOpenPicker(slot.key, slot.mediaTypes)}>
                                     <span className="wb-ref-tile-add-icon">
                                         <ImagePlus />
                                     </span>

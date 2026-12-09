@@ -1701,7 +1701,8 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
         if (!allPresets.length) return [];
         const tiers = [...new Set(allPresets.map((item) => item.tier))];
         const resTier = imageProfile.resolution.supported ? tiers.find((t) => t === (imageResolution || "").toLowerCase()) : undefined;
-        const qualTier = !imageProfile.resolution.supported && imageResolutionUsesQuality(imageProfile) ? tiers.find((t) => imageQualityForTier(imageProfile, t) === (quality || imageProfile.quality.default)) : tiers.find((t) => t === (quality || "").toLowerCase());
+        const qualTier =
+            !imageProfile.resolution.supported && imageResolutionUsesQuality(imageProfile) ? tiers.find((t) => imageQualityForTier(imageProfile, t) === (quality || imageProfile.quality.default)) : tiers.find((t) => t === (quality || "").toLowerCase());
         const activeTier = resTier || qualTier || tiers[0];
         const tierPresets = allPresets.filter((item) => item.tier === activeTier);
         if (!tierPresets.length) return [];
