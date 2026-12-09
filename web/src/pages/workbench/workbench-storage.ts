@@ -104,6 +104,12 @@ export function toggleFavoriteBatchKey(userId: string | undefined, kind: Workben
     return next;
 }
 
+export function removeFavoriteBatchKey(userId: string | undefined, kind: WorkbenchKind, batchKey: string): string[] {
+    const next = loadFavoriteBatchKeys(userId, kind).filter((key) => key !== batchKey);
+    writeStorage(favoritesKey(userId, kind), JSON.stringify(next));
+    return next;
+}
+
 export function loadQueueCollapsed(userId: string | undefined): boolean | undefined {
     const value = readStorage(queueCollapsedKey(userId));
     return value === "1" ? true : value === "0" ? false : undefined;

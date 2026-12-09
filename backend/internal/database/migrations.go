@@ -13,7 +13,7 @@ import (
 	"gorm.io/gorm"
 )
 
-const CurrentSchemaVersion int64 = 121
+const CurrentSchemaVersion int64 = 122
 
 const baselineSchemaChecksum = "sha256:open-ai-canvas-schema-v1-20260830"
 const schemaMigrationAppliedAtIndexChecksum = "sha256:schema-migrations-applied-at-index-v2-20260830"
@@ -468,6 +468,14 @@ var schemaMigrations = []migration{
 	{version: 121, name: "discover_canvases", checksum: "sha256:discover-canvases-v121-20261205", apply: func(tx *gorm.DB) error {
 		return tx.AutoMigrate(&model.DiscoverCanvas{}, &model.DiscoverCanvasLike{}, &model.DiscoverCanvasClone{})
 	}},
+	{version: 122, name: "workbench_history_deletion", checksum: "sha256:workbench-history-deletion-v122", apply: migrateWorkbenchHistoryDeletion},
+}
+
+func migrateWorkbenchHistoryDeletion(tx *gorm.DB) error {
+	if tx.Migrator().HasColumn(&model.Task{}, "WorkbenchHistoryDeletedAt") {
+		return nil
+	}
+	return tx.Migrator().AddColumn(&model.Task{}, "WorkbenchHistoryDeletedAt")
 }
 
 func migrateRedeemBatchLimitsAndCapabilityPools(tx *gorm.DB) error {

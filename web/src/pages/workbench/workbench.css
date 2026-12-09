@@ -3054,6 +3054,19 @@
     background: var(--wb-selected-bg);
     border-color: var(--wb-selected-line);
 }
+.wb-queue-select {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+}
 .wb-queue-thumb {
     position: relative;
     display: grid;
@@ -3119,7 +3132,8 @@
 .wb-queue-copy small .is-error {
     color: var(--status-error);
 }
-.wb-queue-star {
+.wb-queue-star,
+.wb-queue-delete {
     display: grid;
     flex: 0 0 auto;
     place-items: center;
@@ -3130,9 +3144,14 @@
     border-radius: var(--r-full);
     background: transparent;
     color: var(--wb-ink-3);
-    opacity: 0;
     cursor: pointer;
+}
+.wb-queue-star {
+    opacity: 0;
     transition: opacity var(--wb-motion);
+}
+.wb-queue-delete:is(:hover, :focus-visible) {
+    color: var(--status-error);
 }
 .wb-queue-item:is(:hover, :focus-within) .wb-queue-star,
 .wb-queue-star.is-active {
@@ -3141,7 +3160,8 @@
 .wb-queue-star.is-active {
     color: var(--wb-selected-fg);
 }
-.wb-queue-star svg {
+.wb-queue-star svg,
+.wb-queue-delete svg {
     width: 13px;
     height: 13px;
 }

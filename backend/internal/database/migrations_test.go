@@ -33,6 +33,33 @@ func TestCurrentSchemaVersionMatchesMigrationPlan(t *testing.T) {
 	}
 }
 
+func TestWorkbenchHistoryMigrationPreservesExistingTasks(t *testing.T) {
+	db, err := Open(Config{Driver: "sqlite", DSN: ":memory:"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, statement := range []string{
+		`CREATE TABLE tasks (id TEXT PRIMARY KEY, status TEXT)`,
+		`INSERT INTO tasks VALUES ('existing', 'succeeded')`,
+	} {
+		if err := db.Exec(statement).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	for range 2 {
+		if err := migrateWorkbenchHistoryDeletion(db); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var task model.Task
+	if err := db.Select("id", "status", "workbench_history_deleted_at").First(&task, "id = ?", "existing").Error; err != nil {
+		t.Fatal(err)
+	}
+	if task.WorkbenchHistoryDeletedAt != nil || task.Status != model.TaskStatusSucceeded {
+		t.Fatalf("migration changed existing history: deletedAt=%v, status=%q", task.WorkbenchHistoryDeletedAt, task.Status)
+	}
+}
+
 type channelModelProtocolV58 struct {
 	ID       string `gorm:"primaryKey;size:36"`
 	Protocol string `gorm:"size:32;index"`

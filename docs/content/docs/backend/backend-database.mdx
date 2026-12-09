@@ -7,6 +7,8 @@ description: 影策后端核心持久化表与状态边界
 
 ## 发现广场与模板复刻（Schema 121）
 
+版本 122 `workbench_history_deletion` 为 `tasks` 增加可空的 `workbench_history_deleted_at`。工作台历史查询只展示该列为空的记录，任务详情、素材和账务查询可照常使用。
+
 版本 121 `discover_canvases` 新增发现广场快照、点赞和一键同款任务三张表。迁移使用 `AutoMigrate`，同时登记 SQLite → PostgreSQL 迁移清单。升级前备份数据库和后端数据目录，再运行新版 `migrate-schema up` 与 `migrate-schema verify`。回退时恢复匹配版本的数据库和媒体备份，不能直接删除迁移记录。
 
 | 表 | 作用与边界 |

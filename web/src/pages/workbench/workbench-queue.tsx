@@ -1,5 +1,5 @@
 import { Input } from "antd";
-import { ChevronLeft, ChevronRight, CircleAlert, ImageOff, LoaderCircle, PenLine, RefreshCw, Search, Star } from "lucide-react";
+import { ChevronLeft, ChevronRight, CircleAlert, ImageOff, LoaderCircle, PenLine, RefreshCw, Search, Star, Trash2 } from "lucide-react";
 
 import { AntTooltip as Tooltip } from "@/components/ui/base/tooltip/ant-tooltip";
 import { RelativeTime } from "@/components/ui/product/relative-time";
@@ -23,6 +23,7 @@ export function WorkbenchQueue({
     onRefresh,
     favoriteKeys,
     onToggleFavorite,
+    onDeleteBatch,
     hasActiveToolOrDraft,
     draftTitle,
     historyCapped,
@@ -41,6 +42,7 @@ export function WorkbenchQueue({
     onRefresh: () => void;
     favoriteKeys: ReadonlySet<string>;
     onToggleFavorite: (batchKey: string) => void;
+    onDeleteBatch: (batch: GalleryBatch, title: string) => void;
     hasActiveToolOrDraft: boolean;
     draftTitle: string;
     historyCapped: boolean;
@@ -138,50 +140,38 @@ export function WorkbenchQueue({
                         const title = batch.toolName || batch.prompt.replace(/\s+/g, " ").trim().slice(0, 20) || "自由创作";
 
                         return (
-                            <div
-                                key={batch.key}
-                                role="button"
-                                tabIndex={0}
-                                className={cn("wb-queue-item", selected && "is-active", isFailed && "is-failed")}
-                                onClick={() => onSelectBatch(batch.key)}
-                                onKeyDown={(event) => {
-                                    if (event.target !== event.currentTarget) return;
-                                    if (event.key === "Enter" || event.key === " ") {
-                                        event.preventDefault();
-                                        onSelectBatch(batch.key);
-                                    }
-                                }}
-                            >
-                                <span className="wb-queue-thumb">
-                                    {cover?.thumbUrl ? (
-                                        <img src={cover.thumbUrl} alt="" loading="lazy" />
-                                    ) : cover?.kind === "video" ? (
-                                        <video src={cover.url} muted playsInline preload="metadata" />
-                                    ) : isActive ? (
-                                        <LoaderCircle className="wb-spin" />
-                                    ) : isFailed ? (
-                                        <CircleAlert />
-                                    ) : (
-                                        <ImageOff />
-                                    )}
-                                    {batch.outputs.length > 1 ? <span className="wb-queue-count-badge">+{batch.outputs.length}</span> : null}
-                                </span>
-                                <span className="wb-queue-copy">
-                                    <strong>{title}</strong>
-                                    <small>{isActive ? <span className="is-running">生成中</span> : isFailed ? <span className="is-error">未完成 · 可重试</span> : <RelativeTime value={batch.createdAt} />}</small>
-                                </span>
+                            <div key={batch.key} className={cn("wb-queue-item", selected && "is-active", isFailed && "is-failed")}>
+                                <button type="button" className="wb-queue-select" aria-pressed={selected} onClick={() => onSelectBatch(batch.key)}>
+                                    <span className="wb-queue-thumb">
+                                        {cover?.thumbUrl ? (
+                                            <img src={cover.thumbUrl} alt="" loading="lazy" />
+                                        ) : cover?.kind === "video" ? (
+                                            <video src={cover.url} muted playsInline preload="metadata" />
+                                        ) : isActive ? (
+                                            <LoaderCircle className="wb-spin" />
+                                        ) : isFailed ? (
+                                            <CircleAlert />
+                                        ) : (
+                                            <ImageOff />
+                                        )}
+                                        {batch.outputs.length > 1 ? <span className="wb-queue-count-badge">+{batch.outputs.length}</span> : null}
+                                    </span>
+                                    <span className="wb-queue-copy">
+                                        <strong>{title}</strong>
+                                        <small>{isActive ? <span className="is-running">生成中</span> : isFailed ? <span className="is-error">未完成 · 可重试</span> : <RelativeTime value={batch.createdAt} />}</small>
+                                    </span>
+                                </button>
                                 {batch.outputs.length ? (
-                                    <button
-                                        type="button"
-                                        className={cn("wb-queue-star", isFav && "is-active")}
-                                        aria-label={isFav ? "取消收藏" : "收藏"}
-                                        onClick={(event) => {
-                                            event.stopPropagation();
-                                            onToggleFavorite(batch.key);
-                                        }}
-                                    >
+                                    <button type="button" className={cn("wb-queue-star", isFav && "is-active")} aria-label={isFav ? "取消收藏" : "收藏"} onClick={() => onToggleFavorite(batch.key)}>
                                         <Star fill={isFav ? "currentColor" : "none"} />
                                     </button>
+                                ) : null}
+                                {!isActive ? (
+                                    <Tooltip title="删除记录">
+                                        <button type="button" className="wb-queue-delete" aria-label="删除记录" onClick={() => onDeleteBatch(batch, title)}>
+                                            <Trash2 />
+                                        </button>
+                                    </Tooltip>
                                 ) : null}
                             </div>
                         );

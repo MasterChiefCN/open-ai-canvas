@@ -110,6 +110,10 @@ export async function listWorkbenchTasks(kind: WorkbenchKind, limit = 100, activ
     return tasks;
 }
 
+export function deleteWorkbenchHistory(kind: WorkbenchKind, taskId: string) {
+    return http.delete<{ deletedTaskIds: string[] }>(`/workbench/tasks/${encodeURIComponent(taskId)}`, { params: { kind } });
+}
+
 export async function listWorkbenchTools(kind: WorkbenchKind, signal?: AbortSignal, admin = false) {
     const response = await http.get<{ tools: WorkbenchTool[] }>(admin ? "/admin/workbench/tools" : "/workbench/tools", { params: { kind }, signal });
     if (admin) return response;

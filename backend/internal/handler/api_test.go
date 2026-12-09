@@ -31,6 +31,7 @@ func TestRegisterCanvasAPIExposesOpenAPIAndProjects(t *testing.T) {
 		"GET /api/workbench/tools":                                          false,
 		"GET /api/workbench/tasks":                                          false,
 		"POST /api/workbench/tasks":                                         false,
+		"DELETE /api/workbench/tasks/:id":                                   false,
 		"GET /api/projects":                                                 false,
 		"POST /api/dramas/:id/jobs/:jobId/cancel":                           false,
 		"POST /api/dramas/:id/episodes/:episodeId/rewrite":                  false,

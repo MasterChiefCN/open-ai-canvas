@@ -44,6 +44,19 @@ func RegisterWorkbenchRoutes(r *gin.RouterGroup, svc *service.Service) {
 		}
 		ok(c, tasks)
 	})
+	r.DELETE("/workbench/tasks/:id", func(c *gin.Context) {
+		user, err := currentUser(c, svc)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		ids, err := svc.DeleteWorkbenchHistory(user.ID, c.Query("kind"), c.Param("id"))
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		ok(c, gin.H{"deletedTaskIds": ids})
+	})
 	r.POST("/workbench/tasks", func(c *gin.Context) {
 		user, err := currentUser(c, svc)
 		if err != nil {

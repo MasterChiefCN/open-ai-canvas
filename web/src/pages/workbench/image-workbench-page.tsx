@@ -25,7 +25,18 @@ import { prepareBackendGenerationTask } from "@/services/api/generation-task";
 import { quoteModel } from "@/services/api/logical-models";
 import { resourceStorageKey, uploadResourceFile } from "@/services/api/resources";
 import { cancelGenerationTask, createGenerationTask, queryGenerationTask, retryGenerationTask, type GenerationTask } from "@/services/api/task-center";
-import { capabilitySupportedModes, createWorkbenchTask, listWorkbenchTasks, listWorkbenchTools, resolveWorkbenchResourceURL, type WorkbenchKind, type WorkbenchPromptPreset, type WorkbenchReferenceSlot, type WorkbenchTool } from "@/services/api/workbench";
+import {
+    capabilitySupportedModes,
+    createWorkbenchTask,
+    deleteWorkbenchHistory,
+    listWorkbenchTasks,
+    listWorkbenchTools,
+    resolveWorkbenchResourceURL,
+    type WorkbenchKind,
+    type WorkbenchPromptPreset,
+    type WorkbenchReferenceSlot,
+    type WorkbenchTool,
+} from "@/services/api/workbench";
 import { useCreationPreferencesStore } from "@/stores/use-creation-preferences-store";
 import { logicalModelIDForConfig, modelDisplayName, modelOptionName, resolveModelChannel, resolveModelRequestConfig, selectableModelsByCapability, useConfigStore, useEffectiveConfig } from "@/stores/use-config-store";
 import { useUserStore } from "@/stores/use-user-store";
@@ -51,7 +62,7 @@ import { isCommerceWorkbenchTool, isModelIdLike, workbenchRatioUsage } from "./w
 import { WorkbenchQueue } from "./workbench-queue";
 import { SceneLibraryModal } from "./workbench-scene-library";
 import { WorkbenchStage, type WorkbenchStageTab } from "./workbench-stage";
-import { deleteWorkbenchPrompt, isStarterSlotKey, loadFavoriteBatchKeys, loadQueueCollapsed, loadSavedPrompts, saveQueueCollapsed, saveWorkbenchPrompt, toggleFavoriteBatchKey, type WorkbenchSavedPrompt } from "./workbench-storage";
+import { deleteWorkbenchPrompt, isStarterSlotKey, loadFavoriteBatchKeys, loadQueueCollapsed, loadSavedPrompts, removeFavoriteBatchKey, saveQueueCollapsed, saveWorkbenchPrompt, toggleFavoriteBatchKey, type WorkbenchSavedPrompt } from "./workbench-storage";
 import { WorkbenchViewer } from "./workbench-viewer";
 import "./workbench.css";
 
@@ -442,18 +453,22 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
 
     // ---------- 任务列表轮询 ----------
     const loadFailedRef = useRef(false);
+    const taskListVersionRef = useRef(0);
     const loadTasks = useCallback(async () => {
+        const version = ++taskListVersionRef.current;
         try {
             const result = await listWorkbenchTasks(kind, 100);
+            if (version !== taskListVersionRef.current) return null;
             loadFailedRef.current = false;
             setTasks(result);
             return result;
         } catch (error) {
+            if (version !== taskListVersionRef.current) return null;
             if (!loadFailedRef.current) message.error(errorMessage(error, "作品列表加载失败"));
             loadFailedRef.current = true;
             return null;
         } finally {
-            setTasksLoading(false);
+            if (version === taskListVersionRef.current) setTasksLoading(false);
         }
     }, [kind, message]);
     const taskIds = useMemo(() => new Set(tasks.map((task) => task.id)), [tasks]);
@@ -1522,6 +1537,38 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
         message.success(next.includes(batchKey) ? "已加入收藏" : "已取消收藏");
     };
 
+    const confirmDeleteBatch = (batch: GalleryBatch, title: string) => {
+        modal.confirm({
+            title: `删除「${title}」的生成记录？`,
+            content: "这条记录会从「我的作品」和收藏中移除。已生成的素材文件会保留。",
+            okText: "删除记录",
+            cancelText: "取消",
+            okButtonProps: { danger: true },
+            onOk: async () => {
+                if (localBatchesRef.current.some((item) => `batch:${item.id}` === batch.key && item.submitting)) {
+                    message.warning("请等任务提交完成后再删除");
+                    return;
+                }
+                try {
+                    if (batch.tasks.length) {
+                        const { deletedTaskIds } = await deleteWorkbenchHistory(kind, batch.tasks[0].id);
+                        const deleted = new Set(deletedTaskIds);
+                        setTasks((current) => current.filter((task) => !deleted.has(task.id)));
+                    }
+                    setLocalBatches((current) => current.filter((item) => `batch:${item.id}` !== batch.key));
+                    setFavoriteKeys(removeFavoriteBatchKey(userId, kind, batch.key));
+                    setSelectedBatchKey((current) => (current === batch.key ? null : current));
+                    if (selectedBatchKey === batch.key) setSelectedOutputKey(null);
+                    setViewer((current) => (current?.batchKey === batch.key ? null : current));
+                    void loadTasks();
+                    message.success("已删除记录");
+                } catch (error) {
+                    message.error(errorMessage(error, "删除记录失败，请重试"));
+                }
+            },
+        });
+    };
+
     const specControls =
         kind === "image" && imageProfile ? (
             <>
@@ -1862,6 +1909,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
                     }}
                     favoriteKeys={favoriteKeySet}
                     onToggleFavorite={handleToggleFavorite}
+                    onDeleteBatch={confirmDeleteBatch}
                     hasActiveToolOrDraft={Boolean(tool || prompt.trim() || references.length)}
                     draftTitle={draftSummary || "新创作引导"}
                     historyCapped={tasks.length >= 100}

@@ -3,6 +3,7 @@ import { mock } from "bun:test";
 import { Window } from "happy-dom";
 import type { AiConfig } from "../../src/stores/use-config-store";
 import type { ModelQuoteRequest } from "../../src/services/api/logical-models";
+import type { GenerationTask } from "../../src/services/api/task-center";
 import type { WorkbenchKind, WorkbenchTool } from "../../src/services/api/workbench";
 const dom = new Window({ url: "http://localhost/" });
 for (const [key, value] of Object.entries({
@@ -26,13 +27,22 @@ const { createRoot } = await import("react-dom/client");
 const { MemoryRouter } = await import("react-router");
 const antd = await import("antd");
 const errors: string[] = [];
-const app = { message: { error: (v: string) => errors.push(v), warning: (v: string) => errors.push(v), success() {} }, modal: {} };
+let confirmation: { onOk(): Promise<void> } | undefined;
+const app = {
+    message: { error: (v: string) => errors.push(v), warning: (v: string) => errors.push(v), success() {} },
+    modal: { confirm: (options: NonNullable<typeof confirmation>) => (confirmation = options) },
+};
 mock.module("antd", () => ({ ...antd, App: { useApp: () => app } }));
 const stores = await import("../../src/stores/use-config-store");
 let config: AiConfig;
 mock.module("@/stores/use-config-store", () => ({ ...stores, useEffectiveConfig: () => config }));
 const api = await import("../../src/services/api/workbench");
 const requests: Parameters<typeof api.createWorkbenchTask>[0][] = [];
+const history: Record<WorkbenchKind, GenerationTask[]> = { image: [], video: [] };
+let deleteRequests = 0;
+let failDeletion = false;
+let deferHistoryLoad = false;
+let deliverHistory: (() => void) | undefined;
 let resolveHandoff: ((src: string) => void) | undefined;
 mock.module("@/services/api/workbench", () => ({
     ...api,
@@ -49,7 +59,21 @@ mock.module("@/services/api/workbench", () => ({
             presets: [],
         })),
     }),
-    listWorkbenchTasks: async () => [],
+    listWorkbenchTasks: async (kind: WorkbenchKind) => {
+        const snapshot = history[kind];
+        if (!deferHistoryLoad) return snapshot;
+        deferHistoryLoad = false;
+        return new Promise<GenerationTask[]>((resolve) => (deliverHistory = () => resolve(snapshot)));
+    },
+    deleteWorkbenchHistory: async (kind: WorkbenchKind, id: string) => {
+        deleteRequests++;
+        if (failDeletion) throw new Error("模拟删除失败");
+        const group = history[kind].find((task) => task.id === id)?.clientContext?.batchId;
+        assert.ok(group);
+        const deletedTaskIds = history[kind].filter((task) => task.clientContext?.batchId === group).map((task) => task.id);
+        history[kind] = history[kind].filter((task) => !deletedTaskIds.includes(task.id));
+        return { deletedTaskIds };
+    },
     resolveWorkbenchResourceURL: () =>
         new Promise<string>((resolve) => {
             resolveHandoff = resolve;
@@ -113,6 +137,53 @@ async function checkQuickTemplates(host: HTMLElement, kind: WorkbenchKind) {
     assert.equal(host.querySelector(".wb-active-scene-name")?.textContent, changed[0]);
     await act(async () => host.querySelector<HTMLButtonElement>(".wb-active-scene-clear")!.click());
     assert.deepEqual(names(), changed);
+}
+
+async function checkHistoryDeletion(host: HTMLElement, kind: WorkbenchKind) {
+    const now = new Date().toISOString();
+    const task = { type: `canvas_${kind}`, attempts: 0, createdAt: now, updatedAt: now };
+    history[kind] = [
+        { ...task, id: "finished-1", prompt: "完成的测试作品", status: "succeeded", previewUrl: "/preview", clientContext: { batchId: "finished-batch", batchIndex: 0, batchCount: 2 } },
+        { ...task, id: "finished-2", prompt: "完成的测试作品", status: "failed", clientContext: { batchId: "finished-batch", batchIndex: 1, batchCount: 2 } },
+        { ...task, id: "running-1", prompt: "生成中的测试作品", status: "running" },
+    ];
+    const refresh = host.querySelector<HTMLButtonElement>('[aria-label="刷新作品记录"]')!;
+    const row = (title: string) => Array.from(host.querySelectorAll(".wb-queue-item")).find((item) => item.textContent?.includes(title));
+    await act(async () => refresh.click());
+    const completed = row("完成的测试作品")!;
+    assert.ok(completed);
+    const remove = completed.querySelector<HTMLButtonElement>('[aria-label="删除记录"]')!;
+    assert.ok(remove);
+    assert.ok(row("生成中的测试作品"));
+    assert.equal(row("生成中的测试作品")?.querySelector('[aria-label="删除记录"]'), null);
+    await act(async () => completed.querySelector<HTMLButtonElement>('[aria-label="收藏"]')!.click());
+
+    const before = deleteRequests;
+    await act(async () => remove.click());
+    assert.ok(confirmation);
+    assert.equal(deleteRequests, before, "opening the confirmation must not delete the record");
+    assert.ok(row("完成的测试作品"));
+    assert.ok(completed.querySelector('[aria-label="取消收藏"]'));
+
+    failDeletion = true;
+    await act(async () => confirmation!.onOk());
+    failDeletion = false;
+    assert.ok(row("完成的测试作品"));
+    assert.equal(errors.pop(), "模拟删除失败");
+
+    deferHistoryLoad = true;
+    await act(async () => refresh.click());
+    assert.ok(deliverHistory);
+    await act(async () => remove.click());
+    await act(async () => confirmation!.onOk());
+    assert.equal(deleteRequests, before + 2);
+    assert.equal(row("完成的测试作品"), undefined);
+    await act(async () => deliverHistory!());
+    assert.equal(row("完成的测试作品"), undefined, "a history response started before deletion must not restore the record");
+    await act(async () => refresh.click());
+    assert.equal(row("完成的测试作品"), undefined);
+    assert.ok(row("生成中的测试作品"));
+    assert.equal(dom.localStorage.getItem(`yingce:workbench:v1:guest:favorites:${kind}`), "[]");
 }
 
 useUserStore.setState({ features: { ...useUserStore.getState().features, creditsEnabled: true } });
@@ -192,6 +263,7 @@ try {
             assert.equal(quote.intent.options.size, expected.ratio);
             assert.equal(quote.intent.options.vquality, expected.resolution);
             assert.equal(quote.intent.options.videoGenerateAudio, supportedAudio ? true : undefined);
+            if (!handoff) await checkHistoryDeletion(host, "video");
         } finally {
             await act(async () => root.unmount());
             host.remove();
@@ -236,6 +308,7 @@ try {
         assert.match(request.prompt || "", /读书会封面/);
         assert.equal(request.parameters.count, 1);
         assert.deepEqual(request.references, []);
+        await checkHistoryDeletion(host, "image");
     } finally {
         await act(async () => root.unmount());
         host.remove();
