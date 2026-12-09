@@ -14,17 +14,19 @@ import { normalizeCanvasNodeMentionTokens, type CanvasResourceReference } from "
 import { audioUploadTitleFromFileName } from "@/lib/audio-upload-title";
 import { createClientUUID } from "@/lib/client-id";
 import { imageQualityLabel } from "@/lib/image-quality";
+import { loadRasterImage } from "@/lib/image-raster";
 import { imageDeclaredSizePresets, imagePresetValue, imageQualityForSelection, imageQualityForTier, imageResolutionUsesQuality, imageSizePresets, imageTierAvailable } from "@/lib/image-size-presets";
 import { cn } from "@/lib/utils";
 import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
 import { preserveImageSettings as normalizeImageValue, preserveVideoSettings as normalizeVideoValue, mediaSettingIssues } from "@/lib/media-settings";
 import { MediaSettingsNotice } from "@/components/media-settings-notice";
 import { modelQuoteRequest, requestCreditCost } from "@/lib/model-pricing";
+import { assertCurrentUserSession, captureUserSession } from "@/lib/user-scope";
 import { creationVideoConfig } from "@/pages/create/creation-generation-config";
 import { resolveBrowserMediaDownloadHref, startBrowserDownload } from "@/services/browser-download";
 import { prepareBackendGenerationTask } from "@/services/api/generation-task";
 import { quoteModel } from "@/services/api/logical-models";
-import { resourceStorageKey, uploadResourceFile } from "@/services/api/resources";
+import { resourceFileUrl, resourceStorageKey, uploadResourceFile, type RemoteResource } from "@/services/api/resources";
 import { cancelGenerationTask, createGenerationTask, queryGenerationTask, retryGenerationTask, type GenerationTask } from "@/services/api/task-center";
 import {
     capabilitySupportedModes,
@@ -38,6 +40,8 @@ import {
     type WorkbenchReferenceSlot,
     type WorkbenchTool,
 } from "@/services/api/workbench";
+import { localSavedRemotePendingMessage, saveRemoteAssetsNow } from "@/services/user-data-sync";
+import { flushAssetStorePersistence, useAssetStore, type NewAsset } from "@/stores/use-asset-store";
 import { useCreationPreferencesStore } from "@/stores/use-creation-preferences-store";
 import { logicalModelIDForConfig, modelDisplayName, modelOptionName, resolveModelChannel, resolveModelRequestConfig, selectableModelsByCapability, useConfigStore, useEffectiveConfig } from "@/stores/use-config-store";
 import { useUserStore } from "@/stores/use-user-store";
@@ -123,6 +127,16 @@ function mediaKindOfFile(file: File): MediaKind | null {
     if (file.type.startsWith("video/")) return "video";
     if (file.type.startsWith("audio/")) return "audio";
     return null;
+}
+
+function workbenchUploadAsset(resource: RemoteResource, kind: MediaKind, title: string, fileName: string): NewAsset {
+    const url = resourceFileUrl(resource.id);
+    const base = { title, tags: [], category: "other", status: "confirmed", source: "工具箱上传", metadata: { source: "workbench-upload", fileName } } satisfies Omit<NewAsset, "kind" | "coverUrl" | "data">;
+    const media = { storageKey: resourceStorageKey(resource.id), bytes: resource.size, mimeType: resource.mimeType };
+    const { width = 0, height = 0, durationMs } = resource;
+    if (kind === "image") return { ...base, kind, coverUrl: url, data: { ...media, dataUrl: url, width, height } };
+    if (kind === "video") return { ...base, kind, coverUrl: "", data: { ...media, url, width, height, durationMs } };
+    return { ...base, kind, coverUrl: "", data: { ...media, url, durationMs } };
 }
 
 function mediaLabel(kind: MediaKind) {
@@ -868,24 +882,56 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
             return mediaKind && allowed.includes(mediaKind) ? [{ file, mediaKind }] : [];
         });
         if (typed.length < list.length) message.warning(kind === "image" ? "只能上传图片" : "只能上传图片、视频或音频");
+        if (!typed.length) return;
+        let session: ReturnType<typeof captureUserSession>;
+        try {
+            session = captureUserSession();
+            if (!userId || session.userId !== userId) throw new Error("请登录当前账号后上传素材");
+        } catch (error) {
+            message.warning(errorMessage(error, "当前账号暂时无法上传素材"));
+            return;
+        }
         const accepted = appendReferences(
             typed.map(({ file, mediaKind }) => ({ kind: mediaKind, name: mediaKind === "audio" ? audioUploadTitleFromFileName(file.name) : file.name, previewUrl: URL.createObjectURL(file), file })),
             preferredSlotKey,
             preferredRole,
         );
-        await Promise.all(
+        const uploadedAssetIds = await Promise.all(
             accepted.map(async ({ reference, file }) => {
                 if (!file) return;
                 try {
-                    const resource = await uploadResourceFile(file, reference.kind, { fileName: file.name }, (uploaded, total) => {
+                    const meta = { fileName: file.name, idempotencyKey: `workbench-upload:${reference.id}`, expectedUserId: session.scope, signal: session.signal };
+                    const image = reference.kind === "image" ? await loadRasterImage(reference.previewUrl, session.signal) : undefined;
+                    const size = image && { width: image.naturalWidth, height: image.naturalHeight };
+                    const resource = await uploadResourceFile(file, reference.kind, { ...meta, ...size }, (uploaded, total) => {
                         setReferences((current) => current.map((item) => (item.id === reference.id ? { ...item, progress: total ? (uploaded / total) * 100 : 0 } : item)));
                     });
+                    assertCurrentUserSession(session);
+                    if (resource.kind !== reference.kind) throw new Error("文件内容与所选素材类型不匹配");
+                    const assetId = useAssetStore.getState().addAsset(workbenchUploadAsset({ ...resource, ...size }, reference.kind, reference.name, file.name));
                     setReferences((current) => current.map((item) => (item.id === reference.id ? { ...item, resourceId: resource.id, uploading: false, progress: 100 } : item)));
+                    return assetId;
                 } catch (error) {
+                    if (session.signal.aborted) return;
                     setReferences((current) => current.map((item) => (item.id === reference.id ? { ...item, uploading: false, error: errorMessage(error, "上传失败") } : item)));
                 }
             }),
         );
+        const assetIds = uploadedAssetIds.filter((id): id is string => Boolean(id));
+        if (!assetIds.length || session.signal.aborted) return;
+        let locallySaved = false;
+        try {
+            await flushAssetStorePersistence();
+            locallySaved = true;
+        } catch (error) {
+            console.warn("工具箱素材库本地保存失败", error);
+        }
+        try {
+            assertCurrentUserSession(session);
+            await saveRemoteAssetsNow(assetIds);
+        } catch (error) {
+            if (!session.signal.aborted) message.warning(localSavedRemotePendingMessage(locallySaved ? "素材库记录已保存在本机" : "参考素材已上传，素材库保存待确认", error));
+        }
     };
 
     /** 已在服务端的资源直接作为参考；换不到展示地址通常是资源已删除或不属于当前账号，不放进面板。 */

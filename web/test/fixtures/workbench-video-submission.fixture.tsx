@@ -5,6 +5,7 @@ import type { AiConfig } from "../../src/stores/use-config-store";
 import type { ModelQuoteRequest } from "../../src/services/api/logical-models";
 import type { GenerationTask } from "../../src/services/api/task-center";
 import type { WorkbenchKind, WorkbenchTool } from "../../src/services/api/workbench";
+import type { Asset } from "../../src/stores/use-asset-store";
 const dom = new Window({ url: "http://localhost/" });
 for (const [key, value] of Object.entries({
     window: dom,
@@ -20,8 +21,11 @@ for (const [key, value] of Object.entries({
     IS_REACT_ACT_ENVIRONMENT: true,
 }))
     Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
-const storage = { getItem: async () => null, setItem: async () => {}, removeItem: async () => {} };
+const storedData = new Map<string, unknown>();
+const storage = { getItem: async (key: string) => storedData.get(key) ?? null, setItem: async (key: string, value: unknown) => storedData.set(key, value), removeItem: async (key: string) => storedData.delete(key) };
 mock.module("@/lib/localforage-storage", () => ({ localForageStorage: storage, localForageStorageForScope: () => storage }));
+const raster = await import("../../src/lib/image-raster");
+mock.module("@/lib/image-raster", () => ({ ...raster, loadRasterImage: async () => ({ naturalWidth: 640, naturalHeight: 480 }) }));
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { MemoryRouter } = await import("react-router");
@@ -111,8 +115,101 @@ mock.module("@/components/canvas/canvas-resource-mention-textarea", () => ({
 }));
 const { useCreationPreferencesStore } = await import("../../src/stores/use-creation-preferences-store");
 const { useUserStore } = await import("../../src/stores/use-user-store");
+const { setActiveUserScope } = await import("../../src/lib/user-scope");
+const { appQueryClient } = await import("../../src/lib/query-client");
+const { apiClient } = await import("../../src/services/api/request");
+const { resourceFileUrl } = await import("../../src/services/api/resources");
+const { initializeRemoteUserDataSession, loadAssetLibraryPage, resetRemoteUserDataSync, saveRemoteUserDataNow } = await import("../../src/services/user-data-sync");
+const { useAssetStore } = await import("../../src/stores/use-asset-store");
 const { defaultModelCapabilityConfig } = await import("../../src/lib/model-capabilities");
 const { WorkbenchPage } = await import("../../src/pages/workbench/image-workbench-page");
+
+const remoteAssets = new Map<string, Asset>();
+const resourceUploads: string[] = [];
+let failAssetSave = false;
+const uploadUser = "workbench-upload-user";
+apiClient.defaults.adapter = async (config) => {
+    const respond = (data: unknown, status = 200, msg = "OK") => ({ config, headers: {}, status, statusText: msg, data: { code: status === 200 ? 0 : status, data, msg } });
+    assert.equal(config.headers.get("X-Canvas-Expected-User"), uploadUser);
+    if (config.url === "/resources" && config.method === "post") {
+        assert.match(String(config.headers.get("X-Idempotency-Key")), /^workbench-upload:.+$/);
+        const kind = config.data.get("kind");
+        const file = config.data.get("file") as File;
+        resourceUploads.push(file.name);
+        if (file.name === "invalid.mp3") return respond(null, 400, "模拟上传失败");
+        const size = kind === "image" ? { width: Number(config.data.get("width")), height: Number(config.data.get("height")) } : { durationMs: 700 };
+        if (kind === "image") assert.deepEqual(size, { width: 640, height: 480 });
+        return respond({ resource: { id: `uploaded-${resourceUploads.length}`, kind, size: file.size, mimeType: file.type, ...size } });
+    }
+    if (config.url === "/assets" && config.method === "get") {
+        return respond({ assets: [...remoteAssets.values()], total: remoteAssets.size, page: 1, pageSize: 20, categoryCounts: {}, folderCounts: {}, kindCounts: {}, hasMore: false });
+    }
+    assert.ok(config.url?.startsWith("/assets/"), `${config.method} ${config.url}`);
+    const id = config.url.slice("/assets/".length);
+    if (config.method === "put") {
+        if (failAssetSave) return respond(null, 503, "模拟素材库暂时不可用");
+        const { asset } = JSON.parse(config.data) as { asset: Asset };
+        assert.equal(asset.id, id);
+        remoteAssets.set(id, asset);
+        return respond({ asset });
+    }
+    const asset = remoteAssets.get(id);
+    return asset ? respond({ asset }) : respond(null, 404, "素材不存在");
+};
+
+async function checkUploadLibrary(host: HTMLElement, kind: WorkbenchKind) {
+    const page = { page: 1, pageSize: 20 };
+    const queryKey = ["asset-library", uploadUser, page];
+    const readLibrary = () => appQueryClient.fetchQuery({ queryKey, queryFn: () => loadAssetLibraryPage(page) });
+    const before = await readLibrary();
+    const uploadsBefore = resourceUploads.length;
+    const files =
+        kind === "image"
+            ? [new File(["image"], "cover.png", { type: "image/png" })]
+            : [new File(["video"], "motion.mp4", { type: "video/mp4" }), new File(["audio"], "voice.mp3", { type: "audio/mpeg" }), new File(["bad"], "invalid.mp3", { type: "audio/mpeg" })];
+    const event = new dom.Event(kind === "image" ? "paste" : "drop", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, kind === "image" ? "clipboardData" : "dataTransfer", { value: { files, types: ["Files"] } });
+    const target = host.querySelector(kind === "image" ? ".wb-composer" : ".wb-frame-strip, .wb-ref-strip");
+    assert.ok(target);
+
+    failAssetSave = kind === "image";
+    await act(async () => target.dispatchEvent(event));
+    assert.equal(resourceUploads.length, uploadsBefore + files.length);
+    if (kind === "image") {
+        assert.equal(remoteAssets.size, before.total, "failed cloud save must not appear as a persisted asset");
+        assert.ok(useAssetStore.getState().assets.some((asset) => asset.title === "cover.png"));
+        assert.match(errors.at(-1) || "", /素材库记录已保存在本机/);
+        failAssetSave = false;
+        await saveRemoteUserDataNow([]);
+        assert.equal(resourceUploads.length, uploadsBefore + files.length, "asset sync retry must reuse the uploaded file");
+    } else {
+        assert.match(host.textContent || "", /请移除上传失败的素材后重试/);
+    }
+
+    const removeReference = host.querySelector<HTMLButtonElement>(kind === "image" ? '[aria-label="移除cover.png"]' : '[aria-label="移除motion.mp4"]');
+    assert.ok(removeReference);
+    await act(async () => removeReference.click());
+    assert.equal(host.contains(removeReference), false);
+
+    assert.equal(appQueryClient.getQueryState(queryKey)?.isInvalidated, true);
+    const refreshed = await readLibrary();
+    const uploaded = refreshed.assets.filter((asset) => !before.assets.some((previous) => previous.id === asset.id));
+    assert.deepEqual(
+        uploaded.map((asset) => [asset.kind, asset.title]).sort(),
+        kind === "image"
+            ? [["image", "cover.png"]]
+            : [
+                  ["audio", "voice"],
+                  ["video", "motion.mp4"],
+              ],
+    );
+    for (const asset of uploaded) {
+        assert.ok(asset.kind === "image" || asset.kind === "video" || asset.kind === "audio");
+        const url = asset.kind === "image" ? asset.data.dataUrl : asset.data.url;
+        assert.match(asset.data.storageKey || "", /^resource:uploaded-/);
+        assert.equal(url, resourceFileUrl(asset.data.storageKey!.slice("resource:".length)));
+    }
+}
 
 async function checkQuickTemplates(host: HTMLElement, kind: WorkbenchKind) {
     const cards = () => Array.from(host.querySelectorAll<HTMLButtonElement>(".wb-quick-template"));
@@ -188,13 +285,18 @@ async function checkHistoryDeletion(host: HTMLElement, kind: WorkbenchKind) {
     await act(async () => refresh().click());
     assert.equal(row("完成的测试作品"), undefined);
     assert.ok(row("生成中的测试作品"));
-    assert.equal(dom.localStorage.getItem(`yingce:workbench:v1:guest:favorites:${kind}`), "[]");
+    assert.equal(dom.localStorage.getItem(`yingce:workbench:v1:${uploadUser}:favorites:${kind}`), "[]");
     await act(async () => host.querySelector<HTMLButtonElement>(".wb-queue-collapse")!.click());
     assert.equal(host.querySelector(".wb-shell")?.getAttribute("data-queue-collapsed"), "true");
-    dom.localStorage.removeItem("yingce:workbench:v1:guest:queue-collapsed");
+    dom.localStorage.removeItem(`yingce:workbench:v1:${uploadUser}:queue-collapsed`);
 }
 
-useUserStore.setState({ features: { ...useUserStore.getState().features, creditsEnabled: true } });
+setActiveUserScope(uploadUser);
+useUserStore.setState({
+    user: { id: uploadUser, username: uploadUser, displayName: uploadUser, role: "user", status: "active" },
+    features: { ...useUserStore.getState().features, creditsEnabled: true },
+});
+await initializeRemoteUserDataSession(uploadUser);
 try {
     for (const { supportedAudio, handoff, frameRole } of [
         { supportedAudio: false },
@@ -271,7 +373,10 @@ try {
             assert.equal(quote.intent.options.size, expected.ratio);
             assert.equal(quote.intent.options.vquality, expected.resolution);
             assert.equal(quote.intent.options.videoGenerateAudio, supportedAudio ? true : undefined);
-            if (!handoff) await checkHistoryDeletion(host, "video");
+            if (!handoff) {
+                await checkUploadLibrary(host, "video");
+                await checkHistoryDeletion(host, "video");
+            }
         } finally {
             await act(async () => root.unmount());
             host.remove();
@@ -316,6 +421,7 @@ try {
         assert.match(request.prompt || "", /读书会封面/);
         assert.equal(request.parameters.count, 1);
         assert.deepEqual(request.references, []);
+        await checkUploadLibrary(host, "image");
         await checkHistoryDeletion(host, "image");
     } finally {
         await act(async () => root.unmount());
@@ -323,5 +429,7 @@ try {
     }
     console.log("workbench submission: passed");
 } finally {
+    resetRemoteUserDataSync();
+    appQueryClient.clear();
     dom.happyDOM.abort();
 }
