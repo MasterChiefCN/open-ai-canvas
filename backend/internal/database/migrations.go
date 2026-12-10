@@ -13,7 +13,10 @@ import (
 	"gorm.io/gorm"
 )
 
-const CurrentSchemaVersion int64 = 122
+const CurrentSchemaVersion int64 = 127
+
+const workbenchHistoryMigrationName = "workbench_history_deletion"
+const workbenchHistoryMigrationChecksum = "sha256:workbench-history-deletion-v122"
 
 const baselineSchemaChecksum = "sha256:open-ai-canvas-schema-v1-20260830"
 const schemaMigrationAppliedAtIndexChecksum = "sha256:schema-migrations-applied-at-index-v2-20260830"
@@ -468,7 +471,14 @@ var schemaMigrations = []migration{
 	{version: 121, name: "discover_canvases", checksum: "sha256:discover-canvases-v121-20261205", apply: func(tx *gorm.DB) error {
 		return tx.AutoMigrate(&model.DiscoverCanvas{}, &model.DiscoverCanvasLike{}, &model.DiscoverCanvasClone{})
 	}},
-	{version: 122, name: "workbench_history_deletion", checksum: "sha256:workbench-history-deletion-v122", apply: migrateWorkbenchHistoryDeletion},
+	{version: 122, name: "resource_objects", checksum: "sha256:resource-objects-v122", apply: migrateResourceObjects},
+	{version: 123, name: "canvas_transfer", checksum: "sha256:canvas-transfer-v123", apply: migrateCanvasTransfer},
+	{version: 124, name: "task_resource_references", checksum: "sha256:task-resource-references-v124", apply: migrateTaskResourceReferences},
+	{version: 125, name: "payment_reconciliation_bill_import", checksum: "sha256:payment-reconciliation-bill-import-v125", apply: migratePaymentReconciliationBillImport},
+	{version: 126, name: "database_backup_jobs", checksum: "sha256:database-backup-jobs-v126", apply: func(tx *gorm.DB) error {
+		return tx.AutoMigrate(&model.DatabaseBackup{})
+	}},
+	{version: 127, name: workbenchHistoryMigrationName, checksum: workbenchHistoryMigrationChecksum, apply: migrateWorkbenchHistoryDeletion},
 }
 
 func migrateWorkbenchHistoryDeletion(tx *gorm.DB) error {
@@ -476,6 +486,44 @@ func migrateWorkbenchHistoryDeletion(tx *gorm.DB) error {
 		return nil
 	}
 	return tx.Migrator().AddColumn(&model.Task{}, "WorkbenchHistoryDeletedAt")
+}
+
+func migratePaymentReconciliationBillImport(tx *gorm.DB) error {
+	for _, change := range []struct {
+		entity any
+		fields []string
+	}{
+		{&model.PaymentReconciliationRun{}, []string{"BillImportedAt", "AttemptID"}},
+		{&model.PaymentReconciliationItem{}, []string{"ProviderPaidAt", "CheckedAt"}},
+	} {
+		if !tx.Migrator().HasTable(change.entity) {
+			if err := tx.AutoMigrate(change.entity); err != nil {
+				return err
+			}
+			continue
+		}
+		for _, field := range change.fields {
+			if !tx.Migrator().HasColumn(change.entity, field) {
+				if err := tx.Migrator().AddColumn(change.entity, field); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	// These external identifiers are never used as database lookup keys.
+	if err := tx.Exec("DROP INDEX IF EXISTS idx_payment_reconciliation_items_merchant_order_no").Error; err != nil {
+		return err
+	}
+	if err := tx.Exec("DROP INDEX IF EXISTS idx_payment_reconciliation_items_provider_trade_no").Error; err != nil {
+		return err
+	}
+	if tx.Dialector.Name() != "postgres" {
+		return nil
+	}
+	return tx.Exec(`ALTER TABLE payment_reconciliation_items
+		ALTER COLUMN merchant_order_no TYPE text,
+		ALTER COLUMN provider_trade_no TYPE text,
+		ALTER COLUMN currency TYPE text`).Error
 }
 
 func migrateRedeemBatchLimitsAndCapabilityPools(tx *gorm.DB) error {
@@ -1407,6 +1455,12 @@ func MigrateSchema(db *gorm.DB) error {
 		}
 		if err := normalizeLegacyWorkbenchMigration(tx); err != nil {
 			return err
+		}
+		// simple previously recorded its history column at upstream's resource_objects version.
+		if err := tx.Model(&schemaMigration{}).
+			Where("version = ? AND name = ? AND checksum = ?", 122, workbenchHistoryMigrationName, workbenchHistoryMigrationChecksum).
+			UpdateColumn("version", 127).Error; err != nil {
+			return fmt.Errorf("调整工作台历史迁移编号：%w", err)
 		}
 		plan, err := migrationsForDatabase(tx)
 		if err != nil {

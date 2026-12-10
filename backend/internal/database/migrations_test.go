@@ -101,6 +101,37 @@ func TestMigrateChannelModelProtocolLengthPreservesExistingRows(t *testing.T) {
 	}
 }
 
+func TestMigrateSchemaUpgradesSimpleWorkbenchHistoryV122(t *testing.T) {
+	db, err := Open(Config{Driver: "sqlite", DSN: ":memory:"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.AutoMigrate(&schemaMigration{}, &model.Task{}); err != nil {
+		t.Fatal(err)
+	}
+	stamp := time.Now().UTC().Truncate(time.Second)
+	legacy := schemaMigration{Version: 122, Name: "workbench_history_deletion", Checksum: "sha256:workbench-history-deletion-v122", AppliedAt: stamp}
+	if err := db.Create(&legacy).Error; err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ {
+		if err := MigrateSchema(db); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var moved schemaMigration
+	if err := db.First(&moved, "version = ?", 127).Error; err != nil {
+		t.Fatal(err)
+	}
+	if moved.Name != legacy.Name || moved.Checksum != legacy.Checksum || !moved.AppliedAt.Equal(stamp) {
+		t.Fatalf("unexpected history migration after upgrade: %+v", moved)
+	}
+	status, err := ReadSchemaStatus(db)
+	if err != nil || !status.Ready || !db.Migrator().HasTable(&model.ResourceObject{}) || !db.Migrator().HasColumn(&model.Task{}, "WorkbenchHistoryDeletedAt") {
+		t.Fatalf("upgraded schema status: %+v, error: %v", status, err)
+	}
+}
+
 func TestMigrateSchemaRecordsAndValidatesVersion(t *testing.T) {
 	db, err := Open(Config{Driver: "sqlite", DSN: "file:migration-version?mode=memory&cache=shared"})
 	if err != nil {
