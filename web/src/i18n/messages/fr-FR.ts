@@ -59,6 +59,8 @@ export const frFR: Messages = {
             history: "Historique",
             headingTools: "Outils",
             headingAssets: "Ressources et historique",
+            tutorial: "Tutoriel",
+            tutorialNewTab: "Tutoriel (s’ouvre dans un nouvel onglet)",
         },
         collapsed: {
             home: "Créer",

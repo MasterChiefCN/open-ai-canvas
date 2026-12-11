@@ -59,6 +59,8 @@ export const koKR: Messages = {
             history: "창작 기록",
             headingTools: "리소스와 도구",
             headingAssets: "에셋과 기록",
+            tutorial: "튜토리얼",
+            tutorialNewTab: "튜토리얼(새 탭에서 열림)",
         },
         collapsed: {
             home: "창작",

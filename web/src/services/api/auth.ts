@@ -548,6 +548,12 @@ export function getPublicHomeHallConfig() {
     return http.get<{ homeHallMode: FeatureAvailability["homeHallMode"]; inspirationSourcesVisible: boolean }>("/public/home-hall", { session: "public" });
 }
 
+export const tutorialLinkQueryKey = ["public", "tutorial"] as const;
+
+export function getPublicTutorialLink(signal?: AbortSignal) {
+    return http.get<{ url: string }>("/public/tutorial", { session: "public", signal });
+}
+
 export function getFeatureAvailability() {
     return http.get<{ features: FeatureAvailability }>("/features");
 }
@@ -575,6 +581,8 @@ export function updateAdminFeatureAvailability(
             | "ecommerceEnabled"
             | "ecommerceVideoEnabled"
             | "homeHallMode"
+            | "tutorialEnabled"
+            | "tutorialUrl"
         >
     >,
 ) {

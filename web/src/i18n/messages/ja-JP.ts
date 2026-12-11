@@ -59,6 +59,8 @@ export const jaJP: Messages = {
             history: "作成履歴",
             headingTools: "リソースとツール",
             headingAssets: "アセットと履歴",
+            tutorial: "チュートリアル",
+            tutorialNewTab: "チュートリアル（新しいタブで開きます）",
         },
         collapsed: {
             home: "作成",

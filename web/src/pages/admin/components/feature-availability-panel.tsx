@@ -1,12 +1,35 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { App, Button, Skeleton } from "antd";
+import { useQueryClient } from "@tanstack/react-query";
+import { App, Button, Input, Skeleton } from "antd";
 import { Switch } from "@/pages/admin/ui/controls";
-import { AlertTriangle, ArrowUpRight, Boxes, Clapperboard, Coins, CornerDownRight, History, ImageIcon, LayoutGrid, MonitorCog, PlugZap, Quote, RadioTower, RefreshCw, ShieldCheck, ShoppingBag, SlidersHorizontal, Video, Wallet } from "lucide-react";
+import {
+    AlertTriangle,
+    ArrowUpRight,
+    BookOpen,
+    Boxes,
+    Clapperboard,
+    Coins,
+    CornerDownRight,
+    History,
+    ImageIcon,
+    LayoutGrid,
+    MonitorCog,
+    PlugZap,
+    Quote,
+    RadioTower,
+    RefreshCw,
+    ShieldCheck,
+    ShoppingBag,
+    SlidersHorizontal,
+    Video,
+    Wallet,
+} from "lucide-react";
 
 import { Link } from "react-router";
 
 import { cn } from "@/lib/utils";
-import { getAdminFeatureAvailability, updateAdminFeatureAvailability } from "@/services/api/auth";
+import { isTutorialUrl } from "@/lib/tutorial-url";
+import { getAdminFeatureAvailability, tutorialLinkQueryKey, updateAdminFeatureAvailability } from "@/services/api/auth";
 import { useUserStore, type FeatureAvailability, type HomeHallMode } from "@/stores/use-user-store";
 import { AdminStatusBadge } from "./admin-ui";
 import { InspirationFeedRow } from "./inspiration-feed-row";
@@ -26,6 +49,9 @@ type FeatureKey =
     | "videoWorkbenchEnabled"
     | "ecommerceEnabled"
     | "ecommerceVideoEnabled";
+
+type TutorialSettings = Pick<FeatureAvailability, "tutorialEnabled" | "tutorialUrl">;
+type SavingKey = FeatureKey | "homeHallMode" | "tutorial";
 
 /** 跨分组的依赖：开关本身可以打开，但缺少这一项时功能只部分可用。 */
 type FeatureRequirement = { key: FeatureKey; effect: string };
@@ -230,12 +256,14 @@ function focusFeatureRow(key: FeatureKey) {
 
 export default function FeatureAvailabilityPanel() {
     const { message, modal } = App.useApp();
+    const queryClient = useQueryClient();
     const setGlobalFeatures = useUserStore((state) => state.setFeatures);
     const [savedFeatures, setSavedFeatures] = useState<FeatureAvailability | null>(null);
     const [draftFeatures, setDraftFeatures] = useState<FeatureAvailability | null>(null);
+    const [tutorialDraft, setTutorialDraft] = useState<TutorialSettings | null>(null);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
-    const [savingKey, setSavingKey] = useState<FeatureKey | "homeHallMode" | null>(null);
+    const [savingKey, setSavingKey] = useState<SavingKey | null>(null);
     const [loadError, setLoadError] = useState("");
     const [saveError, setSaveError] = useState("");
     const requestVersionRef = useRef(0);
@@ -253,6 +281,7 @@ export default function FeatureAvailabilityPanel() {
                 if (requestVersion !== requestVersionRef.current) return;
                 setSavedFeatures(value);
                 setDraftFeatures(value);
+                setTutorialDraft(null);
                 setGlobalFeatures(value);
                 setSaveError("");
                 if (announce) message.success("已重新读取当前功能状态");
@@ -357,6 +386,30 @@ export default function FeatureAvailabilityPanel() {
         }
     };
 
+    const saveTutorial = async (settings: TutorialSettings) => {
+        if (saving || refreshing) return;
+        setSavingKey("tutorial");
+        setSaveError("");
+        try {
+            const result = await updateAdminFeatureAvailability(settings);
+            const value = parseFeatureAvailability(result.features);
+            if (value.tutorialEnabled !== settings.tutorialEnabled || value.tutorialUrl !== settings.tutorialUrl) throw new Error("服务端返回的教程设置有变化，请刷新状态后核对");
+            await queryClient.cancelQueries({ queryKey: tutorialLinkQueryKey });
+            queryClient.setQueryData(tutorialLinkQueryKey, { url: value.tutorialEnabled ? value.tutorialUrl : "" });
+            setSavedFeatures(value);
+            setDraftFeatures(value);
+            setGlobalFeatures(value);
+            setTutorialDraft(null);
+            message.success(value.tutorialEnabled ? "教程入口已保存" : "教程入口已关闭");
+        } catch (error) {
+            const errorMessage = error instanceof Error ? error.message : "保存教程设置失败";
+            setSaveError(errorMessage);
+            message.error(errorMessage);
+        } finally {
+            setSavingKey(null);
+        }
+    };
+
     if (loading && !draftFeatures) {
         return (
             <div className="admin-settings-stack admin-feature-availability afp" aria-label="正在读取功能开放配置" role="status">
@@ -399,7 +452,7 @@ export default function FeatureAvailabilityPanel() {
         <div className="admin-settings-stack admin-feature-availability afp">
             <div className="admin-feature-command-bar">
                 <div className="afp-command-copy" aria-live="polite">
-                    <strong>{saving ? "正在保存…" : "切换即保存，前台立即生效"}</strong>
+                    <strong>{saving ? "正在保存…" : "管理前台功能开放状态"}</strong>
                     <AdminStatusBadge label={`${openCount} / ${allFeatureRows.length} 已开放`} tone="neutral" />
                     {partialCount ? <AdminStatusBadge label={`${partialCount} 项缺少依赖`} tone="warning" /> : null}
                     {!savedFeatures.configured ? <AdminStatusBadge label="系统默认" tone="neutral" /> : null}
@@ -433,15 +486,16 @@ export default function FeatureAvailabilityPanel() {
                             {group.id === "models" ? <ModelSourceRow draft={draftFeatures} saving={saving} onChange={requestFeatureChange} /> : null}
                             {group.rows.map((row) => (
                                 <div key={row.key} className="afp-tree">
-                                    <FeatureRowView row={row} draft={draftFeatures} savingKey={savingKey === "homeHallMode" ? null : savingKey} onChange={requestFeatureChange} />
+                                    <FeatureRowView row={row} draft={draftFeatures} savingKey={savingKey} onChange={requestFeatureChange} />
                                     {row.children?.map((child) => (
-                                        <FeatureRowView key={child.key} row={child} draft={draftFeatures} savingKey={savingKey === "homeHallMode" ? null : savingKey} onChange={requestFeatureChange} nested />
+                                        <FeatureRowView key={child.key} row={child} draft={draftFeatures} savingKey={savingKey} onChange={requestFeatureChange} nested />
                                     ))}
                                 </div>
                             ))}
                             {group.id === "assist" ? (
                                 <>
                                     <HomeHallModeRow draft={draftFeatures} saving={saving} onChange={setHomeHallMode} />
+                                    <TutorialSettingsRow saved={savedFeatures} draft={tutorialDraft ?? savedFeatures} disabled={saving || refreshing} saving={savingKey === "tutorial"} onChange={setTutorialDraft} onSave={saveTutorial} />
                                     <InspirationFeedRow />
                                 </>
                             ) : null}
@@ -453,7 +507,7 @@ export default function FeatureAvailabilityPanel() {
     );
 }
 
-function FeatureRowView({ row, draft, savingKey, onChange, nested = false }: { row: FeatureRow; draft: FeatureAvailability; savingKey: FeatureKey | null; onChange: (key: FeatureKey, enabled: boolean) => void; nested?: boolean }) {
+function FeatureRowView({ row, draft, savingKey, onChange, nested = false }: { row: FeatureRow; draft: FeatureAvailability; savingKey: SavingKey | null; onChange: (key: FeatureKey, enabled: boolean) => void; nested?: boolean }) {
     const state = rowState(draft, row);
     const parentKey = parentByKey.get(row.key);
     const parentTitle = parentKey ? featureByKey.get(parentKey)?.title : "";
@@ -608,6 +662,74 @@ function HomeHallModeRow({ draft, saving, onChange }: { draft: FeatureAvailabili
     );
 }
 
+function TutorialSettingsRow({
+    saved,
+    draft,
+    disabled,
+    saving,
+    onChange,
+    onSave,
+}: {
+    saved: TutorialSettings;
+    draft: TutorialSettings;
+    disabled: boolean;
+    saving: boolean;
+    onChange: (settings: TutorialSettings) => void;
+    onSave: (settings: TutorialSettings) => void;
+}) {
+    const { tutorialEnabled } = draft;
+    const tutorialUrl = tutorialEnabled ? draft.tutorialUrl.trim() : saved.tutorialUrl;
+    const invalidUrl = tutorialEnabled && !isTutorialUrl(tutorialUrl);
+    const changed = tutorialEnabled !== saved.tutorialEnabled || tutorialUrl !== saved.tutorialUrl;
+    const canSave = changed && !invalidUrl && !disabled;
+
+    return (
+        <form
+            className={cn("afp-row", !saved.tutorialEnabled && "is-off")}
+            aria-label="教程设置"
+            onSubmit={(event) => {
+                event.preventDefault();
+                if (canSave) onSave({ tutorialEnabled, tutorialUrl });
+            }}
+        >
+            <div className="afp-row-main">
+                <span className="afp-row-icon">
+                    <BookOpen className="size-4" aria-hidden="true" />
+                </span>
+                <div className="afp-row-copy afp-tutorial-copy">
+                    <div className="afp-row-title">
+                        <strong>教程</strong>
+                        <span className="afp-location">侧栏 · 教程</span>
+                    </div>
+                    <p>启用并保存后，用户可以在新标签页打开教程。关闭后保留已保存的链接。</p>
+                    {tutorialEnabled ? (
+                        <div className="afp-tutorial-field">
+                            <label htmlFor="afp-tutorial-url">教程链接</label>
+                            <Input
+                                id="afp-tutorial-url"
+                                inputMode="url"
+                                placeholder="https://example.com/tutorial"
+                                disabled={disabled}
+                                aria-invalid={invalidUrl && !!tutorialUrl}
+                                aria-describedby="afp-tutorial-url-hint"
+                                value={draft.tutorialUrl}
+                                onChange={(event) => onChange({ tutorialEnabled, tutorialUrl: event.target.value })}
+                            />
+                            <p id="afp-tutorial-url-hint">请输入完整的 HTTP 或 HTTPS 地址。</p>
+                        </div>
+                    ) : null}
+                </div>
+            </div>
+            <div className="afp-row-control">
+                <Switch checked={tutorialEnabled} disabled={disabled} onChange={(enabled) => onChange({ tutorialEnabled: enabled, tutorialUrl: draft.tutorialUrl })} aria-label="启用教程入口" />
+                <Button htmlType="submit" size="small" loading={saving} disabled={!canSave}>
+                    保存教程
+                </Button>
+            </div>
+        </form>
+    );
+}
+
 function toEditablePayload(features: FeatureAvailability) {
     return {
         shortDramaEnabled: features.shortDramaEnabled,
@@ -657,6 +779,8 @@ function parseFeatureAvailability(value: unknown): FeatureAvailability {
         pluginCenterEnabled: record.pluginCenterEnabled as boolean,
         systemPluginsVisibleToUsers: record.systemPluginsVisibleToUsers as boolean,
         homeHallMode: normalizeHomeHallMode(record.homeHallMode),
+        tutorialEnabled: record.tutorialEnabled === true,
+        tutorialUrl: typeof record.tutorialUrl === "string" ? record.tutorialUrl : "",
         configured: typeof record.configured === "boolean" ? record.configured : undefined,
         updatedBy: typeof record.updatedBy === "string" ? record.updatedBy : undefined,
         updatedAt: typeof record.updatedAt === "string" ? record.updatedAt : undefined,

@@ -49,6 +49,8 @@ export type FeatureAvailability = {
     ecommerceEnabled: boolean;
     ecommerceVideoEnabled: boolean;
     homeHallMode: HomeHallMode;
+    tutorialEnabled: boolean;
+    tutorialUrl: string;
     configured?: boolean;
     updatedBy?: string;
     updatedAt?: string;
@@ -70,6 +72,8 @@ export const defaultFeatureAvailability: FeatureAvailability = {
     ecommerceEnabled: false,
     ecommerceVideoEnabled: false,
     homeHallMode: "inspirations",
+    tutorialEnabled: false,
+    tutorialUrl: "",
 };
 
 type UserStore = {

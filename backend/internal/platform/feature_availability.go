@@ -3,10 +3,13 @@ package platform
 import (
 	"encoding/json"
 	"errors"
+	"net/url"
+	"strconv"
 	"strings"
 	"time"
-	"yingce/backend/internal/kernel"
+	"unicode"
 
+	"yingce/backend/internal/kernel"
 	"yingce/backend/internal/model"
 
 	"gorm.io/gorm"
@@ -61,6 +64,32 @@ type FeatureAvailability struct {
 	EcommerceEnabled             bool   `json:"ecommerceEnabled"`
 	EcommerceVideoEnabled        bool   `json:"ecommerceVideoEnabled"`
 	HomeHallMode                 string `json:"homeHallMode"`
+	TutorialEnabled              bool   `json:"tutorialEnabled"`
+	TutorialURL                  string `json:"tutorialUrl"`
+}
+
+func (value FeatureAvailability) PublicTutorialURL() string {
+	if value.TutorialEnabled && validTutorialURL(value.TutorialURL) {
+		return value.TutorialURL
+	}
+	return ""
+}
+
+func validTutorialURL(raw string) bool {
+	if strings.ContainsRune(raw, '\\') || strings.ContainsFunc(raw, func(r rune) bool {
+		return unicode.IsSpace(r) || unicode.IsControl(r)
+	}) {
+		return false
+	}
+	parsed, err := url.Parse(raw)
+	if err != nil || (parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.Hostname() == "" || parsed.User != nil {
+		return false
+	}
+	if port := parsed.Port(); port != "" {
+		_, err = strconv.ParseUint(port, 10, 16)
+		return err == nil
+	}
+	return true
 }
 
 type PublicFeatureAvailability struct {
@@ -124,6 +153,13 @@ func (s *Service) UpdateFeatureAvailability(actor *model.User, value FeatureAvai
 		return nil, kernel.BadAuthRequest("首页发现板块模式无效")
 	} else {
 		value.HomeHallMode = strings.TrimSpace(value.HomeHallMode)
+	}
+	value.TutorialURL = strings.TrimSpace(value.TutorialURL)
+	if value.TutorialEnabled && value.TutorialURL == "" {
+		return nil, kernel.BadAuthRequest("启用教程前，请填写教程链接")
+	}
+	if value.TutorialURL != "" && !validTutorialURL(value.TutorialURL) {
+		return nil, kernel.BadAuthRequest("教程链接必须是有效的 HTTP 或 HTTPS 地址")
 	}
 	encoded, err := json.Marshal(value)
 	if err != nil {

@@ -210,6 +210,22 @@
     gap: var(--space-3);
 }
 
+[data-admin-root] .afp-tutorial-copy {
+    flex: 1;
+}
+
+[data-admin-root] .afp-tutorial-field {
+    display: grid;
+    max-width: 36rem;
+    gap: var(--space-1);
+    margin-top: var(--space-2);
+}
+
+[data-admin-root] .afp-tutorial-field label {
+    color: var(--admin-text-secondary);
+    font-size: var(--fs-caption);
+}
+
 /* 模型来源：二选一分段。 */
 [data-admin-root] .afp-source {
     display: inline-flex;

@@ -60,6 +60,8 @@ export const zhCN = {
             history: "创作历史",
             headingTools: "资源与工具",
             headingAssets: "资产与历史",
+            tutorial: "教程",
+            tutorialNewTab: "教程（在新标签页打开）",
         },
         collapsed: {
             home: "创作",

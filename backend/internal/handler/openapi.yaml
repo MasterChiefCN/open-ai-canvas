@@ -2779,8 +2779,31 @@ paths:
     patch:
       tags: [admin]
       summary: 管理员修改功能开关并记录审计，未提交的字段保持原值
-      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { teamsEnabled: { type: boolean, default: false }, creditsEnabled: { type: boolean }, welcomeEnabled: { type: boolean }, homeHallMode: { type: string, enum: [inspirations, discover, both], default: inspirations } } } } } }
-      responses: { '200': { description: data.features 为保存后的完整设置，homeHallMode 为 inspirations、discover 或 both }, '403': { $ref: '#/components/responses/Error' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                teamsEnabled: { type: boolean, default: false }
+                creditsEnabled: { type: boolean }
+                welcomeEnabled: { type: boolean }
+                homeHallMode: { type: string, enum: [inspirations, discover, both], default: inspirations }
+                tutorialEnabled: { type: boolean, default: false }
+                tutorialUrl: { type: string, description: 完整的 HTTP 或 HTTPS 地址，启用教程时必填 }
+      responses:
+        '200': { description: data.features 为保存后的完整设置 }
+        '400': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /public/tutorial:
+    get:
+      tags: [meta]
+      security: []
+      summary: 读取已启用的侧栏教程链接
+      responses:
+        '200': { description: 'data.url 为教程链接；关闭时为空字符串；Cache-Control 为 no-store' }
+        '500': { $ref: '#/components/responses/Error' }
   /public/home-hall:
     get:
       tags: [meta]

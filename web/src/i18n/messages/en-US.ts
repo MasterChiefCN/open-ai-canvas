@@ -58,6 +58,8 @@ export const enUS: Messages = {
             history: "History",
             headingTools: "Tools",
             headingAssets: "Assets & history",
+            tutorial: "Tutorial",
+            tutorialNewTab: "Tutorial (opens in a new tab)",
         },
         collapsed: {
             home: "Create",

@@ -1,5 +1,6 @@
 import { Popover } from "antd";
-import { ChevronRight, ChevronsUpDown, CircleUserRound, Clock3, ImagePlay, PanelLeftClose, PanelLeftOpen, Store, UsersRound, Video, Wallet, FileText } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { BookOpen, ChevronRight, ChevronsUpDown, CircleUserRound, Clock3, ExternalLink, ImagePlay, PanelLeftClose, PanelLeftOpen, Store, UsersRound, Video, Wallet, FileText } from "lucide-react";
 import { LayoutGroup, motion, useReducedMotion } from "motion/react";
 import { useEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties } from "react";
 import { Link, useLocation, useSearchParams } from "react-router";
@@ -16,6 +17,8 @@ import { useWorkspaceLogout } from "@/hooks/use-workspace-logout";
 import { aceternityMotion } from "@/lib/aceternity-motion";
 import { cn } from "@/lib/utils";
 import { preloadWorkspaceRoute } from "@/lib/workspace-route-modules";
+import { isTutorialUrl } from "@/lib/tutorial-url";
+import { getPublicTutorialLink, tutorialLinkQueryKey } from "@/services/api/auth";
 import { useUserStore, type FeatureAvailability } from "@/stores/use-user-store";
 import { useSkillLibraryAccess } from "@/lib/skill-access";
 import { useAppearanceStore } from "@/stores/use-appearance-store";
@@ -35,6 +38,7 @@ export type WorkspaceNavItem = {
     collapsedTitle?: string;
     icon?: ComponentType<{ className?: string; strokeWidth?: number }>;
     to?: string;
+    externalUrl?: string;
     shortcut?: string;
     badge?: string | number;
     action?: "search" | "logout";
@@ -57,7 +61,7 @@ function toolItem(slug: NavigationToolSlug, to: string, t: TFunction): Workspace
     return { id: slug, title: tool ? t(tool.labelKey) : slug, icon: tool?.icon, to };
 }
 
-function buildNav(features: FeatureAvailability, t: TFunction, canUseSkills: boolean, teamBase: string): WorkspaceNavItem[] {
+function buildNav(features: FeatureAvailability, t: TFunction, canUseSkills: boolean, teamBase: string, tutorialUrl: string): WorkspaceNavItem[] {
     const home = { ...toolItem("create", "/", t), id: "home", title: t("nav.sidebar.home") };
     const canvas = { ...toolItem("canvas", "/canvas", t), title: t("nav.sidebar.canvas") };
     const assets = { ...toolItem("assets", "/assets", t), title: t("nav.sidebar.assets") };
@@ -84,6 +88,7 @@ function buildNav(features: FeatureAvailability, t: TFunction, canUseSkills: boo
         ...(features.ecommerceEnabled ? [{ id: "ecommerce", title: t("nav.sidebar.ecommerce"), icon: Store, to: "/ecommerce" }] : []),
         ...(features.pluginCenterEnabled ? [{ ...toolItem("plugins", "/plugins", t), title: t("nav.sidebar.plugins") }] : []),
         ...(features.taskCenterEnabled ? [{ id: "tasks", title: t("nav.sidebar.history"), icon: Clock3, to: "/tasks" }] : []),
+        ...(isTutorialUrl(tutorialUrl) ? [{ id: "tutorial", title: t("nav.sidebar.tutorial"), collapsedTitle: t("nav.sidebar.tutorial"), icon: BookOpen, externalUrl: tutorialUrl }] : []),
     ];
 }
 
@@ -195,7 +200,7 @@ function NavItem({
     collapsed?: boolean;
 }) {
     const { t } = useTranslation();
-    const isActive = activeId === item.id || (item.id === "settings" && activeId.startsWith("settings:"));
+    const isActive = !item.externalUrl && (activeId === item.id || (item.id === "settings" && activeId.startsWith("settings:")));
     const hasChildren = Boolean(item.children?.length);
     const [isOpen, setIsOpen] = useState(false);
     const reducedMotion = useReducedMotion();
@@ -225,6 +230,7 @@ function NavItem({
                 {item.shortcut ? <Kbd className="hidden group-hover:inline-flex">{item.shortcut}</Kbd> : null}
                 {item.badge !== undefined ? <span className="flex min-w-5 items-center justify-center rounded-full bg-primary/10 px-2 py-0.5 text-[var(--fs-tiny)] font-medium tabular-nums text-primary">{item.badge}</span> : null}
                 {hasChildren ? <ChevronRight className={cn("size-3.5 shrink-0 text-foreground/40 transition-transform duration-200", isOpen && "rotate-90")} strokeWidth={2} /> : null}
+                {item.externalUrl && !collapsed ? <ExternalLink className="size-3.5 shrink-0" aria-hidden /> : null}
             </span>
         </>
     );
@@ -259,7 +265,21 @@ function NavItem({
 
     return (
         <div className="flex w-full flex-col">
-            {linkTo ? (
+            {item.externalUrl ? (
+                <a
+                    href={item.externalUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={rowClassName}
+                    data-nav-id={item.id}
+                    style={rowStyle}
+                    aria-label={t("nav.sidebar.tutorialNewTab")}
+                    title={collapsed ? item.title : undefined}
+                    onClick={handleClick}
+                >
+                    {rowContent}
+                </a>
+            ) : linkTo ? (
                 <Link
                     to={linkTo}
                     viewTransition
@@ -326,7 +346,15 @@ export function WorkspaceSidebarNav({ collapsed, onNavigate, onOpenSearch, onExp
     const canUseSkills = useSkillLibraryAccess();
     const teamId = features.teamsEnabled ? teamIdFromPath(pathname) : undefined;
     const base = teamId ? `/teams/${encodeURIComponent(teamId)}` : "";
-    const items = useMemo(() => buildNav(features, t, canUseSkills, base), [features, t, i18n.language, canUseSkills, base]);
+    const { data: tutorial } = useQuery({
+        queryKey: tutorialLinkQueryKey,
+        queryFn: ({ signal }) => getPublicTutorialLink(signal),
+        enabled: !base,
+        staleTime: 0,
+        refetchOnWindowFocus: true,
+    });
+    const tutorialUrl = tutorial?.url ?? "";
+    const items = useMemo(() => buildNav(features, t, canUseSkills, base, tutorialUrl), [features, t, i18n.language, canUseSkills, base, tutorialUrl]);
     const section = pathname.slice(base.length).split("/")[1];
     const activeId = teamId && (section === "members" || section === "wallet") ? `team-${section}` : pathname === "/teams" ? "teams" : workspaceNavActiveId(pathname.slice(base.length) || "/canvas", searchParams.get("section"));
 
