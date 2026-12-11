@@ -24,6 +24,13 @@ func RegisterWorkbenchRoutes(r *gin.RouterGroup, svc *service.Service) {
 			failService(c, err)
 			return
 		}
+		for i := range tools {
+			if tools[i].FreeCreation {
+				entry := tools[i]
+				ok(c, gin.H{"tools": append(tools[:i], tools[i+1:]...), "freeCreation": entry})
+				return
+			}
+		}
 		ok(c, gin.H{"tools": tools})
 	})
 	r.GET("/workbench/tasks", func(c *gin.Context) {

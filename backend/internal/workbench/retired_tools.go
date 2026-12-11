@@ -39,6 +39,9 @@ func isRetiredWorkbenchTool(item model.WorkbenchTool) bool {
 }
 
 func (s *Service) editableTool(id string) (*model.WorkbenchTool, error) {
+	if isFreeCreationID(id) {
+		return nil, kernel.BadAuthRequest("自由创作入口仅支持更换封面")
+	}
 	item, err := s.repo.WorkbenchTool(id)
 	if err != nil {
 		return nil, err

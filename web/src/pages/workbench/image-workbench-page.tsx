@@ -175,6 +175,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
     const [searchParams, setSearchParams] = useSearchParams();
 
     const [tools, setTools] = useState<WorkbenchTool[]>([]);
+    const [freeCreation, setFreeCreation] = useState<WorkbenchTool>();
     const [directoryLoading, setDirectoryLoading] = useState(true);
     const [directoryError, setDirectoryError] = useState("");
     const [libraryOpen, setLibraryOpen] = useState(false);
@@ -298,6 +299,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
             listWorkbenchTools(kind, signal, false)
                 .then((directory) => {
                     if (signal?.aborted) return;
+                    setFreeCreation(directory.freeCreation);
                     setTools(
                         directory.tools
                             .filter((item) => item.kind === kind && item.enabled !== false && (!capabilitySupportedModes(item).length || capabilitySupportedModes(item).includes(kind)))
@@ -2026,6 +2028,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
 
                 <WorkbenchStage
                     kind={kind}
+                    freeCreation={freeCreation?.kind === kind ? freeCreation : undefined}
                     stageTab={stageTab}
                     onStageTabChange={setStageTab}
                     tools={tools}
@@ -2088,6 +2091,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
 
             <SceneLibraryModal
                 open={libraryOpen}
+                freeCreation={freeCreation?.kind === kind ? freeCreation : undefined}
                 kind={kind}
                 tools={tools}
                 loading={directoryLoading}

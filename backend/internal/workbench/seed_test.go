@@ -18,10 +18,16 @@ func TestEnsureBuiltinCatalogPublishesImageAndVideoPresets(t *testing.T) {
 			t.Fatal(err)
 		}
 		expected := map[string]int{KindImage: 40, KindVideo: 28}
-		if len(tools) != expected[kind] {
-			t.Fatalf("builtin %s tools=%d, want %d", kind, len(tools), expected[kind])
+		if len(tools) != expected[kind]+1 {
+			t.Fatalf("builtin %s tools=%d, want %d plus the free entry", kind, len(tools), expected[kind])
 		}
 		for _, tool := range tools {
+			if tool.FreeCreation {
+				if tool.BuiltinCoverKey != "free-"+kind || len(tool.Presets) != 0 {
+					t.Fatalf("invalid free entry: %#v", tool)
+				}
+				continue
+			}
 			if len(tool.Presets) != 3 {
 				t.Fatalf("tool %s has %d public presets, want 3", tool.ID, len(tool.Presets))
 			}

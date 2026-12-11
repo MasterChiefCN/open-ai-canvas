@@ -317,6 +317,14 @@ Agent 通过 `mcp_list_tools` 分三步读取连接目录、指定连接的工�
 
 `invalidate` 在事务提交后发送，客户端通过 `GET /api/canvas-projects/:id/sync-status` 校验版本与租约，再按需读取正文；长连接不代表云端保存成功。正常且无活动 Agent 时每 30 秒补偿查询，断线或活动 Agent 期间使用原有轮询。未登录返回 401，画布缺失或不属于当前用户返回 404，不允许的来源返回 403，实时服务不可用返回 503。完整协议和部署边界见[画布操作同步](./canvas-operations-sync)。
 
+## 工作台模板封面
+
+`GET /api/workbench/tools` 和管理员目录返回 `builtinCoverKey` 表示模板选定的系统内置图。没有上传替换图时，`coverUrl` 指向随 Web 应用分发的 WebP；存在替换图时，用户目录返回该资源的授权访问地址，管理端可按 `coverResourceId` 取得预览。
+
+在管理端创建或编辑工具时，`capability.builtinCoverKey` 可指定同类型的内置封面，`coverResourceId` 保存上传图片的资源 ID。清空 `coverResourceId` 即可恢复选定的内置图。升级前的内置工具按稳定 ID 或旧目录导入标识匹配默认图，已有上传封面继续优先显示。
+
+公开目录在 `data.freeCreation` 单独返回「自由创作」入口。管理员目录将其列为可更换封面的系统项，保存时仅采用 `coverResourceId`。该入口发起生成时仍使用空工具 ID。
+
 ## 视频工作台的生成模式
 
 视频工具箱在 `POST /api/workbench/tasks` 中提交 `operation`，服务端用已校验的 `references` 复核模式。素材按以下优先级选择：

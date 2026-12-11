@@ -7,8 +7,8 @@ import { AppModal } from "@/components/ui/product/app-modal/app-modal";
 import { cn } from "@/lib/utils";
 import type { WorkbenchKind, WorkbenchTool } from "@/services/api/workbench";
 
-import { SceneGlyph } from "./workbench-composer";
 import { filterWorkbenchTools, sortWorkbenchTools, toolMatchesFacet, WORKBENCH_SCENE_FACETS, workbenchPageCategories, workbenchSceneTone, workbenchToolSubtitle, workbenchUseCase } from "./workbench-presets";
+import { WorkbenchTemplateCover } from "./workbench-template-cover";
 
 export function sceneRequirement(tool: WorkbenchTool) {
     const required = tool.inputContract?.slots.filter((slot) => slot.required || slot.minCount > 0) || [];
@@ -19,6 +19,7 @@ export function sceneRequirement(tool: WorkbenchTool) {
 
 export function WorkbenchSceneGrid({
     kind,
+    freeCreation,
     tools,
     loading,
     error,
@@ -30,6 +31,7 @@ export function WorkbenchSceneGrid({
     onChoose,
 }: {
     kind: WorkbenchKind;
+    freeCreation?: WorkbenchTool;
     tools: WorkbenchTool[];
     loading: boolean;
     error: string;
@@ -131,7 +133,7 @@ export function WorkbenchSceneGrid({
                             {category === "all" && !query.trim() && !facet ? (
                                 <button type="button" className={cn("wb-scene-card", !selectedId && "is-selected")} aria-pressed={!selectedId} onClick={() => onChoose(null)}>
                                     <div className="wb-scene-card-cover" data-tone="creative" aria-hidden>
-                                        <SceneGlyph tool={null} kind={kind} size="lg" />
+                                        <WorkbenchTemplateCover tool={freeCreation ?? null} kind={kind} />
                                         {!selectedId ? (
                                             <span className="wb-scene-card-check">
                                                 <Check />
@@ -148,11 +150,10 @@ export function WorkbenchSceneGrid({
                             {filtered.map((tool) => {
                                 const selected = tool.id === selectedId;
                                 const subtitle = workbenchToolSubtitle(tool);
-                                const cover = tool.coverUrl || tool.iconUrl;
                                 return (
                                     <button key={tool.id} type="button" className={cn("wb-scene-card", selected && "is-selected")} aria-pressed={selected} title={`${tool.name}\n${subtitle}`} onClick={() => onChoose(tool)}>
                                         <div className="wb-scene-card-cover" data-tone={workbenchSceneTone(tool, kind)} aria-hidden>
-                                            {cover ? <img src={cover} alt="" loading="lazy" /> : <SceneGlyph tool={tool} kind={kind} size="lg" />}
+                                            <WorkbenchTemplateCover tool={tool} kind={kind} />
                                             {selected ? (
                                                 <span className="wb-scene-card-check">
                                                     <Check />
@@ -191,6 +192,7 @@ export function WorkbenchSceneGrid({
 
 export function SceneLibraryModal({
     open,
+    freeCreation,
     kind,
     tools,
     loading,
@@ -202,6 +204,7 @@ export function SceneLibraryModal({
     onChoose,
 }: {
     open: boolean;
+    freeCreation?: WorkbenchTool;
     kind: WorkbenchKind;
     tools: WorkbenchTool[];
     loading: boolean;
@@ -214,7 +217,7 @@ export function SceneLibraryModal({
 }) {
     return (
         <AppModal open={open} flush footer={null} closable={false} width="min(1120px, calc(100vw - 32px))" onCancel={onClose} className="wb-library-modal" title={null}>
-            {open ? <WorkbenchSceneGrid kind={kind} tools={tools} loading={loading} error={error} selectedId={selectedId} initialCategory={initialCategory} onRetry={onRetry} onClose={onClose} onChoose={onChoose} /> : null}
+            {open ? <WorkbenchSceneGrid kind={kind} freeCreation={freeCreation} tools={tools} loading={loading} error={error} selectedId={selectedId} initialCategory={initialCategory} onRetry={onRetry} onClose={onClose} onChoose={onChoose} /> : null}
         </AppModal>
     );
 }

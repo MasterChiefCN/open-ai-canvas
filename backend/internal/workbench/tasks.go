@@ -87,6 +87,9 @@ type TaskResolution struct {
 
 func (s *Service) ResolveTask(userID string, req TaskInput) (*TaskResolution, error) {
 	toolID := strings.TrimSpace(req.ToolID)
+	if isFreeCreationID(toolID) {
+		return nil, kernel.BadAuthRequest("自由创作无需指定工具")
+	}
 	presetID := strings.TrimSpace(req.PresetID)
 	if req.Workbench != nil && (req.Workbench.Kind != req.Kind || strings.TrimSpace(req.Workbench.ToolID) != toolID || (strings.TrimSpace(req.Workbench.PresetID) != "" && strings.TrimSpace(req.Workbench.PresetID) != presetID)) {
 		return nil, kernel.BadAuthRequest("工作台任务范围字段不一致")

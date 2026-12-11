@@ -70,6 +70,8 @@ type PresetInput struct {
 }
 
 type ToolView struct {
+	FreeCreation        bool              `json:"freeCreation,omitempty"`
+	BuiltinCoverKey     string            `json:"builtinCoverKey,omitempty"`
 	ID                  string            `json:"id"`
 	Kind                string            `json:"kind"`
 	CategoryID          string            `json:"categoryId"`
@@ -183,7 +185,6 @@ func (s *Service) AdminTools(actor *model.User, kind string) ([]ToolView, error)
 			return nil, err
 		}
 		view := toolView(item, presets)
-		view.IconURL, view.CoverURL = "", ""
 		views = append(views, view)
 	}
 	return views, nil
@@ -218,6 +219,9 @@ func (s *Service) CreateTool(actor *model.User, req ToolInput) (*ToolView, error
 func (s *Service) UpdateTool(actor *model.User, id string, req ToolInput) (*ToolView, error) {
 	if err := s.requireAdmin(actor); err != nil {
 		return nil, err
+	}
+	if isFreeCreationID(id) {
+		return s.updateFreeCreationCover(actor, id, req.CoverResourceID)
 	}
 	before, err := s.editableTool(id)
 	if err != nil {
@@ -351,7 +355,6 @@ func (s *Service) adminToolView(item *model.WorkbenchTool) (*ToolView, error) {
 		return nil, err
 	}
 	view := toolView(*item, presets)
-	view.IconURL, view.CoverURL = "", ""
 	return &view, nil
 }
 
@@ -518,6 +521,12 @@ func normalizeTool(req ToolInput) (*model.WorkbenchTool, error) {
 	if err != nil {
 		return nil, kernel.BadAuthRequest(err.Error())
 	}
+	if config.BuiltinCoverKey != "" {
+		kinds, _ := builtinCoverIndex()
+		if kinds[config.BuiltinCoverKey] != item.Kind {
+			return nil, kernel.BadAuthRequest("请选择此工作台类型的内置封面")
+		}
+	}
 	capability := map[string]any{}
 	guide := map[string]any{}
 	_ = json.Unmarshal([]byte(item.CapabilityJSON), &capability)
@@ -587,6 +596,11 @@ func toolView(item model.WorkbenchTool, presets []model.WorkbenchPreset) ToolVie
 		SearchKeywords: config.SearchKeywords, Surfaces: config.Surfaces, Recommended: config.Recommended, RecommendationOrder: config.RecommendationOrder,
 		InputContract: inputContractView(config.InputContract), ResultExample: resultExampleView(config.ResultExample), Enabled: item.Enabled, Version: item.Version, UpdatedAt: item.UpdatedAt,
 		Presets: make([]PresetView, 0, len(presets)),
+	}
+	view.BuiltinCoverKey = builtinCoverForTool(item.ID, item.Kind, config)
+	view.FreeCreation = isFreeCreationID(item.ID)
+	if view.BuiltinCoverKey != "" && view.CoverResourceID == "" {
+		view.CoverURL = "/workbench-covers/" + view.BuiltinCoverKey + ".webp"
 	}
 	for _, preset := range presets {
 		view.Presets = append(view.Presets, presetView(preset))

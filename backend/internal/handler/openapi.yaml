@@ -5582,6 +5582,7 @@ paths:
     get:
       tags: [workbench, admin]
       summary: 管理工作台工具目录
+      description: 工具的 builtinCoverKey 标识选定的系统封面。没有上传替换图时 coverUrl 指向该内置图，上传图由 coverResourceId 标识。
       parameters:
         - in: query
           name: kind

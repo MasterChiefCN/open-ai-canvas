@@ -9,15 +9,16 @@ import { cn } from "@/lib/utils";
 import type { WorkbenchKind, WorkbenchTool } from "@/services/api/workbench";
 
 import type { WorkbenchOutput } from "./workbench-batches";
-import { SceneGlyph } from "./workbench-composer";
 import type { GalleryActions, GalleryBatch } from "./workbench-gallery";
 import { isCommerceWorkbenchTool, WORKBENCH_TEMPLATE_BATCH_SIZE, workbenchSceneTone, workbenchTemplateBatch } from "./workbench-presets";
 import { sceneRequirement, WorkbenchSceneGrid } from "./workbench-scene-library";
+import { WorkbenchTemplateCover } from "./workbench-template-cover";
 
 export type WorkbenchStageTab = "preview" | "scenes" | "favorites";
 
 export function WorkbenchStage({
     kind,
+    freeCreation,
     stageTab,
     onStageTabChange,
     tools,
@@ -38,6 +39,7 @@ export function WorkbenchStage({
     onNewDraft,
 }: {
     kind: WorkbenchKind;
+    freeCreation?: WorkbenchTool;
     stageTab: WorkbenchStageTab;
     onStageTabChange: (tab: WorkbenchStageTab) => void;
     tools: WorkbenchTool[];
@@ -488,6 +490,7 @@ export function WorkbenchStage({
             <div className="wb-stage-body">
                 {stageTab === "scenes" ? (
                     <WorkbenchSceneGrid
+                        freeCreation={freeCreation}
                         embedded
                         kind={kind}
                         tools={tools}
@@ -534,11 +537,10 @@ export function WorkbenchStage({
                                 </div>
                                 <div className="wb-quick-templates-list" aria-live="polite">
                                     {quickTemplates.map((item) => {
-                                        const cover = item.coverUrl || item.iconUrl;
                                         return (
                                             <button key={item.id} type="button" className="wb-quick-template" onClick={() => onChooseTool(item)}>
                                                 <div className="wb-template-cover" data-tone={workbenchSceneTone(item, kind)} aria-hidden>
-                                                    {cover ? <img src={cover} alt="" loading="lazy" /> : <SceneGlyph tool={item} kind={kind} size="lg" />}
+                                                    <WorkbenchTemplateCover tool={item} kind={kind} />
                                                 </div>
                                                 <span className="wb-template-copy">
                                                     <strong>{item.name}</strong>
