@@ -98,6 +98,8 @@ export const koKR: Messages = {
         credits: "크레딧",
         openWallet: "크레딧 센터 열기, 사용 가능 {{balance}} 크레딧",
         toggleTheme: "테마 전환",
+        contactSupport: "고객센터 문의",
+        supportQrCode: "고객센터 QR 코드",
         darkMode: "다크 모드",
         brandHome: "{{brand}} 홈",
         preparing: "스튜디오를 준비하는 중",

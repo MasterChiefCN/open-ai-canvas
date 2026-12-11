@@ -97,6 +97,8 @@ export const enUS: Messages = {
         credits: "Credits",
         openWallet: "Open credits center, {{balance}} credits available",
         toggleTheme: "Toggle theme",
+        contactSupport: "Contact support",
+        supportQrCode: "Support QR code",
         darkMode: "Dark mode",
         brandHome: "{{brand}} home",
         preparing: "Preparing your studio",

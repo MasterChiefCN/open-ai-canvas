@@ -7,6 +7,7 @@ import { currentLocale } from "@/i18n";
 import { TopbarFeedbackButton } from "@/components/feedback/topbar-feedback-button";
 import { SystemAnnouncementCenter } from "@/components/layout/system-announcement-center";
 import { WorkspaceAccountMenu } from "@/components/layout/workspace-account-menu";
+import { WorkspacePlatformSupport } from "@/components/layout/workspace-platform-support";
 import { useThemePack } from "@/themes/use-theme-pack";
 import { WorkspaceTopBarExtensionSlot } from "@/components/layout/workspace-top-bar-extension";
 import { AnimatedThemeToggler } from "@/components/ui/animated-theme-toggler";
@@ -53,6 +54,7 @@ export function WorkspaceTopBar({ sidebarOpen, onToggleSidebar }: { sidebarOpen:
     const pageTitle = teamId ? scopedCredit?.name || "团队空间" : pathname === "/teams" ? "公司与团队" : sectionKey ? t(sectionKey) : brandName;
     const balance = availableMicrocredits === null ? "--" : (availableMicrocredits / 1_000_000).toLocaleString(currentLocale(), { maximumFractionDigits: 2 });
     const compact = useMediaQuery("(max-width: 640px)");
+    const onHomePage = pathname === "/" || pathname === "/create";
     const [utilitiesOpen, setUtilitiesOpen] = useState(false);
     const utilityRef = useRef<HTMLDivElement>(null);
     useEffect(() => {
@@ -61,7 +63,9 @@ export function WorkspaceTopBar({ sidebarOpen, onToggleSidebar }: { sidebarOpen:
     useEffect(() => {
         if (!utilitiesOpen) return;
         const closeOutside = (event: PointerEvent) => {
-            if (!utilityRef.current?.contains(event.target as Node)) setUtilitiesOpen(false);
+            const target = event.target;
+            if (target instanceof Element && target.closest(".workspace-platform-support-popover")) return;
+            if (!utilityRef.current?.contains(target as Node)) setUtilitiesOpen(false);
         };
         const closeOnEscape = (event: KeyboardEvent) => {
             if (event.key !== "Escape" || event.defaultPrevented) return;
@@ -82,6 +86,7 @@ export function WorkspaceTopBar({ sidebarOpen, onToggleSidebar }: { sidebarOpen:
             {user && teamsEnabled ? <TeamInvitationTrigger userId={user.id} /> : null}
             {user ? <SystemAnnouncementCenter userId={user.id} className="app-workspace-topbar-icon-button" autoOpen /> : null}
             <AnimatedThemeToggler className="app-workspace-topbar-icon-button" theme={theme} onThemeChange={setTheme} aria-label={t("shell.toggleTheme")} />
+            {onHomePage && (!compact || utilitiesOpen) ? <WorkspacePlatformSupport compact={compact} /> : null}
         </div>
     );
 

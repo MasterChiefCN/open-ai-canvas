@@ -2804,6 +2804,55 @@ paths:
       responses:
         '200': { description: 'data.url 为教程链接；关闭时为空字符串；Cache-Control 为 no-store' }
         '500': { $ref: '#/components/responses/Error' }
+  /admin/settings/features/platform-support:
+    get:
+      tags: [admin]
+      summary: 读取平台客服开关和已保存的二维码
+      responses:
+        '200': { description: 'data 包含 enabled 和 qrCodeDataUrl；Cache-Control 为 no-store' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+    put:
+      tags: [admin]
+      summary: 保存平台客服开关和二维码
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [enabled, qrCodeDataUrl]
+              properties:
+                enabled: { type: boolean, default: false }
+                qrCodeDataUrl: { type: string, description: PNG、JPEG 或 WebP 的 Base64 Data URL，启用时必填，图片最大 1 MB 和 2048 × 2048 像素 }
+      responses:
+        '200': { description: data 为保存后的完整设置 }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /public/platform-support:
+    get:
+      tags: [meta]
+      security: []
+      summary: 查询首页平台客服是否已启用
+      responses:
+        '200': { description: 'data.enabled 为布尔值；Cache-Control 为 no-store' }
+  /public/platform-support/qr-code:
+    get:
+      tags: [meta]
+      security: []
+      summary: 获取已启用的平台客服二维码图片
+      responses:
+        '200':
+          description: 二维码图片原始内容，Cache-Control 为 no-store
+          content:
+            image/png:
+              schema: { type: string, format: binary }
+            image/jpeg:
+              schema: { type: string, format: binary }
+            image/webp:
+              schema: { type: string, format: binary }
+        '404': { $ref: '#/components/responses/Error' }
   /public/home-hall:
     get:
       tags: [meta]

@@ -299,6 +299,7 @@ type (
 	PublicDrawingEngineSetting             = app.PublicDrawingEngineSetting
 	PublicEmailSetting                     = app.PublicEmailSetting
 	PublicFeatureAvailability              = app.PublicFeatureAvailability
+	PlatformSupportSetting                 = app.PlatformSupportSetting
 	PublicLibTVSetting                     = app.PublicLibTVSetting
 	PublicLinuxDOSetting                   = app.PublicLinuxDOSetting
 	PublicLogicalModel                     = app.PublicLogicalModel

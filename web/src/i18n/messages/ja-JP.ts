@@ -98,6 +98,8 @@ export const jaJP: Messages = {
         credits: "クレジット",
         openWallet: "クレジットセンターを開く（利用可能 {{balance}}）",
         toggleTheme: "テーマを切り替え",
+        contactSupport: "サポートに問い合わせる",
+        supportQrCode: "サポートのQRコード",
         darkMode: "ダークモード",
         brandHome: "{{brand}} ホーム",
         preparing: "スタジオを準備しています",

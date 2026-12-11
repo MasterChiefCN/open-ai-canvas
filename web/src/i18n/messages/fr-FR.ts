@@ -98,6 +98,8 @@ export const frFR: Messages = {
         credits: "Crédits",
         openWallet: "Ouvrir le centre de crédits, {{balance}} crédits disponibles",
         toggleTheme: "Changer de thème",
+        contactSupport: "Contacter le support",
+        supportQrCode: "Code QR du support",
         darkMode: "Mode sombre",
         brandHome: "Accueil {{brand}}",
         preparing: "Préparation de votre studio",

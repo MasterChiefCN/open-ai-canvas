@@ -99,6 +99,8 @@ export const zhCN = {
         credits: "积分",
         openWallet: "打开积分中心，可用 {{balance}} 积分",
         toggleTheme: "切换主题",
+        contactSupport: "联系客服",
+        supportQrCode: "客服二维码",
         darkMode: "深色模式",
         brandHome: "{{brand}}首页",
         preparing: "正在准备创作环境",

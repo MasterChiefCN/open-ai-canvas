@@ -745,6 +745,10 @@ docker compose -f docker-compose.deploy.yml up -d backend web
 
 公开接口只投影品牌名、英文品牌标识、登录页公开文案、深浅主题使用的稳定 slot 资源 URL、Logo 外框状态、配置状态和修订标识，不返回内部资源 ID、对象路径或存储凭据。管理员保存新配置前，服务层会校验文本长度与安全字符、资源为就绪状态、类型与 slot 匹配，且新绑定资源由当前管理员上传；两套 Logo、视频和封面中任何正在使用的资源都会进入管理员删除保护。品牌变更同时写入 `admin_audit_events`。
 
+## 平台客服
+
+`system_settings` 的 `platform_support` 键保存 `enabled` 和二维码的 `qrCodeDataUrl`，默认关闭。保存设置和审计事件在同一事务内提交。审计只记录启用状态和是否已配置二维码，图片内容随数据库备份。
+
 ## 账号认证与密码找回
 
 | 表 | 用途 | 关键边界 |

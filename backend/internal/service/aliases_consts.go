@@ -44,6 +44,7 @@ const (
 	FeatureImageWorkbench              = app.FeatureImageWorkbench
 	FeaturePluginCenter                = app.FeaturePluginCenter
 	FeatureShortDrama                  = app.FeatureShortDrama
+	PlatformSupportQRCodeMaxBytes      = app.PlatformSupportQRCodeMaxBytes
 	FeatureSystemPlugins               = app.FeatureSystemPlugins
 	FeatureInspirationSources          = app.FeatureInspirationSources
 	FeatureTaskCenter                  = app.FeatureTaskCenter

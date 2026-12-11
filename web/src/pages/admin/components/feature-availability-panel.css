@@ -226,6 +226,30 @@
     font-size: var(--fs-caption);
 }
 
+[data-admin-root] .afp-support-field {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+    margin-top: var(--space-2);
+}
+
+[data-admin-root] .afp-support-preview {
+    width: 88px;
+    height: 88px;
+    padding: var(--space-1);
+    border: var(--stroke-1) solid var(--admin-row-border);
+    border-radius: var(--admin-radius);
+    object-fit: contain;
+    background: white;
+}
+
+[data-admin-root] .afp-support-upload {
+    display: grid;
+    justify-items: start;
+    gap: var(--space-1);
+}
+
 /* 模型来源：二选一分段。 */
 [data-admin-root] .afp-source {
     display: inline-flex;

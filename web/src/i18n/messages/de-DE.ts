@@ -98,6 +98,8 @@ export const deDE: Messages = {
         credits: "Guthaben",
         openWallet: "Guthabencenter öffnen, {{balance}} Credits verfügbar",
         toggleTheme: "Design wechseln",
+        contactSupport: "Support kontaktieren",
+        supportQrCode: "QR-Code für den Support",
         darkMode: "Dunkler Modus",
         brandHome: "{{brand}} Startseite",
         preparing: "Studio wird vorbereitet",

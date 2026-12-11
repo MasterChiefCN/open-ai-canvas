@@ -30,9 +30,11 @@ import { Link } from "react-router";
 import { cn } from "@/lib/utils";
 import { isTutorialUrl } from "@/lib/tutorial-url";
 import { getAdminFeatureAvailability, tutorialLinkQueryKey, updateAdminFeatureAvailability } from "@/services/api/auth";
+import { adminPlatformSupportQueryKey } from "@/services/api/platform-support";
 import { useUserStore, type FeatureAvailability, type HomeHallMode } from "@/stores/use-user-store";
 import { AdminStatusBadge } from "./admin-ui";
 import { InspirationFeedRow } from "./inspiration-feed-row";
+import { PlatformSupportSettingsRow } from "./platform-support-settings-row";
 import "./feature-availability-panel.css";
 
 type FeatureKey =
@@ -276,7 +278,7 @@ export default function FeatureAvailabilityPanel() {
             else setRefreshing(true);
             setLoadError("");
             try {
-                const result = await getAdminFeatureAvailability();
+                const [result] = await Promise.all([getAdminFeatureAvailability(), announce && queryClient.invalidateQueries({ queryKey: adminPlatformSupportQueryKey })]);
                 const value = parseFeatureAvailability(result.features);
                 if (requestVersion !== requestVersionRef.current) return;
                 setSavedFeatures(value);
@@ -297,7 +299,7 @@ export default function FeatureAvailabilityPanel() {
                 }
             }
         },
-        [message, setGlobalFeatures],
+        [message, queryClient, setGlobalFeatures],
     );
 
     useEffect(() => {
@@ -496,6 +498,7 @@ export default function FeatureAvailabilityPanel() {
                                 <>
                                     <HomeHallModeRow draft={draftFeatures} saving={saving} onChange={setHomeHallMode} />
                                     <TutorialSettingsRow saved={savedFeatures} draft={tutorialDraft ?? savedFeatures} disabled={saving || refreshing} saving={savingKey === "tutorial"} onChange={setTutorialDraft} onSave={saveTutorial} />
+                                    <PlatformSupportSettingsRow />
                                     <InspirationFeedRow />
                                 </>
                             ) : null}
