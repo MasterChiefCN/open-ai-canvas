@@ -1,6 +1,6 @@
 import { Popover } from "antd";
 import { useQuery } from "@tanstack/react-query";
-import { BookOpen, ChevronRight, ChevronsUpDown, CircleUserRound, Clock3, ExternalLink, ImagePlay, PanelLeftClose, PanelLeftOpen, Store, UsersRound, Video, Wallet, FileText } from "lucide-react";
+import { BookOpen, ChevronRight, ChevronsUpDown, CircleUserRound, Clock3, ImagePlay, PanelLeftClose, PanelLeftOpen, Store, UsersRound, Video, Wallet, FileText } from "lucide-react";
 import { LayoutGroup, motion, useReducedMotion } from "motion/react";
 import { useEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties } from "react";
 import { Link, useLocation, useSearchParams } from "react-router";
@@ -230,7 +230,6 @@ function NavItem({
                 {item.shortcut ? <Kbd className="hidden group-hover:inline-flex">{item.shortcut}</Kbd> : null}
                 {item.badge !== undefined ? <span className="flex min-w-5 items-center justify-center rounded-full bg-primary/10 px-2 py-0.5 text-[var(--fs-tiny)] font-medium tabular-nums text-primary">{item.badge}</span> : null}
                 {hasChildren ? <ChevronRight className={cn("size-3.5 shrink-0 text-foreground/40 transition-transform duration-200", isOpen && "rotate-90")} strokeWidth={2} /> : null}
-                {item.externalUrl && !collapsed ? <ExternalLink className="size-3.5 shrink-0" aria-hidden /> : null}
             </span>
         </>
     );
