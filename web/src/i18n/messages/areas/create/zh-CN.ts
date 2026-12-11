@@ -121,6 +121,13 @@ export const zhCN = {
         image: "图片",
     },
     empty: {
+        studios: {
+            canvasLabel: "自由无限画布",
+            enter: "立即进入",
+            canvas: { title: "节点编排 · 视频复刻与预演", description: "在画布上连接素材和分镜，预演镜头顺序。" },
+            image: { title: "把想法画成图片", description: "用文字或参考图制作插画、海报和商品图。" },
+            video: { title: "让静止画面动起来", description: "描述动作和运镜，把文字或参考图变成短片。" },
+        },
         frameNeon: "镜头01 · 雨夜霓虹",
         frameAlley: "镜头02 · 暗巷追逐",
         frameRooftop: "镜头03 · 天台重逢",

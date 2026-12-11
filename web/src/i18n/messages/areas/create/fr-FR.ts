@@ -124,6 +124,13 @@ export const frFR: DeepStringRecord<typeof zhCN> = {
         image: "Image",
     },
     empty: {
+        studios: {
+            canvasLabel: "Canevas infini",
+            enter: "Ouvrir",
+            canvas: { title: "Assembler et prévisualiser les plans", description: "Reliez vos médias et vos vignettes pour prévisualiser l’ordre des plans." },
+            image: { title: "Donner forme à une idée", description: "Créez des illustrations, des affiches ou des photos de produits à partir d’un texte ou d’une image." },
+            video: { title: "Mettre une scène en mouvement", description: "Créez un clip à partir d’un texte ou d’une image et précisez les mouvements de caméra." },
+        },
         frameNeon: "Plan 01 · Néons sous la pluie",
         frameAlley: "Plan 02 · Poursuite dans la ruelle",
         frameRooftop: "Plan 03 · Retrouvailles sur le toit",

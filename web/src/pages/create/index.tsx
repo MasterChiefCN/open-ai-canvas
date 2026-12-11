@@ -89,7 +89,7 @@ import {
     reconcileCreationTaskMessages,
     type PersistedCreationTask,
 } from "./creation-conversations";
-import { CreationComposer, CreationEmptySuggest, CreationHistoryDrawer, CreationMessageView, CreationModeCard, CreationWorkspaceToolbar, creationAssetCategoryLabels } from "./creation-workspace";
+import { CreationComposer, CreationHistoryDrawer, CreationMessageView, CreationModeCard, CreationStudioNav, CreationWorkspaceToolbar, creationAssetCategoryLabels } from "./creation-workspace";
 import { appendCreationReference, creationAttachmentFromResult, type CreationReferenceDrop } from "./creation-reference-drop";
 import { declaredInspirationSources } from "@/lib/inspirations/catalog";
 import { fillablePrompt } from "@/lib/inspirations/resolve";
@@ -1824,18 +1824,7 @@ export default function CreatePage() {
                                     </CreationModeCard>
                                 </div>
                             </section>
-                            {!workspaceTeamId && (
-                                <CreationEmptySuggest
-                                    onStartPrompt={startPrompt}
-                                    onRequireLogin={() => openAuth()}
-                                    onOpenLibrary={() => {
-                                        if (!requireCreationLogin()) return;
-                                        setAgentMode(false);
-                                        selectMode("image");
-                                        setLibraryOpen(true);
-                                    }}
-                                />
-                            )}
+                            {!workspaceTeamId && <CreationStudioNav />}
                             {workspaceTeamId ? <CreationRecentCanvases onRequireLogin={() => openAuth()} /> : null}
                             {!workspaceTeamId && effectiveHomeHallMode === "both" ? (
                                 <div className="mx-auto mt-8 flex w-[min(1180px,100%)] items-center justify-between gap-3">

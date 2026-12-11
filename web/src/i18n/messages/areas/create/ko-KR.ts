@@ -123,6 +123,13 @@ export const koKR: DeepStringRecord<typeof zhCN> = {
         image: "이미지",
     },
     empty: {
+        studios: {
+            canvasLabel: "무한 캔버스",
+            enter: "열기",
+            canvas: { title: "장면을 연결하고 순서 미리 보기", description: "캔버스에 소재와 스토리보드를 배치해 컷의 흐름을 확인하세요." },
+            image: { title: "아이디어를 이미지로", description: "설명이나 참고 이미지로 일러스트, 포스터, 상품 사진을 만드세요." },
+            video: { title: "장면에 움직임 더하기", description: "글이나 참고 이미지로 짧은 영상을 만들고 동작과 카메라 움직임을 지정하세요." },
+        },
         frameNeon: "숏 01 · 비 내리는 밤의 네온",
         frameAlley: "숏 02 · 어두운 골목 추격",
         frameRooftop: "숏 03 · 옥상 재회",

@@ -124,6 +124,13 @@ export const deDE: DeepStringRecord<typeof zhCN> = {
         image: "Bild",
     },
     empty: {
+        studios: {
+            canvasLabel: "Unendliche Leinwand",
+            enter: "Öffnen",
+            canvas: { title: "Einstellungen zu einer Szene verbinden", description: "Ordne Material und Storyboard-Bilder an und spiele die Abfolge durch." },
+            image: { title: "Aus einer Idee wird ein Bild", description: "Erstelle Illustrationen, Plakate und Produktfotos aus Text oder einer Bildvorlage." },
+            video: { title: "Eine Szene in Bewegung setzen", description: "Erstelle einen Clip aus Text oder Bild und bestimme Aktion und Kamerafahrt." },
+        },
         frameNeon: "Shot 01 · Neon im Regen",
         frameAlley: "Shot 02 · Verfolgung in der Gasse",
         frameRooftop: "Shot 03 · Wiedersehen auf dem Dach",
