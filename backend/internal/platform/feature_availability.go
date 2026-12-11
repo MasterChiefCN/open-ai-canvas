@@ -64,6 +64,7 @@ type FeatureAvailability struct {
 	EcommerceEnabled             bool   `json:"ecommerceEnabled"`
 	EcommerceVideoEnabled        bool   `json:"ecommerceVideoEnabled"`
 	HomeHallMode                 string `json:"homeHallMode"`
+	HomeAccountChangelogVisible  bool   `json:"homeAccountChangelogVisible"`
 	TutorialEnabled              bool   `json:"tutorialEnabled"`
 	TutorialURL                  string `json:"tutorialUrl"`
 }
@@ -118,6 +119,7 @@ func DefaultFeatureAvailability() FeatureAvailability {
 		EcommerceEnabled:             false,
 		EcommerceVideoEnabled:        false,
 		HomeHallMode:                 HomeHallModeInspirations,
+		HomeAccountChangelogVisible:  true,
 	}
 }
 

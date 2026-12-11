@@ -26,6 +26,9 @@ func TestFeatureAvailabilityDefaultsToDisableFrontendModels(t *testing.T) {
 	if !setting.WelcomeEnabled {
 		t.Fatal("welcome should be enabled by default")
 	}
+	if !setting.HomeAccountChangelogVisible {
+		t.Fatal("the home account menu should show the changelog by default")
+	}
 	if setting.Configured || !setting.ShortDramaEnabled || !setting.TaskCenterEnabled || !setting.CreditsEnabled || !setting.CustomChannelsEnabled || setting.FrontendModelsEnabled || !setting.PluginCenterEnabled || !setting.SystemPluginsVisibleToUsers || !setting.InspirationSourcesVisible {
 		t.Fatalf("FeatureAvailability() = %#v", setting)
 	}
@@ -50,6 +53,9 @@ func TestFeatureAvailabilityLegacySettingKeepsCustomChannelsEnabled(t *testing.T
 	}
 	if !setting.WelcomeEnabled {
 		t.Fatal("existing settings without welcomeEnabled should keep welcome enabled")
+	}
+	if !setting.HomeAccountChangelogVisible {
+		t.Fatal("existing settings should keep the home account changelog visible")
 	}
 }
 
@@ -83,6 +89,13 @@ func TestUpdateFeatureAvailabilityPersistsAndAudits(t *testing.T) {
 	}
 	if !setting.Configured || setting.ShortDramaEnabled || !setting.TaskCenterEnabled || setting.CreditsEnabled || !setting.CustomChannelsEnabled || setting.PluginCenterEnabled || setting.SystemPluginsVisibleToUsers || setting.InspirationSourcesVisible {
 		t.Fatalf("UpdateFeatureAvailability() = %#v", setting)
+	}
+	stored, err := svc.FeatureAvailability()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored.HomeAccountChangelogVisible {
+		t.Fatal("the saved home account changelog switch should stay off")
 	}
 	if enabled, err := svc.FeatureEnabled(FeaturePluginCenter); err != nil || enabled {
 		t.Fatalf("FeatureEnabled(pluginCenter) = %v, %v", enabled, err)

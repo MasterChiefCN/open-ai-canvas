@@ -36,6 +36,8 @@ description: 信封、错误码与 OpenAPI
 
 管理员通过 `GET/PATCH /api/admin/settings/features` 读取或更新 `homeHallMode`。PATCH 使用完整功能配置对象，省略字段保留当前值，非法模式返回 400。`GET /api/features` 的 `data.features.homeHallMode` 供已登录首页选择布局。
 
+同一功能配置的 `homeAccountChangelogVisible` 控制首页头像菜单是否显示更新日志入口和版本号，默认开启。登录会话和 `GET /api/features` 返回当前值。
+
 同一管理接口保存侧栏教程的 `tutorialEnabled` 和 `tutorialUrl`。教程默认关闭，启用时需要完整的 HTTP 或 HTTPS 地址，地址无效时返回 400。公开接口 `GET /api/public/tutorial` 通过 `data.url` 返回已启用的链接，关闭时返回空字符串。
 
 平台客服默认关闭。管理员通过 `GET /api/admin/settings/features/platform-support` 读取当前设置，用 `PUT` 同时保存 `enabled` 和 `qrCodeDataUrl`。启用时需要提供 PNG、JPEG 或 WebP 图片的 Base64 Data URL，图片须在 1 MB 和 2048 × 2048 像素以内。`GET /api/public/platform-support` 返回 `data.enabled`。启用时，`GET /api/public/platform-support/qr-code` 返回图片，关闭时返回 404。这些接口都使用 `Cache-Control: no-store`。

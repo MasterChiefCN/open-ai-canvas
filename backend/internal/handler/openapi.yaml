@@ -2790,6 +2790,7 @@ paths:
                 creditsEnabled: { type: boolean }
                 welcomeEnabled: { type: boolean }
                 homeHallMode: { type: string, enum: [inspirations, discover, both], default: inspirations }
+                homeAccountChangelogVisible: { type: boolean, default: true, description: 是否在首页头像菜单显示更新日志入口 }
                 tutorialEnabled: { type: boolean, default: false }
                 tutorialUrl: { type: string, description: 完整的 HTTP 或 HTTPS 地址，启用教程时必填 }
       responses:

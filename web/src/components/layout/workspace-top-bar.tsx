@@ -32,6 +32,7 @@ export function WorkspaceTopBar({ sidebarOpen, onToggleSidebar }: { sidebarOpen:
     const user = useUserStore((state) => state.user);
     const creditsEnabled = useUserStore((state) => state.features.creditsEnabled);
     const teamsEnabled = useUserStore((state) => state.features.teamsEnabled);
+    const homeAccountChangelogVisible = useUserStore((state) => state.features.homeAccountChangelogVisible);
     const BalanceMark = useThemePack()?.creditMark ?? Coins;
     const { pathname } = useLocation();
     const teamId = teamIdFromPath(pathname);
@@ -149,7 +150,7 @@ export function WorkspaceTopBar({ sidebarOpen, onToggleSidebar }: { sidebarOpen:
                         ) : null}
                         {utilities}
                     </div>
-                    <WorkspaceAccountMenu showSpaceCredits={compact && creditsEnabled && teamsEnabled} />
+                    <WorkspaceAccountMenu showSpaceCredits={compact && creditsEnabled && teamsEnabled} showChangelog={!onHomePage || homeAccountChangelogVisible} />
                 </div>
             </div>
         </header>

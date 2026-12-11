@@ -49,6 +49,7 @@ export type FeatureAvailability = {
     ecommerceEnabled: boolean;
     ecommerceVideoEnabled: boolean;
     homeHallMode: HomeHallMode;
+    homeAccountChangelogVisible: boolean;
     tutorialEnabled: boolean;
     tutorialUrl: string;
     configured?: boolean;
@@ -72,6 +73,7 @@ export const defaultFeatureAvailability: FeatureAvailability = {
     ecommerceEnabled: false,
     ecommerceVideoEnabled: false,
     homeHallMode: "inspirations",
+    homeAccountChangelogVisible: true,
     tutorialEnabled: false,
     tutorialUrl: "",
 };

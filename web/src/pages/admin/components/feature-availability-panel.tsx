@@ -18,6 +18,7 @@ import {
     Quote,
     RadioTower,
     RefreshCw,
+    ScrollText,
     ShieldCheck,
     ShoppingBag,
     SlidersHorizontal,
@@ -44,6 +45,7 @@ type FeatureKey =
     | "teamsEnabled"
     | "customChannelsEnabled"
     | "inspirationSourcesVisible"
+    | "homeAccountChangelogVisible"
     | "frontendModelsEnabled"
     | "pluginCenterEnabled"
     | "systemPluginsVisibleToUsers"
@@ -86,6 +88,7 @@ const editableFeatureKeys: FeatureKey[] = [
     "teamsEnabled",
     "customChannelsEnabled",
     "inspirationSourcesVisible",
+    "homeAccountChangelogVisible",
     "imageWorkbenchEnabled",
     "videoWorkbenchEnabled",
     "ecommerceEnabled",
@@ -217,6 +220,13 @@ const featureGroups: FeatureGroup[] = [
                 location: "创作首页 · 灵感",
                 description: "显示灵感素材的来源说明和来源筛选。",
                 icon: <Quote className="size-4" aria-hidden="true" />,
+            },
+            {
+                key: "homeAccountChangelogVisible",
+                title: "更新日志",
+                location: "首页 · 头像菜单",
+                description: "开启后，点击首页右上角头像即可查看更新日志和版本号。",
+                icon: <ScrollText className="size-4" aria-hidden="true" />,
             },
         ],
     },
@@ -749,6 +759,7 @@ function toEditablePayload(features: FeatureAvailability) {
         pluginCenterEnabled: features.pluginCenterEnabled,
         systemPluginsVisibleToUsers: features.systemPluginsVisibleToUsers,
         homeHallMode: features.homeHallMode,
+        homeAccountChangelogVisible: features.homeAccountChangelogVisible,
     };
 }
 
@@ -782,6 +793,7 @@ function parseFeatureAvailability(value: unknown): FeatureAvailability {
         pluginCenterEnabled: record.pluginCenterEnabled as boolean,
         systemPluginsVisibleToUsers: record.systemPluginsVisibleToUsers as boolean,
         homeHallMode: normalizeHomeHallMode(record.homeHallMode),
+        homeAccountChangelogVisible: record.homeAccountChangelogVisible as boolean,
         tutorialEnabled: record.tutorialEnabled === true,
         tutorialUrl: typeof record.tutorialUrl === "string" ? record.tutorialUrl : "",
         configured: typeof record.configured === "boolean" ? record.configured : undefined,

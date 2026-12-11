@@ -581,6 +581,7 @@ export function updateAdminFeatureAvailability(
             | "ecommerceEnabled"
             | "ecommerceVideoEnabled"
             | "homeHallMode"
+            | "homeAccountChangelogVisible"
             | "tutorialEnabled"
             | "tutorialUrl"
         >
