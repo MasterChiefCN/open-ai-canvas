@@ -90,15 +90,17 @@
     overflow: hidden;
     cursor: pointer;
 }
+.wb-source-add:has(img) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 2fr) minmax(0, 1fr);
+    background: var(--wb-panel);
+    border: 1px solid var(--wb-line);
+}
 .wb-source-add img {
-    position: absolute;
-    inset: 0;
     width: 100%;
     height: 100%;
     object-fit: cover;
-}
-.wb-source-add:has(img) {
-    justify-content: flex-end;
 }
 .wb-source-add svg {
     width: 36%;
@@ -115,7 +117,11 @@
     white-space: nowrap;
 }
 .wb-source-add img + span {
-    background: color-mix(in srgb, var(--wb-panel) 88%, transparent);
+    padding: 0;
+    line-height: 1.25;
+}
+.wb-source-add:is(:hover, :focus-visible) span {
+    color: var(--user-accent);
 }
 .wb-source-add:hover {
     border-color: var(--user-accent);

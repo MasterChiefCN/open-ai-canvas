@@ -190,9 +190,9 @@ function hasDraggedFiles(event: DragEvent) {
 }
 
 export const referenceSources = [
-    { label: "商品", key: "product", cover: "skincare-packshot", media: "image" },
-    { label: "模特", key: "model", cover: "portrait-realism", media: "image" },
-    { label: "场景", key: "scene", cover: "furniture-room", media: "image" },
+    { label: "商品", key: "product", media: "image" },
+    { label: "模特", key: "model", media: "image" },
+    { label: "场景", key: "scene", media: "image" },
     { label: "声音", key: "voice", media: "audio" },
 ] as const;
 
@@ -288,7 +288,7 @@ function WorkbenchReferenceStrip({
                         .filter((source) => availableMedia.includes(source.media) && !references.some((item) => item.slotKey === "__starter_" + source.key))
                         .map((source) => (
                             <button type="button" key={source.key} className="wb-source-add" onClick={() => onOpenPicker("__starter_" + source.key, [source.media])} aria-label={"添加" + source.label}>
-                                {"cover" in source ? <img src={`/workbench-covers/${source.cover}.webp`} alt="" /> : <Mic />}
+                                {source.media === "image" ? <img src={`/images/workbench/reference-${source.key}.webp`} alt="" /> : <Mic />}
                                 <span>添加{source.label}</span>
                             </button>
                         ))}
