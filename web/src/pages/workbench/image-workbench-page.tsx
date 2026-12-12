@@ -63,7 +63,7 @@ import {
     type WorkbenchOutput,
     type WorkbenchTaskGroup,
 } from "./workbench-batches";
-import { ChoiceChips, ComposerCard, ComposerFooter, ComposerParamBar, CountStepper, SwitchRow, videoRatioOptions, referenceSources, type WorkbenchReference } from "./workbench-composer";
+import { ChoiceChips, ComposerCard, ComposerFooter, ComposerParamBar, CountStepper, SwitchRow, VideoDurationSlider, videoRatioOptions, referenceSources, type WorkbenchReference } from "./workbench-composer";
 import { type GalleryActions, type GalleryBatch, type GalleryFilter, type GalleryTile } from "./workbench-gallery";
 import { missingWorkbenchInput, reindexWorkbenchPrompt, workbenchMentionIssue, workbenchReferenceLabels, workbenchPromptRequired, workbenchVideoOperation, workbenchVideoReferenceName } from "./workbench-input";
 import { isCommerceWorkbenchTool, isModelIdLike, workbenchRatioUsage } from "./workbench-presets";
@@ -1666,12 +1666,6 @@ export function WorkbenchPage({ kind, initialDraft, onDraftChange }: { kind: Wor
               ? `并行提交 ${requestedCount} 个任务，每条独立生成`
               : `最多 ${batchLimit} 条`;
     const limitHint = requestedCount >= batchLimit && batchLimit < (kind === "image" ? 12 : 8) ? `账号同时最多 ${activeTaskLimit} 个任务` : "";
-    const durationOptions = videoProfile
-        ? (videoProfile.duration.selection === "enum"
-              ? videoProfile.duration.values || []
-              : Array.from({ length: Math.floor(((videoProfile.duration.max || 15) - (videoProfile.duration.min || 1)) / (videoProfile.duration.step || 1)) + 1 }, (_, index) => (videoProfile.duration.min || 1) + index * (videoProfile.duration.step || 1))
-          ).map((value) => ({ value: String(value), label: `${value} 秒` }))
-        : [];
     const hasSpecIssue = Boolean(settingsError);
     const queueCollapsed = mobileTab !== "queue" && (queuePreference ?? narrowDesktop);
     const promptQuestion = kind === "image" ? (hasReferenceImage ? "想改哪里？" : "你想画什么？") : hasReferenceImage ? "想让画面怎么动？" : "描述一小段会发生的事";
@@ -1759,11 +1753,11 @@ export function WorkbenchPage({ kind, initialDraft, onDraftChange }: { kind: Wor
             </>
         ) : videoProfile ? (
             <>
-                {videoProfile.durationSupported !== false && durationOptions.length ? (
-                    <ChoiceChips
-                        label="时长"
+                {videoProfile.durationSupported !== false ? (
+                    <VideoDurationSlider
+                        key={selectedModel}
+                        duration={videoProfile.duration}
                         value={seconds}
-                        options={durationOptions}
                         onChange={(value) => {
                             setSeconds(value);
                             rememberVideoSettings({ seconds: value });

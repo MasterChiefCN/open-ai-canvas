@@ -23,9 +23,10 @@ import {
     UserRound,
     X,
 } from "lucide-react";
-import { useEffect, useState, type DragEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type DragEvent, type ReactNode } from "react";
 
 import { AntTooltip as Tooltip } from "@/components/ui/base/tooltip/ant-tooltip";
+import { videoDurationOptions, type VideoCapabilityConfig } from "@/lib/model-capabilities";
 import { promptHasPhrase } from "@/lib/prompt-phrases";
 import { cn } from "@/lib/utils";
 import type { WorkbenchKind, WorkbenchPromptPreset, WorkbenchReferenceSlot, WorkbenchTool } from "@/services/api/workbench";
@@ -562,6 +563,66 @@ export function PromptSection({
                 </div>
             ) : null}
         </ComposerSection>
+    );
+}
+
+export function VideoDurationSlider({ duration, value, onChange }: { duration: VideoCapabilityConfig["duration"]; value: string; onChange: (value: string) => void }) {
+    const [preview, setPreview] = useState<number | null>(null);
+    const seconds = useMemo(() => {
+        const options = videoDurationOptions({ duration });
+        return duration.selection === "enum" ? [...new Set(options)].sort((a, b) => a - b) : options;
+    }, [duration]);
+    const min = seconds[0];
+    const max = seconds.at(-1);
+    if (max === undefined) return null;
+    // 等距档位直接使用秒数。只有不等距的档位需要按索引吸附。
+    const step = seconds.length > 1 ? seconds[1] - min : 1;
+    const indexed = duration.selection === "enum" && seconds.some((n, i) => n !== min + i * step);
+    const toSeconds = (position: number) => (indexed ? seconds[position] : position);
+    const current = preview ?? (seconds.includes(Number(value)) ? Number(value) : min);
+    const label = `${preview ?? value} 秒`;
+    const commit = (next: number) => {
+        setPreview(null);
+        if (next !== Number(value) && seconds.includes(next)) onChange(String(next));
+    };
+    return (
+        <div className="wb-field wb-duration">
+            <div className="wb-field-head">
+                <span className="wb-field-label">时长</span>
+                <strong>{label}</strong>
+            </div>
+            {seconds.length > 1 ? (
+                <div className="wb-duration-track">
+                    <span aria-hidden>{min}s</span>
+                    <input
+                        type="range"
+                        min={indexed ? 0 : min}
+                        max={indexed ? seconds.length - 1 : max}
+                        step={indexed ? 1 : step}
+                        value={indexed ? seconds.indexOf(current) : current}
+                        aria-label="视频时长"
+                        aria-valuetext={label}
+                        onPointerDown={(event) => {
+                            if (event.button !== 0) return;
+                            event.currentTarget.setPointerCapture(event.pointerId);
+                            setPreview(toSeconds(event.currentTarget.valueAsNumber));
+                        }}
+                        onChange={(event) => {
+                            // 拖动时仅预览，松手后再保存并请求报价。键盘调整直接生效。
+                            const next = toSeconds(event.currentTarget.valueAsNumber);
+                            if (preview === null) commit(next);
+                            else setPreview(next);
+                        }}
+                        onPointerUp={(event) => {
+                            if (preview !== null) commit(toSeconds(event.currentTarget.valueAsNumber));
+                        }}
+                        onPointerCancel={() => setPreview(null)}
+                        onLostPointerCapture={() => setPreview(null)}
+                    />
+                    <span aria-hidden>{max}s</span>
+                </div>
+            ) : null}
+        </div>
     );
 }
 

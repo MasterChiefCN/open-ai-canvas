@@ -169,6 +169,48 @@ apiClient.defaults.adapter = async (config) => {
     return asset ? respond({ asset }) : respond(null, 404, "素材不存在");
 };
 
+async function checkDurationSlider(host: HTMLElement, kind: "range" | "enum" | "fixed") {
+    const settings = host.querySelector<HTMLButtonElement>(".wb-capsule-spec")!;
+    await act(async () => settings.click());
+    const slider = document.querySelector<HTMLInputElement>('.wb-spec-popover input[type="range"][aria-label="视频时长"]');
+    if (kind === "fixed") {
+        assert.equal(slider, null);
+        assert.equal(document.querySelector(".wb-duration strong")?.textContent, "5 秒");
+        await act(async () => settings.click());
+        return;
+    }
+    assert.ok(slider);
+    assert.equal(slider.getAttribute("aria-valuetext"), "5 秒");
+    if (kind === "range") {
+        assert.deepEqual([slider.min, slider.max, slider.step, slider.value], ["3", "15", "2", "5"]);
+        await act(async () => settings.click());
+        return;
+    }
+    assert.equal(slider.max, "2");
+    const pointer = (type: string) => act(async () => slider.dispatchEvent(new dom.PointerEvent(type, { button: 0, pointerId: 1, bubbles: true })));
+    const move = (value: string) =>
+        act(async () => {
+            Object.getOwnPropertyDescriptor(dom.HTMLInputElement.prototype, "value")!.set!.call(slider, value);
+            slider.dispatchEvent(new dom.Event("input", { bubbles: true }));
+        });
+    const before = quotes.length;
+    await pointer("pointerdown");
+    await move("2");
+    assert.equal(slider.getAttribute("aria-valuetext"), "10 秒");
+    await pointer("pointercancel");
+    assert.equal(slider.getAttribute("aria-valuetext"), "5 秒");
+    await pointer("pointerdown");
+    await move("2");
+    await move("1");
+    assert.equal(slider.getAttribute("aria-valuetext"), "7 秒");
+    assert.equal(quotes.length, before);
+    await pointer("pointerup");
+    assert.match(settings.textContent || "", /7s/);
+    assert.equal(useCreationPreferencesStore.getState().preferences.video?.seconds, "7");
+    assert.equal(quotes.at(-1)?.intent.options.videoSeconds, 7);
+    await act(async () => settings.click());
+}
+
 async function checkUploadLibrary(host: HTMLElement, kind: WorkbenchKind) {
     const page = { page: 1, pageSize: 20 };
     const queryKey = ["asset-library", uploadUser, page];
@@ -402,15 +444,15 @@ useUserStore.setState({
 });
 await initializeRemoteUserDataSession(uploadUser);
 try {
-    for (const { supportedAudio, handoff, custom } of [
-        { supportedAudio: false },
-        { supportedAudio: true, handoff: "/toolbox/video?ref=pet" },
-        { supportedAudio: false, handoff: "/toolbox/video?ref=product&context=commerce" },
-        { supportedAudio: true, handoff: "/toolbox/video?ref=pet", custom: true },
-    ]) {
+    for (const { supportedAudio, handoff, custom, durationKind } of [
+        { supportedAudio: false, durationKind: "enum" },
+        { supportedAudio: true, handoff: "/toolbox/video?ref=pet", durationKind: "range" },
+        { supportedAudio: false, handoff: "/toolbox/video?ref=product&context=commerce", durationKind: "fixed" },
+        { supportedAudio: true, handoff: "/toolbox/video?ref=pet", custom: true, durationKind: "range" },
+    ] satisfies Array<{ supportedAudio: boolean; handoff?: string; custom?: boolean; durationKind: "range" | "enum" | "fixed" }>) {
         const protocol = "newapi-channel-2";
         const capability = defaultModelCapabilityConfig(protocol);
-        capability.video!.duration = { selection: "enum", values: [5, 10], default: 5 };
+        capability.video!.duration = durationKind === "range" ? { selection: "range", min: 3, max: 16, step: 2, default: 5 } : { selection: "enum", values: durationKind === "fixed" ? [5] : [10, 5, 7, 7], default: 5 };
         capability.video!.ratios = ["16:9", "9:16"];
         capability.video!.defaultRatio = "16:9";
         capability.video!.resolutions = ["720p"];
@@ -456,6 +498,7 @@ try {
             if (!handoff) await checkTemplates(host, "video");
             await act(async () => setPrompt!("测试提示词"));
             assert.equal(host.querySelector(".wb-inspiration"), null);
+            await checkDurationSlider(host, durationKind);
             if (handoff) {
                 assert.ok(resolveHandoff);
                 const previousCount = requests.length + customRequests.length;
@@ -479,7 +522,7 @@ try {
             }
             const request = requests.pop();
             assert.ok(request, errors.join(";"));
-            const expected = { seconds: 5, ratio: handoff ? "9:16" : "16:9", resolution: "720p" };
+            const expected = { seconds: durationKind === "enum" ? 7 : 5, ratio: handoff ? "9:16" : "16:9", resolution: "720p" };
             assert.equal(request.parameters.seconds, expected.seconds);
             assert.equal(request.parameters.ratio, expected.ratio);
             assert.equal(request.parameters.resolution, expected.resolution);
