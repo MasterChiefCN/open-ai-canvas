@@ -66,9 +66,9 @@ export function PlatformSupportSettingsRow() {
                 <div className="afp-row-copy">
                     <div className="afp-row-title">
                         <strong>平台客服</strong>
-                        <span className="afp-location">首页 · 右上角</span>
+                        <span className="afp-location">工作区 · 右上角</span>
                     </div>
-                    <p>开启并保存后，用户可以在首页查看客服二维码。</p>
+                    <p>开启并保存后，用户可以在工作区顶栏查看客服二维码。手机端请打开右上角的更多菜单。</p>
                     {saved.isPending ? <Skeleton.Input active size="small" /> : null}
                     {saved.isError ? <p role="alert">无法读取平台客服设置，请刷新状态后重试。</p> : null}
                     {value?.enabled ? (

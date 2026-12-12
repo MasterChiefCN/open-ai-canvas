@@ -249,21 +249,11 @@ async function checkUploadLibrary(host: HTMLElement, kind: WorkbenchKind) {
 async function checkTemplates(host: HTMLElement, kind: WorkbenchKind) {
     assert.ok(host.querySelector<HTMLButtonElement>(".wb-submit")?.disabled);
     assert.doesNotMatch(host.textContent || "", /写一句描述即可生成/);
-    if (kind === "video") {
-        const templates = Array.from(host.querySelectorAll<HTMLButtonElement>(".wb-stage-head button")).find((button) => button.textContent === "模板");
-        assert.ok(templates);
-        await act(async () => templates.click());
-        const cards = Array.from(host.querySelectorAll<HTMLButtonElement>(".wb-library.is-embedded .wb-scene-card"));
-        const selected = cards.find((card) => card.querySelector("strong")?.textContent === "video 模板 1");
-        assert.ok(selected);
-        await act(async () => selected.click());
-        assert.equal(host.querySelector(".wb-active-scene-name")?.textContent, "video 模板 1");
-        await act(async () => host.querySelector<HTMLButtonElement>(".wb-active-scene-clear")!.click());
-        assert.ok(host.querySelector('[aria-label="视频创作步骤"]'));
-        return;
-    }
-    const more = host.querySelector<HTMLElement>(".wb-inspiration summary");
+    const summary = () => host.querySelector<HTMLElement>(".wb-inspiration summary");
+    const more = summary();
     assert.ok(more);
+    assert.equal(more.textContent, kind === "image" ? "试试图片模板" : "试试视频模板");
+    assert.equal(more.parentElement?.hasAttribute("open"), false);
     await act(async () => more.click());
     const cards = () => Array.from(host.querySelectorAll<HTMLButtonElement>(".wb-quick-template"));
     const names = () => cards().map((card) => card.querySelector("strong")?.textContent);
@@ -279,12 +269,35 @@ async function checkTemplates(host: HTMLElement, kind: WorkbenchKind) {
     await act(async () => refresh.click());
     const changed = names();
     checkBatch(changed);
-    assert.equal(changed.filter((name) => initial.includes(name)).length, 2);
+    assert.equal(changed.filter((name) => initial.includes(name)).length, kind === "image" ? 2 : 0);
 
     await act(async () => cards()[0]!.click());
     assert.equal(host.querySelector(".wb-active-scene-name")?.textContent, changed[0]);
+    assert.equal(summary(), null);
     await act(async () => host.querySelector<HTMLButtonElement>(".wb-active-scene-clear")!.click());
     assert.deepEqual(names(), changed);
+    if (kind === "video") {
+        await act(async () => summary()!.click());
+        const all = Array.from(host.querySelectorAll(".wb-quick-templates-head button")).find((button) => button.textContent?.trim() === "全部模板");
+        assert.ok(all);
+        await act(async () => all.click());
+        const library = Array.from(host.querySelectorAll<HTMLButtonElement>(".wb-library.is-embedded .wb-scene-card"));
+        const selected = library.find((card) => card.querySelector("strong")?.textContent === "video 模板 1");
+        assert.ok(selected);
+        await act(async () => selected.click());
+        assert.equal(host.querySelector(".wb-active-scene-name")?.textContent, "video 模板 1");
+        await act(async () => host.querySelector<HTMLButtonElement>(".wb-active-scene-clear")!.click());
+        assert.ok(host.querySelector('[aria-label="视频创作步骤"]'));
+        const switchTab = async (label: string) => {
+            const tab = Array.from(host.querySelectorAll<HTMLButtonElement>(".wb-stage-head button")).find((button) => button.textContent === label);
+            assert.ok(tab);
+            await act(async () => tab.click());
+        };
+        await switchTab("模板");
+        assert.ok(host.querySelector(".wb-library.is-embedded .wb-scene-card"));
+        await switchTab("预览");
+        assert.ok(summary());
+    }
 }
 
 async function checkHistoryDeletion(host: HTMLElement, kind: WorkbenchKind) {
@@ -442,6 +455,7 @@ try {
             assert.match(host.textContent || "", handoff?.includes("commerce") ? /展示商品细节/ : /智能编导/);
             if (!handoff) await checkTemplates(host, "video");
             await act(async () => setPrompt!("测试提示词"));
+            assert.equal(host.querySelector(".wb-inspiration"), null);
             if (handoff) {
                 assert.ok(resolveHandoff);
                 const previousCount = requests.length + customRequests.length;

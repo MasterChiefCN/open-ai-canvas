@@ -8,7 +8,7 @@ export function workbenchVideoOperation(references: ReadonlyArray<{ kind: string
 }
 
 export function workbenchVideoReferenceName(name: string) {
-    return name.replace(/(?:首尾帧|首帧|尾帧|目标帧)/g, "参考图");
+    return name.replace(/(?:参考)?(?:首尾帧|首帧|尾帧|目标帧)/g, "参考图");
 }
 
 export function workbenchSubmitLabel(kind: WorkbenchKind, count: number) {

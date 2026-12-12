@@ -443,10 +443,23 @@
         padding: var(--space-3) 0 var(--space-2);
     }
 }
-@container wb-stage (max-width: 400px) {
+@container wb-stage (max-width: 520px) {
     .wb-stage .wb-quick-templates-list {
         grid-template-columns: minmax(0, 1fr);
     }
+    .wb-quick-template {
+        display: grid;
+        grid-template-columns: min(50%, 160px) minmax(0, 1fr);
+        align-items: center;
+    }
+    .wb-quick-template .wb-cover-caption {
+        text-wrap: balance;
+    }
+    .wb-template-copy :is(strong, small) {
+        white-space: normal;
+    }
+}
+@container wb-stage (max-width: 400px) {
     .wb-guide h2 {
         font-size: var(--typ-title-md);
     }
@@ -466,6 +479,9 @@
     }
 }
 @container wb-stage (max-width: 305px) {
+    .wb-quick-template {
+        grid-template-columns: minmax(0, 1fr);
+    }
     .wb-shell .wb-stage-head {
         padding-inline: var(--space-2);
         overflow-x: auto;

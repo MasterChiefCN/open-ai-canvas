@@ -25,6 +25,7 @@ test("workbench pricing keeps the explicit operation for several ordinary images
     expect(modelRequirementsVideoOperation({ capability: "video", input })).toBe("reference_to_video");
     expect(modelRequirementsVideoOperation({ capability: "video", input, requiredVideoOperation: "image_to_video" })).toBe("image_to_video");
     expect(workbenchVideoReferenceName("商品首帧")).toBe("商品参考图");
+    expect(workbenchVideoReferenceName("参考首帧")).toBe("参考图");
 });
 
 test("model selection uses explicit image roles while preserving legacy count-based input", () => {

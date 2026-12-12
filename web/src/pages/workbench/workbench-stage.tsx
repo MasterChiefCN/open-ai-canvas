@@ -70,8 +70,8 @@ export function WorkbenchStage({
     const templatePool = useMemo(() => tools.filter((tool) => tool.kind === kind && !isCommerceWorkbenchTool(tool)), [kind, tools]);
 
     useEffect(() => {
-        if (kind === "image") setQuickTemplates(workbenchTemplateBatch(templatePool));
-    }, [kind, templatePool]);
+        setQuickTemplates(workbenchTemplateBatch(templatePool));
+    }, [templatePool]);
 
     useEffect(() => {
         setPromptOpen(false);
@@ -513,9 +513,14 @@ export function WorkbenchStage({
                     renderSelectedBatch(selectedBatch)
                 ) : (
                     <WorkbenchGuide {...guide} kind={kind} tool={selectedTool} onReturn={onNewDraft}>
-                        {kind === "image" && !selectedTool && !guide.prompt.trim() && quickTemplates.length > 0 ? (
-                            <details className="wb-inspiration">
-                                <summary>试试图片模板</summary>
+                        {!selectedTool && !guide.prompt.trim() && quickTemplates.length > 0 ? (
+                            <details
+                                className="wb-inspiration"
+                                onToggle={({ currentTarget }) => {
+                                    if (currentTarget.open) currentTarget.scrollIntoView({ block: "nearest" });
+                                }}
+                            >
+                                <summary>{kind === "image" ? "试试图片模板" : "试试视频模板"}</summary>
                                 <div className="wb-quick-templates">
                                     <div className="wb-quick-templates-head">
                                         <strong>试试模板</strong>

@@ -794,18 +794,16 @@
     border-color: var(--wb-line-strong);
 }
 :is(.wb-dock-model, .wb-capsule-model) .creation-model-picker.canvas-composer-model-picker {
+    --model-picker-trigger-bg: transparent;
     width: 100%;
     min-width: 0;
     height: 24px;
     padding: 0;
     border: 0;
     border-radius: 0;
-    background: transparent;
+    background: var(--model-picker-trigger-bg);
     color: var(--wb-ink);
     box-shadow: none;
-}
-:is(.wb-dock-model, .wb-capsule-model) .creation-model-picker.canvas-composer-model-picker:is(:hover, [aria-expanded="true"]) {
-    background: transparent;
 }
 .wb-capsule-kicker {
     display: inline-flex;
@@ -1137,7 +1135,7 @@
     scrollbar-width: thin;
 }
 
-/* 图片模板推荐 */
+/* 图片与视频模板推荐 */
 .wb-quick-templates {
     display: grid;
     gap: var(--space-3);
@@ -2881,9 +2879,6 @@
 @media (max-width: 640px) {
     .wb-stage-body {
         padding: var(--space-2) var(--space-3) var(--space-3);
-    }
-    .wb-quick-templates-list {
-        grid-template-columns: minmax(0, 1fr);
     }
     .wb-stage-grid {
         gap: var(--space-2);

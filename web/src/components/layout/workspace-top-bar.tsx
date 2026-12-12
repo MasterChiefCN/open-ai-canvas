@@ -87,7 +87,7 @@ export function WorkspaceTopBar({ sidebarOpen, onToggleSidebar }: { sidebarOpen:
             {user && teamsEnabled ? <TeamInvitationTrigger userId={user.id} /> : null}
             {user ? <SystemAnnouncementCenter userId={user.id} className="app-workspace-topbar-icon-button" autoOpen /> : null}
             <AnimatedThemeToggler className="app-workspace-topbar-icon-button" theme={theme} onThemeChange={setTheme} aria-label={t("shell.toggleTheme")} />
-            {onHomePage && (!compact || utilitiesOpen) ? <WorkspacePlatformSupport compact={compact} /> : null}
+            {!compact || utilitiesOpen ? <WorkspacePlatformSupport compact={compact} /> : null}
         </div>
     );
 
