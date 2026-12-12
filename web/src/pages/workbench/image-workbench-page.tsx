@@ -1,7 +1,9 @@
 import { App, Button } from "antd";
 import { ImagePlay, Plus, Video, Volume2, VolumeX, X } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ClipboardEvent } from "react";
-import { useNavigate, useSearchParams } from "react-router";
+import { useLocation, useNavigate, useSearchParams } from "react-router";
+import type { DirectorTransfer } from "../director/director-draft";
+import { DirectorImport } from "./director-import";
 
 import { CanvasResourceMentionTextarea, type CanvasResourceMentionTextareaActions } from "@/components/canvas/canvas-resource-mention-textarea";
 import { ImageSizePicker } from "@/components/image-size-picker";
@@ -173,6 +175,10 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
     const creditsEnabled = features.creditsEnabled;
     const activeTaskLimit = useUserStore((state) => state.runtimeLimits.activeTaskLimit);
     const [searchParams, setSearchParams] = useSearchParams();
+    const location = useLocation();
+    const transfer = (location.state as { director?: DirectorTransfer } | null)?.director;
+    const director = kind === "video" && userId && transfer?.userId === userId ? transfer : null;
+    const dismissDirector = () => navigate(location.pathname + location.search, { replace: true, state: null });
 
     const [tools, setTools] = useState<WorkbenchTool[]>([]);
     const [freeCreation, setFreeCreation] = useState<WorkbenchTool>();
@@ -1028,20 +1034,22 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
     const settingsError = mediaSettingIssues(composerConfig, kind, selectedModel)
         .map((item) => item.message)
         .join("；");
-    const disabledReason = !selectedModel
-        ? `暂无可用的${kindLabel}模型，请打开更多设置`
-        : incomingResourceId && referenceLimitFor("image") === 0
-          ? "请在更多设置中选择支持参考图的模型，或移除带入的图片。"
-          : references.some((reference) => reference.uploading)
-            ? "正在上传素材"
-            : references.some((reference) => reference.error)
-              ? "请移除上传失败的素材后重试"
-              : missingInput
-                ? `请添加「${missingInput.name || "必填素材"}」`
-                : settingsError || videoModelError || undefined;
+    const disabledReason = director
+        ? "请先带入或忽略智能编导脚本"
+        : !selectedModel
+          ? `暂无可用的${kindLabel}模型，请打开更多设置`
+          : incomingResourceId && referenceLimitFor("image") === 0
+            ? "请在更多设置中选择支持参考图的模型，或移除带入的图片。"
+            : references.some((reference) => reference.uploading)
+              ? "正在上传素材"
+              : references.some((reference) => reference.error)
+                ? "请移除上传失败的素材后重试"
+                : missingInput
+                  ? `请添加「${missingInput.name || "必填素材"}」`
+                  : settingsError || videoModelError || undefined;
 
     const buildBatchRequest = (): BatchRequest | string => {
-        if (incomingResourceId || handoffLoading) return disabledReason || "正在读取带入的参考图";
+        if (director || incomingResourceId || handoffLoading) return disabledReason || "正在读取带入的参考图";
         if (settingsError) return settingsError;
         const submittedPrompt = normalizeCanvasNodeMentionTokens(prompt.trim(), promptReferences);
         if (promptRequired && !submittedPrompt) return "请填写画面描述";
@@ -1926,6 +1934,25 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
                     </div>
 
                     <div className="wb-composer-dock">
+                        {director && (
+                            <DirectorImport
+                                key={location.key}
+                                draft={director}
+                                profile={settingsReady && selectedModel ? videoProfile : undefined}
+                                maxChars={promptMaxChars}
+                                occupied={Boolean(prompt.trim() || references.length || tool || incomingResourceId || handoffLoading)}
+                                onDismiss={dismissDirector}
+                                onApply={(items) => {
+                                    if (items.length) appendReferences(items);
+                                    setPrompt(director.prompt);
+                                    if (videoProfile?.durationSupported !== false) setSeconds(String(director.seconds));
+                                    setRatio(director.ratio);
+                                    setSelectedBatchKey(null);
+                                    setStageTab("preview");
+                                    dismissDirector();
+                                }}
+                            />
+                        )}
                         {incomingResourceId ? (
                             <div className="wb-handoff-status">
                                 <span role="status">{!selectedModel || referenceLimitFor("image") === 0 ? "有一张带入的图片待添加" : "正在带入图片…"}</span>

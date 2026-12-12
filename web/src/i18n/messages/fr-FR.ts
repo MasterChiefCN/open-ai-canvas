@@ -53,6 +53,7 @@ export const frFR: Messages = {
             canvas: "Canevas libre",
             toolboxImage: "Génération d'images",
             toolboxVideo: "Génération de vidéos",
+            director: "Réalisation IA",
             skills: "Compétences",
             plugins: "Extensions",
             assets: "Ressources",

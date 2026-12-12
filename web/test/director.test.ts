@@ -1,0 +1,38 @@
+import { expect, test } from "bun:test";
+import { workspacePageTitleKey } from "../src/lib/workspace-page-title";
+import { checkDuration, directorInput, directorTransfer, freshDraft, scriptInputs, type DirectorDraft } from "../src/pages/director/director-draft";
+
+const images = [{ resourceId: "soap", name: "商品" }];
+const video = { resourceId: "shop", name: "探店", bytes: 100, durationMs: 11000, mimeType: "video/mp4" };
+const draft: DirectorDraft = { ...freshDraft, images, video, idea: "白色", facts: "已核实的商品", mode: "reference", report: "一镜三段", script: "0–15秒 @图片1" };
+
+test("智能编导拥有独立页面标题", () => {
+    expect(workspacePageTitleKey("/director")).toBe("nav.sidebar.director");
+    expect(workspacePageTitleKey("/toolbox/video")).toBe("nav.pageTitles.toolboxVideo");
+});
+test("参考视频只进入拆解任务，脚本和带入数据只使用商品图", () => {
+    const analysis = directorInput(draft, "analyze");
+    expect(analysis.images).toEqual(images);
+    expect(analysis.video).toBeNull();
+    const breakdown = directorInput(draft, "breakdown");
+    expect(breakdown.input.videoDurationsMs).toEqual([11000]);
+    expect(breakdown.images).toEqual([]);
+    expect(breakdown.prompt).not.toContain(draft.idea);
+    const script = directorInput(draft, "script");
+    expect(script.video).toBeNull();
+    expect(script.prompt).toContain(draft.report);
+    expect(script.prompt).toContain(draft.facts);
+    expect(script.prompt).not.toContain(video.name);
+    expect(directorTransfer(draft, "u1")).toEqual({ userId: "u1", prompt: draft.script, images, seconds: 15, ratio: "9:16" });
+});
+test("模式切换、时长边界和无效素材", () => {
+    expect(() => checkDuration(30000)).not.toThrow();
+    for (const ms of [undefined, 0, -1, NaN, 30001, 44000]) expect(() => checkDuration(ms)).toThrow();
+    expect(() => directorInput({ ...draft, report: "" }, "script")).toThrow();
+    expect(directorInput({ ...draft, mode: "config" }, "script").prompt).not.toContain(draft.report);
+    for (const script of ["@视频1", "@图片2", "@图片0", ""]) expect(() => directorTransfer({ ...draft, script }, "u1")).toThrow();
+});
+test("恢复稿件时按原素材和配置对齐，忽略编辑中的文本和任务状态", () => {
+    expect(scriptInputs(draft)).toBe(scriptInputs({ ...draft, step: 2, script: "修改后的台词", pending: { stage: "script", id: "t1" } }));
+    expect(scriptInputs(draft)).not.toBe(scriptInputs({ ...draft, images: [] }));
+});

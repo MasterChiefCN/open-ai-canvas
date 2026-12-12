@@ -53,6 +53,7 @@ export const deDE: Messages = {
             canvas: "Freier Canvas",
             toolboxImage: "Bildgenerierung",
             toolboxVideo: "Videogenerierung",
+            director: "KI-Regie",
             skills: "Skills",
             plugins: "Plugins",
             assets: "Assets",

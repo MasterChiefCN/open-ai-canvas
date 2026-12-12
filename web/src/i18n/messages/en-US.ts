@@ -52,6 +52,7 @@ export const enUS: Messages = {
             canvas: "Canvas",
             toolboxImage: "Image generation",
             toolboxVideo: "Video generation",
+            director: "AI Director",
             skills: "Skills",
             plugins: "Plugins",
             assets: "Assets",
