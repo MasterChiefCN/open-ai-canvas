@@ -36,7 +36,7 @@ mock.module("@/lib/localforage-storage", () => ({
     }),
 }));
 mock.module("@/stores/use-user-store", () => ({ useUserStore: (select: (s: unknown) => unknown) => select({ user: { id: "tester" }, features: { videoWorkbenchEnabled: true } }) }));
-mock.module("@/stores/use-config-store", () => ({ useEffectiveConfig: () => ({}) }));
+mock.module("@/stores/use-config-store", () => ({ useEffectiveConfig: () => ({}), selectableModelsByCapability: () => [] }));
 mock.module("@/components/model-picker", () => ({ ModelPicker: () => null }));
 mock.module("@/lib/model-selection", () => ({ modelCompatibilityError: () => "" }));
 mock.module("@/lib/model-pricing", () => ({ systemModelQuoteRequest: () => undefined }));
@@ -70,7 +70,6 @@ function Destination() {
             <DirectorImport
                 draft={state.director}
                 profile={defaultModelCapabilityConfig().video}
-                maxChars={8000}
                 occupied={false}
                 onApply={(items) => {
                     imported = items;
@@ -114,8 +113,6 @@ for (const mode of ["config", "reference"] as const) {
     assert.equal(mount.querySelector("textarea")?.value, answers.script);
     await click("带到视频生成");
     assert.deepEqual(JSON.parse(mount.querySelector("pre")?.textContent || ""), { userId: "tester", prompt: answers.script, images, ratio: "9:16", seconds: 15 });
-    assert.equal(imported, undefined);
-    await click("带入脚本");
     assert.deepEqual(imported, [{ resourceId: "product", kind: "image", name: "图片1", previewUrl: "thumbnail" }]);
     imported = undefined;
     assert.deepEqual(stages, mode === "reference" ? ["analyze", "breakdown", "script"] : ["analyze", "script"]);

@@ -13,6 +13,8 @@ import type { GalleryActions, GalleryBatch } from "./workbench-gallery";
 import { isCommerceWorkbenchTool, WORKBENCH_TEMPLATE_BATCH_SIZE, workbenchSceneTone, workbenchTemplateBatch } from "./workbench-presets";
 import { sceneRequirement, WorkbenchSceneGrid } from "./workbench-scene-library";
 import { WorkbenchTemplateCover } from "./workbench-template-cover";
+import { VideoGuide, type VideoGuideProps } from "./workbench-video-guide";
+import "./workbench-video-stage.css";
 
 export type WorkbenchStageTab = "preview" | "scenes" | "favorites";
 
@@ -37,6 +39,7 @@ export function WorkbenchStage({
     actions,
     busyTaskIds,
     onNewDraft,
+    videoGuide,
 }: {
     kind: WorkbenchKind;
     freeCreation?: WorkbenchTool;
@@ -58,6 +61,7 @@ export function WorkbenchStage({
     actions: GalleryActions;
     busyTaskIds: ReadonlySet<string>;
     onNewDraft: () => void;
+    videoGuide?: VideoGuideProps;
 }) {
     const [promptOpen, setPromptOpen] = useState(false);
     const [viewMode, setViewMode] = useState<"grid" | "single">("grid");
@@ -67,8 +71,8 @@ export function WorkbenchStage({
     const templatePool = useMemo(() => tools.filter((tool) => tool.kind === kind && !isCommerceWorkbenchTool(tool)), [kind, tools]);
 
     useEffect(() => {
-        setQuickTemplates(workbenchTemplateBatch(templatePool));
-    }, [templatePool]);
+        if (kind === "image") setQuickTemplates(workbenchTemplateBatch(templatePool));
+    }, [kind, templatePool]);
 
     useEffect(() => {
         setPromptOpen(false);
@@ -95,7 +99,7 @@ export function WorkbenchStage({
         const isActive = batch.submitting || batch.counts.active > 0 || batch.tiles.some((tile) => tile.type === "loading");
         const isFailedOnly = !batch.outputs.length && !isActive && (batch.counts.failed > 0 || batch.resumable > 0);
         const activeProgress = firstActiveTile?.type === "active" && firstActiveTile.task.status !== "queued" ? Math.round(firstActiveTile.task.progress || 0) : 0;
-        const activeLabel = firstActiveTile?.type === "active" ? (firstActiveTile.task.status === "queued" ? "排队中" : firstActiveTile.task.stage || "生成中") : "正在提交";
+        const activeLabel = firstActiveTile?.type === "active" ? (firstActiveTile.task.status === "queued" ? "排队中" : firstActiveTile.task.stage || "生成中") : batch.submitting ? "正在提交" : "正在读取作品";
 
         const isMultiImage = kind === "image" && batch.outputs.length > 1;
         const showGrid = isMultiImage && viewMode === "grid";
@@ -140,7 +144,7 @@ export function WorkbenchStage({
                             </button>
                         ) : null}
                         {currentOutput && !showGrid ? (
-                            <Tooltip title="全屏查看大图与详细参数">
+                            <Tooltip title={kind === "video" ? "全屏查看视频与详细参数" : "全屏查看大图与详细参数"}>
                                 <button type="button" className="wb-icon-button" data-icon-only aria-label="全屏预览" onClick={() => actions.openOutput(batch, currentOutput)}>
                                     <Maximize2 />
                                 </button>
@@ -324,7 +328,7 @@ export function WorkbenchStage({
                                     ) : null}
                                     {currentTask || batch.tasks.length ? (
                                         <Button icon={<SquarePen className="size-3.5" />} onClick={() => actions.reuse(batch)}>
-                                            调整后再生成
+                                            {kind === "video" ? "再次编辑" : "调整后再生成"}
                                         </Button>
                                     ) : null}
                                 </div>
@@ -347,6 +351,7 @@ export function WorkbenchStage({
                                     <span style={{ width: `${activeProgress}%` }} />
                                 </div>
                             ) : null}
+                            {kind === "video" && firstActiveTile ? <small>可以继续创作，稍后在任务队列中查看结果。</small> : null}
                             <div className="wb-stage-state-actions">
                                 {firstActiveTile?.type === "active" ? (
                                     <Button size="small" disabled={busyTaskIds.has(firstActiveTile.task.id)} onClick={() => actions.cancelTask(firstActiveTile.task)}>
@@ -364,7 +369,11 @@ export function WorkbenchStage({
                         <div className="wb-stage-error-card">
                             <CircleAlert />
                             <strong>{firstFailedTile?.type === "failed" && firstFailedTile.task.status === "cancelled" ? "任务已取消" : "本次生成未完成"}</strong>
-                            <p>{batch.resumeError || (firstFailedTile?.type === "failed" ? firstFailedTile.task.error : "") || "模型服务暂时繁忙或参数受限，可一键重新生成或载入左侧调整后重试。"}</p>
+                            <p>
+                                {batch.resumeError ||
+                                    (firstFailedTile?.type === "failed" ? firstFailedTile.task.error : "") ||
+                                    (kind === "video" ? "可以重新生成，也可以调整脚本或素材后重试。" : "模型服务暂时繁忙或参数受限，可一键重新生成或载入左侧调整后重试。")}
+                            </p>
                             <div className="wb-stage-state-actions">
                                 {batch.resumable > 0 ? (
                                     <Button type="primary" onClick={() => actions.resume(batch)}>
@@ -377,7 +386,7 @@ export function WorkbenchStage({
                                 ) : null}
                                 {batch.tasks.length ? (
                                     <Button icon={<SquarePen className="size-3.5" />} onClick={() => actions.reuse(batch)}>
-                                        载入左侧修改
+                                        {kind === "video" ? "再次编辑" : "载入左侧修改"}
                                     </Button>
                                 ) : null}
                             </div>
@@ -403,7 +412,7 @@ export function WorkbenchStage({
                     <div className="wb-stage-empty-fav">
                         <Star />
                         <strong>还没有收藏的{kind === "image" ? "图片" : "视频"}作品</strong>
-                        <p>在预览结果底部或我的作品中点亮星标，满意的作品会集中保存在这里，方便随时复用。</p>
+                        <p>在预览结果底部或{kind === "video" ? "任务队列" : "我的作品"}中点亮星标，满意的作品会集中保存在这里，方便随时复用。</p>
                     </div>
                 </div>
             );
@@ -480,7 +489,7 @@ export function WorkbenchStage({
                     value={stageTab}
                     onChange={onStageTabChange}
                     options={[
-                        { value: "preview", label: "结果" },
+                        { value: "preview", label: kind === "video" ? "预览" : "结果" },
                         { value: "scenes", label: "模板" },
                         { value: "favorites", label: favoriteBatches.length ? `收藏 ${favoriteBatches.length}` : "收藏" },
                     ]}
@@ -507,6 +516,8 @@ export function WorkbenchStage({
                     renderFavorites()
                 ) : selectedBatch ? (
                     renderSelectedBatch(selectedBatch)
+                ) : kind === "video" && videoGuide ? (
+                    <VideoGuide {...videoGuide} tool={selectedTool} onReturn={onNewDraft} />
                 ) : (
                     <div className="wb-onboard">
                         <div className="wb-onboard-hero">

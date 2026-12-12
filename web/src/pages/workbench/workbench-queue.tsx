@@ -1,5 +1,5 @@
 import { Input } from "antd";
-import { ChevronLeft, ChevronRight, CircleAlert, ImageOff, LoaderCircle, Play, RefreshCw, Search, Star, Trash2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, CircleAlert, ImageOff, LoaderCircle, Play, RefreshCw, Search, SquarePen, Star, Trash2 } from "lucide-react";
 import { useState } from "react";
 
 import { AntTooltip as Tooltip } from "@/components/ui/base/tooltip/ant-tooltip";
@@ -7,7 +7,44 @@ import { RelativeTime } from "@/components/ui/product/relative-time";
 import { cn } from "@/lib/utils";
 import type { WorkbenchKind } from "@/services/api/workbench";
 
-import { galleryBatchMatches, type GalleryBatch, type GalleryFilter } from "./workbench-gallery";
+import { galleryBatchMatches, useOnceVisible, type GalleryBatch, type GalleryFilter } from "./workbench-gallery";
+
+function VideoThumbnail({ batch, onVisible }: { batch: GalleryBatch; onVisible?: (key: string) => void }) {
+    const [visible, setVisible] = useState(false);
+    const [failed, setFailed] = useState(false);
+    const cover = batch.outputs[0];
+    const loading = !cover && batch.tiles.some((tile) => tile.type === "loading");
+    const ref = useOnceVisible<HTMLSpanElement>(() => {
+        setVisible(true);
+        if (loading) onVisible?.(batch.key);
+    });
+    return (
+        <span ref={ref} className="wb-video-thumb">
+            {cover?.thumbUrl && !failed ? (
+                <img src={cover.thumbUrl} alt="" loading="lazy" onError={() => setFailed(true)} />
+            ) : cover && visible ? (
+                <video src={cover.url} muted playsInline preload="metadata" />
+            ) : loading || batch.submitting || batch.counts.active ? (
+                <LoaderCircle className="wb-spin" />
+            ) : batch.counts.failed || batch.resumable ? (
+                <CircleAlert />
+            ) : (
+                <ImageOff />
+            )}
+        </span>
+    );
+}
+
+function videoStatus(batch: GalleryBatch) {
+    const running = batch.tasks.find((task) => task.status === "running");
+    if (running) return running.progress ? `生成中 ${Math.round(running.progress)}%` : "生成中";
+    if (batch.tasks.some((task) => task.status === "queued")) return "排队中";
+    if (batch.submitting) return "提交中";
+    if (batch.tasks.length && batch.tasks.every((task) => task.status === "cancelled")) return "已取消";
+    if (batch.counts.failed || batch.resumable) return batch.outputs.length ? "部分完成" : "未完成";
+    if (batch.outputs.length) return "已完成";
+    return batch.tiles.some((tile) => tile.type === "loading") ? "读取中" : "预览不可用";
+}
 
 export function WorkbenchQueue({
     kind,
@@ -25,6 +62,10 @@ export function WorkbenchQueue({
     favoriteKeys,
     onToggleFavorite,
     onDeleteBatch,
+    onReuse,
+    onVisible,
+    hasActiveToolOrDraft,
+    draftTitle,
     historyCapped,
 }: {
     kind: WorkbenchKind;
@@ -42,11 +83,16 @@ export function WorkbenchQueue({
     favoriteKeys: ReadonlySet<string>;
     onToggleFavorite: (batchKey: string) => void;
     onDeleteBatch: (batch: GalleryBatch, title: string) => void;
+    onReuse?: (batch: GalleryBatch) => void;
+    onVisible?: (batchKey: string) => void;
     hasActiveToolOrDraft: boolean;
     draftTitle: string;
     historyCapped: boolean;
 }) {
     const [searchOpen, setSearchOpen] = useState(false);
+    const video = kind === "video";
+    const queueTitle = video ? "任务队列" : "我的作品";
+    const searchVisible = searchOpen || Boolean(query);
 
     let queuedCount = 0;
     let runningCount = 0;
@@ -64,11 +110,11 @@ export function WorkbenchQueue({
 
     if (collapsed) {
         return (
-            <aside className="wb-queue is-collapsed" aria-label="我的作品（已收起）">
-                <span className="sr-only">我的作品</span>
+            <aside className="wb-queue is-collapsed" aria-label={`${queueTitle}（已收起）`}>
+                <span className="sr-only">{queueTitle}</span>
                 <div className="wb-queue-rail-top">
-                    <Tooltip title="展开我的作品" placement="left">
-                        <button type="button" className="wb-icon-button" data-icon-only aria-label="展开我的作品" onClick={onToggleCollapse}>
+                    <Tooltip title={`展开${queueTitle}`} placement="left">
+                        <button type="button" className="wb-icon-button" data-icon-only aria-label={`展开${queueTitle}`} onClick={onToggleCollapse}>
                             <ChevronLeft />
                         </button>
                     </Tooltip>
@@ -78,6 +124,13 @@ export function WorkbenchQueue({
                         </button>
                     </Tooltip>
                     {activeTotal > 0 ? <span className="wb-queue-rail-count is-active">{activeTotal}</span> : null}
+                    {video && (
+                        <Tooltip title="返回编辑中的内容" placement="left">
+                            <button type="button" className={cn("wb-icon-button", !selectedBatchKey && "is-active")} aria-label="返回编辑中的内容" aria-pressed={!selectedBatchKey} onClick={() => onSelectBatch(null)}>
+                                <SquarePen />
+                            </button>
+                        </Tooltip>
+                    )}
                 </div>
 
                 {batches.length ? (
@@ -98,10 +151,10 @@ export function WorkbenchQueue({
                                         aria-pressed={selected}
                                         onClick={() => onSelectBatch(batch.key)}
                                     >
-                                        {cover?.thumbUrl ? (
+                                        {video ? (
+                                            <VideoThumbnail key={cover?.thumbUrl || cover?.url || batch.tasks[0]?.status} batch={batch} onVisible={onVisible} />
+                                        ) : cover?.thumbUrl ? (
                                             <img src={cover.thumbUrl} alt="" loading="lazy" />
-                                        ) : cover?.kind === "video" ? (
-                                            <video src={cover.url} muted playsInline preload="metadata" />
                                         ) : isActive ? (
                                             <LoaderCircle className="wb-spin" />
                                         ) : isFailed ? (
@@ -124,7 +177,7 @@ export function WorkbenchQueue({
                 ) : (
                     <>
                         <button type="button" className="wb-queue-rail-label" onClick={onToggleCollapse}>
-                            我的作品
+                            {queueTitle}
                         </button>
                         <span className="wb-queue-rail-count">0</span>
                     </>
@@ -134,15 +187,25 @@ export function WorkbenchQueue({
     }
 
     return (
-        <aside className="wb-queue" aria-label="我的作品">
+        <aside className="wb-queue" aria-label={queueTitle}>
             <header className="wb-queue-head">
                 <div className="wb-queue-title-wrap">
-                    <h2>我的作品</h2>
-                    {batches.length ? <span className="wb-queue-total">{batches.length}</span> : null}
+                    <h2>{queueTitle}</h2>
+                    {!video && batches.length ? <span className="wb-queue-total">{batches.length}</span> : null}
                 </div>
                 <div className="wb-queue-head-actions">
-                    <Tooltip title={searchOpen ? "收起搜索" : "搜索记录"}>
-                        <button type="button" className={cn("wb-icon-button", (searchOpen || query) && "is-active")} data-icon-only aria-label="切换搜索" aria-expanded={searchOpen || Boolean(query)} onClick={() => setSearchOpen((value) => !value)}>
+                    <Tooltip title={searchVisible ? "收起搜索" : "搜索记录"}>
+                        <button
+                            type="button"
+                            className={cn("wb-icon-button", searchVisible && "is-active")}
+                            data-icon-only
+                            aria-label="切换搜索"
+                            aria-expanded={searchVisible}
+                            onClick={() => {
+                                if (video && query) onQueryChange("");
+                                setSearchOpen(!searchVisible);
+                            }}
+                        >
                             <Search />
                         </button>
                     </Tooltip>
@@ -151,14 +214,34 @@ export function WorkbenchQueue({
                             <RefreshCw />
                         </button>
                     </Tooltip>
-                    <button type="button" className="wb-queue-collapse" onClick={onToggleCollapse}>
+                    <button type="button" className="wb-queue-collapse" onClick={onToggleCollapse} aria-label={`收起${queueTitle}`}>
                         <span>收起</span>
                         <ChevronRight />
                     </button>
                 </div>
             </header>
 
-            {activeTotal > 0 ? (
+            {video ? (
+                <>
+                    <div className="wb-video-counts" role="status">
+                        <span>
+                            排队中 <strong>{queuedCount}</strong>
+                        </span>
+                        <span>
+                            生成中 <strong>{runningCount}</strong>
+                        </span>
+                    </div>
+                    <button type="button" className="wb-video-draft" onClick={() => onSelectBatch(null)} aria-pressed={!selectedBatchKey} aria-label="返回编辑中的内容">
+                        <span>
+                            <SquarePen size={19} />
+                        </span>
+                        <span className="wb-queue-copy">
+                            <strong>编辑中</strong>
+                            <small>{hasActiveToolOrDraft ? draftTitle : "新视频"}</small>
+                        </span>
+                    </button>
+                </>
+            ) : activeTotal > 0 ? (
                 <div className="wb-queue-live-pill" role="status">
                     <LoaderCircle className="wb-spin" />
                     <span>
@@ -169,18 +252,20 @@ export function WorkbenchQueue({
                 </div>
             ) : null}
 
-            <div className="wb-queue-controls">
-                <div className="wb-queue-filters" role="group" aria-label="筛选任务">
-                    {[{ key: "all", label: "全部" }, { key: "done", label: "已完成" }, { key: "active", label: "进行中" }, ...(failedBatches ? [{ key: "failed", label: `失败 ${failedBatches}` }] : [])].map((item) => (
-                        <button key={item.key} type="button" className={cn("wb-queue-filter-btn", filter === item.key && "is-active")} onClick={() => onFilterChange(item.key as GalleryFilter)}>
-                            {item.label}
-                        </button>
-                    ))}
+            {(!video || batches.length > 0 || searchVisible || filter !== "all") && (
+                <div className="wb-queue-controls">
+                    <div className="wb-queue-filters" role="group" aria-label="筛选任务">
+                        {[{ key: "all", label: "全部" }, { key: "done", label: "已完成" }, { key: "active", label: "进行中" }, ...(failedBatches || filter === "failed" ? [{ key: "failed", label: `失败 ${failedBatches}` }] : [])].map((item) => (
+                            <button key={item.key} type="button" className={cn("wb-queue-filter-btn", filter === item.key && "is-active")} aria-pressed={filter === item.key} onClick={() => onFilterChange(item.key as GalleryFilter)}>
+                                {item.label}
+                            </button>
+                        ))}
+                    </div>
+                    {searchVisible ? (
+                        <Input size="small" allowClear className="wb-queue-search" prefix={<Search className="size-3.5" />} placeholder="搜索记录" aria-label="搜索历史任务" value={query} onChange={(event) => onQueryChange(event.target.value)} />
+                    ) : null}
                 </div>
-                {searchOpen || query ? (
-                    <Input size="small" allowClear className="wb-queue-search" prefix={<Search className="size-3.5" />} placeholder="搜索记录" aria-label="搜索历史任务" value={query} onChange={(event) => onQueryChange(event.target.value)} />
-                ) : null}
-            </div>
+            )}
 
             <div className="wb-queue-list">
                 {loading && !batches.length ? (
@@ -201,10 +286,10 @@ export function WorkbenchQueue({
                                 <div key={batch.key} className={cn("wb-queue-item", selected && "is-active", isFailed && "is-failed")}>
                                     <button type="button" className="wb-queue-select" aria-pressed={selected} onClick={() => onSelectBatch(batch.key)}>
                                         <span className="wb-queue-card-thumb">
-                                            {cover?.thumbUrl ? (
+                                            {video ? (
+                                                <VideoThumbnail key={cover?.thumbUrl || cover?.url || batch.tasks[0]?.status} batch={batch} onVisible={onVisible} />
+                                            ) : cover?.thumbUrl ? (
                                                 <img src={cover.thumbUrl} alt="" loading="lazy" />
-                                            ) : cover?.kind === "video" ? (
-                                                <video src={cover.url} muted playsInline preload="metadata" />
                                             ) : isActive ? (
                                                 <LoaderCircle className="wb-spin" />
                                             ) : isFailed ? (
@@ -222,10 +307,26 @@ export function WorkbenchQueue({
                                         </span>
                                         <span className="wb-queue-copy">
                                             <strong>{title}</strong>
-                                            <small>{isActive ? <span className="is-running">生成中</span> : isFailed ? <span className="is-error">未完成 · 可重试</span> : <RelativeTime value={batch.createdAt} />}</small>
+                                            {video ? (
+                                                <>
+                                                    <small className={cn("wb-video-status", isActive && "is-running", isFailed && "is-error")}>{videoStatus(batch)}</small>
+                                                    <small>
+                                                        <RelativeTime value={batch.createdAt} />
+                                                    </small>
+                                                </>
+                                            ) : (
+                                                <small>{isActive ? <span className="is-running">生成中</span> : isFailed ? <span className="is-error">未完成 · 可重试</span> : <RelativeTime value={batch.createdAt} />}</small>
+                                            )}
                                         </span>
                                     </button>
                                     <div className="wb-queue-card-actions">
+                                        {video && onReuse && batch.tasks.length > 0 && (
+                                            <Tooltip title="载入素材、脚本和设置">
+                                                <button type="button" className="wb-icon-button wb-video-reuse" aria-label="再次编辑" onClick={() => onReuse(batch)}>
+                                                    <SquarePen />
+                                                </button>
+                                            </Tooltip>
+                                        )}
                                         {batch.outputs.length ? (
                                             <button type="button" className={cn("wb-queue-star", isFav && "is-active")} aria-label={isFav ? "取消收藏" : "收藏"} onClick={() => onToggleFavorite(batch.key)}>
                                                 <Star fill={isFav ? "currentColor" : "none"} />

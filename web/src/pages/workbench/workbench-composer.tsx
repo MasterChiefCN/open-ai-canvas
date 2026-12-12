@@ -31,6 +31,7 @@ import { cn } from "@/lib/utils";
 import type { WorkbenchKind, WorkbenchPromptPreset, WorkbenchReferenceSlot, WorkbenchTool } from "@/services/api/workbench";
 
 import { workbenchMediaLabel } from "./workbench-catalog";
+import { videoReferenceLabels } from "./workbench-input";
 import { WORKBENCH_EXAMPLES, workbenchRatioUsage, workbenchSceneTone, workbenchToolSubtitle, type InspirationGroup, type SceneTone } from "./workbench-presets";
 
 export type WorkbenchReference = {
@@ -173,12 +174,12 @@ function ReferenceThumb({ reference, kind, badgeText, onRemove }: { reference: W
                         <Progress type="circle" percent={Math.round(reference.progress)} size={30} strokeWidth={10} showInfo={false} />
                     </span>
                 ) : null}
-                {reference.error ? <span className="wb-ref-error">上传失败</span> : null}
+                {reference.error ? <span className="wb-ref-error">{reference.resourceId ? "读取失败" : "上传失败"}</span> : null}
             </span>
             <button type="button" className="wb-ref-remove" data-icon-only aria-label={`移除${reference.name}`} onClick={onRemove}>
                 <X />
             </button>
-            {badgeText || (kind === "video" && reference.kind === "image") ? <span className="wb-ref-tag">{badgeText || "参考图"}</span> : null}
+            {!reference.error && (badgeText || (kind === "video" && reference.kind === "image")) ? <span className="wb-ref-tag">{badgeText || "参考图"}</span> : null}
         </div>
     );
 }
@@ -186,6 +187,13 @@ function ReferenceThumb({ reference, kind, badgeText, onRemove }: { reference: W
 function hasDraggedFiles(event: DragEvent) {
     return Array.from(event.dataTransfer?.types || []).includes("Files");
 }
+
+export const videoSources = [
+    { label: "商品", key: "product", cover: "skincare-packshot", media: "image" },
+    { label: "模特", key: "model", cover: "portrait-realism", media: "image" },
+    { label: "场景", key: "scene", cover: "furniture-room", media: "image" },
+    { label: "声音", key: "voice", media: "audio" },
+] as const;
 
 function WorkbenchReferenceStrip({
     kind,
@@ -196,6 +204,7 @@ function WorkbenchReferenceStrip({
     onOpenPicker,
     onDropFiles,
     onRemove,
+    onInsertMention,
 }: {
     kind: WorkbenchKind;
     tool: WorkbenchTool | null;
@@ -205,9 +214,11 @@ function WorkbenchReferenceStrip({
     onOpenPicker: (slotKey?: string, acceptOverride?: WorkbenchReference["kind"][]) => void;
     onDropFiles: (files: File[], slotKey?: string) => void;
     onRemove: (reference: WorkbenchReference) => void;
+    onInsertMention: (reference: WorkbenchReference) => void;
 }) {
     const [dragging, setDragging] = useState(false);
     const declaredSlots = tool?.inputContract?.slots || [];
+    const labels = kind === "video" ? videoReferenceLabels(references) : [];
 
     if (!declaredSlots.length && unslottedLimit <= 0 && !references.length) return null;
 
@@ -257,6 +268,29 @@ function WorkbenchReferenceStrip({
                         </div>
                     );
                 })
+            ) : kind === "video" ? (
+                <>
+                    {references.map((ref, index) => (
+                        <div key={ref.id} className="wb-video-reference">
+                            <ReferenceThumb reference={ref} kind={kind} badgeText={labels[index]} onRemove={() => onRemove(ref)} />
+                            <button type="button" className="wb-video-mention" disabled={!!ref.error || ref.uploading} aria-label={`插入 @${labels[index]}`} title={ref.error || `在脚本中引用 @${labels[index]}`} onClick={() => onInsertMention(ref)} />
+                        </div>
+                    ))}
+                    {videoSources
+                        .filter((source) => availableMedia.includes(source.media) && !references.some((item) => item.slotKey === "__starter_" + source.key))
+                        .map((source) => (
+                            <button type="button" key={source.key} className="wb-video-add" onClick={() => onOpenPicker("__starter_" + source.key, [source.media])} aria-label={"添加" + source.label}>
+                                {"cover" in source ? <img src={`/workbench-covers/${source.cover}.webp`} alt="" /> : <Mic />}
+                                <span>添加{source.label}</span>
+                            </button>
+                        ))}
+                    {availableMedia.length > 0 && (
+                        <button type="button" className="wb-video-add" aria-label="添加参考素材" onClick={() => onOpenPicker()}>
+                            <Plus />
+                            <span>点击添加</span>
+                        </button>
+                    )}
+                </>
             ) : (
                 <>
                     {references.map((ref) => (
@@ -326,6 +360,7 @@ export function ComposerCard({
     onOpenSavedPrompts,
     onOpenExpanded,
     onOpenAiAssist,
+    onOpenDirector,
     onUseExample,
 }: {
     kind: WorkbenchKind;
@@ -348,14 +383,56 @@ export function ComposerCard({
     onOpenSavedPrompts: () => void;
     onOpenExpanded: () => void;
     onOpenAiAssist: () => void;
+    onOpenDirector?: () => void;
     onUseExample: (prompt: string) => void;
 }) {
     const examples = commerce && kind === "video" ? [{ label: "展示商品细节", prompt: "镜头缓慢靠近，展示商品的材质和细节，保持外观和文字标识一致。" }] : WORKBENCH_EXAMPLES[kind][references.some((ref) => ref.kind === "image") ? "photo" : "text"];
+    const strip = (
+        <WorkbenchReferenceStrip
+            kind={kind}
+            tool={tool}
+            references={references}
+            unslottedLimit={unslottedLimit}
+            availableMedia={availableMedia}
+            onOpenPicker={onOpenPicker}
+            onDropFiles={onDropFiles}
+            onRemove={onRemoveRef}
+            onInsertMention={onInsertMention}
+        />
+    );
+    const videoLimit = tool?.inputContract?.slots.length ? tool.inputContract.slots.reduce((sum, slot) => sum + slot.maxCount, 0) : unslottedLimit;
     return (
         <div className="wb-unified-card">
+            {kind === "video" && (videoLimit > 0 || references.length > 0) && (
+                <div className="wb-video-assets">
+                    <div className="wb-unified-head">
+                        <strong>
+                            参考素材{" "}
+                            <small>
+                                {references.length} / {videoLimit}
+                            </small>
+                        </strong>
+                        {references.length ? (
+                            <span>
+                                {availableMedia.length > 0 && !tool?.inputContract?.slots.length && (
+                                    <button type="button" className="wb-unified-clear" onClick={() => onOpenPicker()}>
+                                        添加素材
+                                    </button>
+                                )}
+                                <button type="button" className="wb-unified-clear" onClick={onClearRefs}>
+                                    清空素材
+                                </button>
+                            </span>
+                        ) : (
+                            <small>支持拖拽或粘贴</small>
+                        )}
+                    </div>
+                    {strip}
+                </div>
+            )}
             <div className="wb-unified-prompt">
                 {editor}
-                {!tool && !prompt.trim() ? (
+                {!tool && !prompt.trim() && (kind === "image" || commerce) ? (
                     <div className="wb-compose-examples" role="group" aria-label="填写示例">
                         {examples.map((example) => (
                             <button key={example.label} type="button" className="wb-chip" onClick={() => onUseExample(example.prompt)}>
@@ -375,12 +452,24 @@ export function ComposerCard({
                     </div>
                 ) : null}
                 <div className="wb-unified-prompt-bar">
-                    <button type="button" className="wb-ai-inline-btn" onClick={onOpenAiAssist}>
-                        <Sparkles />
-                        <span>帮我写</span>
+                    <button type="button" className="wb-ai-inline-btn" onClick={onOpenDirector || onOpenAiAssist}>
+                        {onOpenDirector ? <Clapperboard /> : <Sparkles />}
+                        <span>{onOpenDirector ? "智能编导" : "帮我写"}</span>
                     </button>
+                    {onOpenDirector && (
+                        <Tooltip title="帮我写 · 快速润色描述">
+                            <button type="button" className="wb-icon-button" aria-label="帮我写" onClick={onOpenAiAssist}>
+                                <Sparkles />
+                            </button>
+                        </Tooltip>
+                    )}
+                    {kind === "video" && (
+                        <small className="wb-video-count">
+                            {prompt.length} / {maxChars}
+                        </small>
+                    )}
                     <div className="wb-unified-tools">
-                        {prompt.length > maxChars * 0.9 ? (
+                        {kind === "image" && prompt.length > maxChars * 0.9 ? (
                             <small>
                                 {prompt.length} / {maxChars}
                             </small>
@@ -403,8 +492,8 @@ export function ComposerCard({
                     </div>
                 </div>
             </div>
-            <WorkbenchReferenceStrip kind={kind} tool={tool} references={references} unslottedLimit={unslottedLimit} availableMedia={availableMedia} onOpenPicker={onOpenPicker} onDropFiles={onDropFiles} onRemove={onRemoveRef} />
-            {references.length ? (
+            {kind === "image" && strip}
+            {kind === "image" && references.length ? (
                 <div className="wb-unified-head">
                     <div className="wb-mention-quick">
                         {references.slice(0, 4).map((ref) => (
@@ -424,8 +513,24 @@ export function ComposerCard({
     );
 }
 
-export function ComposerParamBar({ specSummary, hasSpecIssue, compact = false, specPopoverContent }: { specSummary: string; hasSpecIssue: boolean; compact?: boolean; specPopoverContent: ReactNode }) {
-    const [specOpen, setSpecOpen] = useState(false);
+export function ComposerParamBar({
+    specSummary,
+    hasSpecIssue,
+    compact = false,
+    specPopoverContent,
+    open,
+    onOpenChange,
+}: {
+    specSummary: string;
+    hasSpecIssue: boolean;
+    compact?: boolean;
+    specPopoverContent: ReactNode;
+    open?: boolean;
+    onOpenChange?: (open: boolean) => void;
+}) {
+    const [internal, setInternal] = useState(false);
+    const specOpen = open ?? internal;
+    const setSpecOpen = onOpenChange ?? setInternal;
     const trigger = compact ? (
         <Tooltip title={hasSpecIssue ? "参数需要注意 · 点击调整更多设置" : `更多设置（${specSummary}）`}>
             <button type="button" className={cn("wb-dock-more-btn", specOpen && "is-open", hasSpecIssue && "has-issue")} aria-label="更多设置" aria-expanded={specOpen}>
@@ -435,8 +540,8 @@ export function ComposerParamBar({ specSummary, hasSpecIssue, compact = false, s
         </Tooltip>
     ) : (
         <button type="button" className={cn("wb-capsule-spec", specOpen && "is-open", hasSpecIssue && "has-issue")} aria-expanded={specOpen}>
+            <span className="wb-capsule-kicker">{hasSpecIssue ? <span className="wb-issue-dot" aria-label="参数需要注意" /> : null}视频设置</span>
             <strong>{specSummary}</strong>
-            <span className="wb-capsule-kicker">{hasSpecIssue ? <span className="wb-issue-dot" aria-label="参数需要注意" /> : null}更多设置</span>
             <SlidersHorizontal className="wb-capsule-spec-icon" aria-hidden />
         </button>
     );

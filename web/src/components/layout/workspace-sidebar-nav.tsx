@@ -354,9 +354,22 @@ export function WorkspaceSidebarNav({ collapsed, onNavigate, onOpenSearch, onExp
         refetchOnWindowFocus: true,
     });
     const tutorialUrl = tutorial?.url ?? "";
-    const items = useMemo(() => buildNav(features, t, canUseSkills, base, tutorialUrl), [features, t, i18n.language, canUseSkills, base, tutorialUrl]);
+    const items = useMemo(() => {
+        const entries = buildNav(features, t, canUseSkills, base, tutorialUrl);
+        if (pathname !== "/toolbox/video") return entries;
+        const params = new URLSearchParams(searchParams);
+        params.set("director", "1");
+        return entries.map((item) => (item.id === "director" ? { ...item, to: `/toolbox/video?${params}` } : item));
+    }, [features, t, i18n.language, canUseSkills, base, tutorialUrl, pathname, searchParams]);
     const section = pathname.slice(base.length).split("/")[1];
-    const activeId = teamId && (section === "members" || section === "wallet") ? `team-${section}` : pathname === "/teams" ? "teams" : workspaceNavActiveId(pathname.slice(base.length) || "/canvas", searchParams.get("section"));
+    const activeId =
+        pathname === "/toolbox/video" && searchParams.get("director") === "1"
+            ? "director"
+            : teamId && (section === "members" || section === "wallet")
+              ? `team-${section}`
+              : pathname === "/teams"
+                ? "teams"
+                : workspaceNavActiveId(pathname.slice(base.length) || "/canvas", searchParams.get("section"));
 
     const scrollRef = useRef<HTMLDivElement>(null);
     const sectionsRef = useRef<HTMLDivElement>(null);

@@ -6,7 +6,7 @@ import type { ModelQuoteRequest } from "../../src/services/api/logical-models";
 import type { CreateTaskInput, GenerationTask } from "../../src/services/api/task-center";
 import type { WorkbenchKind, WorkbenchTool } from "../../src/services/api/workbench";
 import type { Asset } from "../../src/stores/use-asset-store";
-const dom = new Window({ url: "http://localhost/" });
+const dom = new Window({ url: "http://localhost/", width: 1440, height: 900 });
 for (const [key, value] of Object.entries({
     window: dom,
     document: dom.document,
@@ -234,7 +234,22 @@ async function checkUploadLibrary(host: HTMLElement, kind: WorkbenchKind) {
     }
 }
 
-async function checkQuickTemplates(host: HTMLElement, kind: WorkbenchKind) {
+async function checkTemplates(host: HTMLElement, kind: WorkbenchKind) {
+    assert.ok(host.querySelector<HTMLButtonElement>(".wb-submit")?.disabled);
+    assert.doesNotMatch(host.textContent || "", /写一句描述即可生成/);
+    if (kind === "video") {
+        const templates = Array.from(host.querySelectorAll<HTMLButtonElement>(".wb-stage-head button")).find((button) => button.textContent === "模板");
+        assert.ok(templates);
+        await act(async () => templates.click());
+        const cards = Array.from(host.querySelectorAll<HTMLButtonElement>(".wb-library.is-embedded .wb-scene-card"));
+        const selected = cards.find((card) => card.querySelector("strong")?.textContent === "video 模板 1");
+        assert.ok(selected);
+        await act(async () => selected.click());
+        assert.equal(host.querySelector(".wb-active-scene-name")?.textContent, "video 模板 1");
+        await act(async () => host.querySelector<HTMLButtonElement>(".wb-active-scene-clear")!.click());
+        assert.ok(host.querySelector('[aria-label="视频创作步骤"]'));
+        return;
+    }
     const cards = () => Array.from(host.querySelectorAll<HTMLButtonElement>(".wb-quick-template"));
     const names = () => cards().map((card) => card.querySelector("strong")?.textContent);
     const checkBatch = (batch: ReturnType<typeof names>) => {
@@ -242,8 +257,6 @@ async function checkQuickTemplates(host: HTMLElement, kind: WorkbenchKind) {
         assert.ok(batch.every((name) => name?.startsWith(`${kind} 模板 `) && name !== `${kind} 模板 0`));
     };
 
-    assert.ok(host.querySelector<HTMLButtonElement>(".wb-submit")?.disabled);
-    assert.doesNotMatch(host.textContent || "", /写一句描述即可生成/);
     const initial = names();
     checkBatch(initial);
     const refresh = Array.from(host.querySelectorAll(".wb-quick-templates-head button")).find((button) => button.textContent?.trim() === "换一批");
@@ -251,7 +264,7 @@ async function checkQuickTemplates(host: HTMLElement, kind: WorkbenchKind) {
     await act(async () => refresh.click());
     const changed = names();
     checkBatch(changed);
-    assert.equal(changed.filter((name) => initial.includes(name)).length, kind === "image" ? 2 : 0);
+    assert.equal(changed.filter((name) => initial.includes(name)).length, 2);
 
     await act(async () => cards()[0]!.click());
     assert.equal(host.querySelector(".wb-active-scene-name")?.textContent, changed[0]);
@@ -269,11 +282,12 @@ async function checkHistoryDeletion(host: HTMLElement, kind: WorkbenchKind) {
     ];
     const refresh = () => host.querySelector<HTMLButtonElement>('[aria-label="刷新作品记录"]')!;
     const row = (title: string) => Array.from(host.querySelectorAll(".wb-queue-item")).find((item) => item.textContent?.includes(title));
-    assert.equal(host.querySelector(".wb-shell")?.getAttribute("data-queue-collapsed"), "true");
+    assert.equal(host.querySelector(".wb-shell")?.getAttribute("data-queue-collapsed"), kind === "video" ? "false" : "true");
+    if (kind === "video") await act(async () => host.querySelector<HTMLButtonElement>(".wb-queue-collapse")!.click());
     await act(async () => refresh().click());
     assert.ok(host.querySelectorAll(".wb-queue-rail-thumb").length >= 2);
     assert.ok(host.querySelector('.wb-queue-rail-thumb[aria-label*="完成的测试作品"]'));
-    await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="展开我的作品"]')!.click());
+    await act(async () => host.querySelector<HTMLButtonElement>(kind === "video" ? '[aria-label="展开任务队列"]' : '[aria-label="展开我的作品"]')!.click());
     assert.equal(host.querySelector(".wb-shell")?.getAttribute("data-queue-collapsed"), "false");
     const completed = row("完成的测试作品")!;
     assert.ok(completed);
@@ -336,11 +350,16 @@ async function checkLegacyVideoRetry(host: HTMLElement) {
     const retry = Array.from(host.querySelectorAll(".wb-stage-state-actions button")).find((button) => button.textContent?.trim() === "重新生成") as HTMLButtonElement | undefined;
     assert.ok(retry);
     resolveHandoff = undefined;
+    confirmation = undefined;
     await act(async () => retry.click());
+    assert.ok(confirmation);
+    await act(async () => {
+        void confirmation!.onOk();
+    });
     assert.equal(legacyRetryRequests, 0);
     assert.ok(resolveHandoff);
     await act(async () => resolveHandoff!("https://example.com/legacy.png"));
-    assert.ok(host.querySelector('img[alt="图片 1"]'));
+    assert.ok(host.querySelector('.wb-ref-strip img[alt="图片1"]'));
     await act(async () => submit!());
     const request = requests.pop();
     assert.equal(request?.operation, "image_to_video");
@@ -402,11 +421,11 @@ try {
             );
             assert.ok(setPrompt);
             assert.ok(submit);
-            assert.match(host.textContent || "", /我的作品/);
+            assert.match(host.textContent || "", /任务队列/);
             assert.doesNotMatch(host.textContent || "", /添加首帧|添加尾帧/);
-            assert.ok(host.querySelector('[aria-label="添加参考图（选填）"]'));
-            assert.match(host.textContent || "", handoff?.includes("commerce") ? /展示商品细节/ : /猫咪眨眼/);
-            if (!handoff) await checkQuickTemplates(host, "video");
+            assert.ok(host.querySelector('[aria-label="添加参考素材"]'));
+            assert.match(host.textContent || "", handoff?.includes("commerce") ? /展示商品细节/ : /智能编导/);
+            if (!handoff) await checkTemplates(host, "video");
             await act(async () => setPrompt!("测试提示词"));
             if (handoff) {
                 assert.ok(resolveHandoff);
@@ -485,7 +504,7 @@ try {
             ),
         );
         assert.match(host.textContent || "", /你想画什么/);
-        await checkQuickTemplates(host, "image");
+        await checkTemplates(host, "image");
         const example = Array.from(host.querySelectorAll("button")).find((button) => button.textContent === "做读书会封面");
         assert.ok(example);
         await act(async () => example.click());

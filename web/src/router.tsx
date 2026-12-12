@@ -14,6 +14,7 @@ import { preloadableLazy } from "@/lib/preloadable-lazy";
 import { CanvasRefreshShell } from "@/pages/canvas/canvas-refresh-shell";
 import { AuthScene } from "@/pages/auth/auth-scene";
 import RouteErrorPage from "@/pages/route-error";
+import { useUserStore } from "@/stores/use-user-store";
 import { isGuestWorkspacePath } from "@/lib/guest-workspace";
 import { teamIdFromPath } from "@/lib/team-query-keys";
 import { workspacePagePath, workspaceTeamId } from "@/lib/workspace-routes";
@@ -77,6 +78,11 @@ const EcommercePage = workspaceRoutePages.ecommerce;
 const ImageWorkbenchPage = workspaceRoutePages.imageWorkbench;
 const VideoWorkbenchPage = workspaceRoutePages.videoWorkbench;
 const DirectorPage = workspaceRoutePages.director;
+
+function DirectorEntry() {
+    const enabled = useUserStore((state) => state.features.videoWorkbenchEnabled);
+    return enabled ? <Navigate to="/toolbox/video?director=1" replace /> : deferred(<DirectorPage />);
+}
 const NotFound = preloadableLazy(() => import("@/pages/not-found"));
 const SkillsPage = workspaceRoutePages.skills;
 const SkillWorkbenchPage = workspaceRoutePages.skillWorkbench;
@@ -166,7 +172,14 @@ const routes: RouteObject[] = [
         children: [
             { path: "/", element: deferred(<CreatePage />) },
             { path: "/create", element: deferred(<CreatePage />) },
-            { path: "/director", element: <RequireAuth>{deferred(<DirectorPage />)}</RequireAuth> },
+            {
+                path: "/director",
+                element: (
+                    <RequireAuth>
+                        <DirectorEntry />
+                    </RequireAuth>
+                ),
+            },
             { path: "/ecommerce", element: <RequireAuth>{deferred(<EcommercePage />)}</RequireAuth> },
             {
                 path: "/toolbox/image",

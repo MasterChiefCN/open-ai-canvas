@@ -76,7 +76,7 @@ function tileMinWidth(ratio?: number) {
     return 208;
 }
 
-function useOnceVisible<T extends Element>(onVisible: () => void) {
+export function useOnceVisible<T extends Element>(onVisible: () => void) {
     const ref = useRef<T | null>(null);
     const callback = useRef(onVisible);
     callback.current = onVisible;
