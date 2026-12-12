@@ -62,24 +62,45 @@
 }
 .dir-history {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-1);
-    width: min(290px, calc(100vw - 60px));
+    width: min(330px, calc(100vw - 60px));
     max-height: min(420px, 55dvh);
     overflow-y: auto;
     scrollbar-width: thin;
 }
-.dir-history button {
+.dir-history-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-1);
+}
+.dir-history-row button {
     min-width: 0;
     display: grid;
-    gap: var(--space-1);
-    text-align: left;
-    padding: var(--space-2) var(--space-3);
     border-radius: var(--user-radius-media);
     cursor: pointer;
 }
-.dir-history button:hover,
-.dir-history button:focus-visible {
+.dir-history-restore {
+    gap: var(--space-1);
+    text-align: left;
+    padding: var(--space-2);
+}
+.dir-history-delete {
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    color: var(--user-ink-muted);
+}
+.dir-history-row button:not(:disabled):is(:hover, :focus-visible) {
     background: var(--user-surface-hover);
+}
+.dir-history-delete:not(:disabled):is(:hover, :focus-visible) {
+    color: var(--status-error);
+}
+.dir-history-row button:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
 }
 .dir-history strong {
     overflow: hidden;

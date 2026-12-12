@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mock } from "bun:test";
 import { Window } from "happy-dom";
-import { freshDraft, type DirectorDraft, type DirectorStage } from "../../src/pages/director/director-draft";
+import { freshDraft, type DirectorDraft, type DirectorHistory, type DirectorStage } from "../../src/pages/director/director-draft";
 
 const dom = new Window({ url: "http://localhost/director" });
 for (const [key, value] of Object.entries({
@@ -23,14 +23,17 @@ const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { MemoryRouter, Routes, Route, useLocation } = await import("react-router");
 const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
+const { App } = await import("antd");
 const client = new QueryClient();
-let saved: DirectorDraft = freshDraft;
+let saved: DirectorDraft & { history?: DirectorHistory } = freshDraft;
+let failWrite = false;
 let stages: DirectorStage[] = [];
 const answers = { analyze: "白色圆皂", breakdown: "一镜三段", script: "第一个镜头展示产品" };
 mock.module("@/lib/localforage-storage", () => ({
     localForageStorageForScope: () => ({
         getItem: async () => JSON.stringify(saved),
         setItem: async (_key: string, value: string) => {
+            if (failWrite) throw new Error("本机存储不可用");
             saved = JSON.parse(value);
         },
     }),
@@ -85,7 +88,14 @@ async function render(key: string) {
             <QueryClientProvider client={client}>
                 <MemoryRouter key={key} initialEntries={["/director"]}>
                     <Routes>
-                        <Route path="/director" element={<DirectorPage />} />
+                        <Route
+                            path="/director"
+                            element={
+                                <App>
+                                    <DirectorPage />
+                                </App>
+                            }
+                        />
                         <Route path="/toolbox/video" element={<Destination />} />
                     </Routes>
                 </MemoryRouter>
@@ -117,6 +127,55 @@ for (const mode of ["config", "reference"] as const) {
     imported = undefined;
     assert.deepEqual(stages, mode === "reference" ? ["analyze", "breakdown", "script"] : ["analyze", "script"]);
 }
+
+const current = { ...freshDraft, step: 2, script: "正在编辑", images: [{ name: "商品图", resourceId: "shared" }] };
+const history = ["第一版", "第二版"].map((script) => ({ updatedAt: 1000, draft: { ...current, idea: "同名草稿", script } }));
+saved = { ...current, history };
+const deleteButtons = () => document.querySelectorAll<HTMLButtonElement>('.dir-history-row button[aria-label^="删除草稿"]');
+async function remove(index: number, answer: "确认删除" | "取消") {
+    const before = saved;
+    await act(async () => deleteButtons()[index]!.click());
+    assert.deepEqual(saved, before);
+    const button = Array.from(document.querySelectorAll<HTMLButtonElement>(".ant-popconfirm button")).find((b) => b.textContent?.replace(/\s/g, "") === answer);
+    assert.ok(button, answer);
+    await act(async () => button.click());
+}
+await render("delete-history");
+await click("最近草稿");
+assert.equal(deleteButtons().length, 2);
+await remove(1, "取消");
+assert.deepEqual(saved, { ...current, history });
+await remove(1, "确认删除");
+assert.deepEqual(saved, { ...current, history: [history[0]] });
+assert.equal(mount.querySelector("textarea")?.value, current.script);
+await render("restore-after-delete");
+await click("最近草稿");
+assert.equal(deleteButtons().length, 1);
+failWrite = true;
+await remove(0, "确认删除");
+assert.deepEqual(saved, { ...current, history: [history[0]] });
+assert.match(mount.textContent || "", /本机无法保存/);
+await click("最近草稿");
+assert.equal(deleteButtons()[0]?.disabled, true);
+failWrite = false;
+await render("delete-last");
+await click("最近草稿");
+await remove(0, "确认删除");
+assert.deepEqual(saved, { ...current, history: [] });
+assert.doesNotMatch(mount.textContent || "", /最近草稿/);
+await render("empty-history");
+assert.doesNotMatch(mount.textContent || "", /最近草稿/);
+assert.equal(mount.querySelector("textarea")?.value, current.script);
+saved = { ...current, history };
+await render("restore-retained");
+await click("最近草稿");
+await remove(1, "确认删除");
+await act(async () => document.querySelector<HTMLButtonElement>(".dir-history-restore")!.click());
+assert.equal(saved.script, "第一版");
+assert.deepEqual(
+    saved.history?.map((item) => item.draft.script),
+    [current.script],
+);
 await act(async () => {
     studio.unmount();
 });

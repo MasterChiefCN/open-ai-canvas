@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { workspacePageTitleKey } from "../src/lib/workspace-page-title";
-import { checkDuration, directorInput, directorTransfer, freshDraft, scriptInputs, type DirectorDraft } from "../src/pages/director/director-draft";
+import { checkDuration, directorInput, directorTransfer, freshDraft, openDirectorDraft, scriptInputs, type DirectorDraft } from "../src/pages/director/director-draft";
 
 const images = [{ resourceId: "soap", name: "商品" }];
 const video = { resourceId: "shop", name: "探店", bytes: 100, durationMs: 11000, mimeType: "video/mp4" };
@@ -35,4 +35,10 @@ test("模式切换、时长边界和无效素材", () => {
 test("恢复稿件时按原素材和配置对齐，忽略编辑中的文本和任务状态", () => {
     expect(scriptInputs(draft)).toBe(scriptInputs({ ...draft, step: 2, script: "修改后的台词", pending: { stage: "script", id: "t1" } }));
     expect(scriptInputs(draft)).not.toBe(scriptInputs({ ...draft, images: [] }));
+});
+test("从视频工作台原样重开当前脚本时不触发重复归档，修改时长仍生成新草稿", () => {
+    const current = { ...draft, step: 2 };
+    const preview = { idea: current.script, images, ratio: current.ratio, seconds: current.seconds, preview: true };
+    expect(openDirectorDraft(current, preview)).toBe(current);
+    expect(openDirectorDraft(current, { ...preview, seconds: 8 })).toEqual({ ...current, seconds: 8 });
 });

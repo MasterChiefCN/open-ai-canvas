@@ -42,7 +42,11 @@ export function openDirectorDraft(saved: DirectorDraft, initial?: DirectorInitia
     const { preview, ...seed } = initial;
     if (sameImages(saved.images, initial.images)) {
         if (!preview && (!idea || idea === saved.idea.trim() || idea === saved.script.trim())) return saved;
-        if (preview && idea === saved.script.trim()) return { ...saved, step: 2, seconds: initial.seconds, ratio: initial.ratio };
+        if (preview && idea === saved.script.trim()) {
+            // 原样重开已应用的脚本时复用当前草稿，避免再次归档成历史记录。
+            if (saved.step === 2 && saved.seconds === initial.seconds && saved.ratio === initial.ratio) return saved;
+            return { ...saved, step: 2, seconds: initial.seconds, ratio: initial.ratio };
+        }
     }
     const next = { ...freshDraft, ...seed };
     if (preview || idea.length > 2000 || /(?:^|\n)\s*(?:分镜脚本|镜头\s*\d+|\d+(?:\.\d+)?\s*[—–~-]\s*\d+(?:\.\d+)?\s*秒)/.test(idea)) {

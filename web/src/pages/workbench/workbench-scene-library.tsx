@@ -1,6 +1,6 @@
 import { Button, Input } from "antd";
 import { Check, Search, X } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { WorkspaceNoResultsState } from "@/components/layout/workspace-state";
 import { AppModal } from "@/components/ui/product/app-modal/app-modal";
@@ -45,6 +45,7 @@ export function WorkbenchSceneGrid({
     const [query, setQuery] = useState("");
     const [category, setCategory] = useState(initialCategory);
     const [facetKey, setFacetKey] = useState("");
+    const results = useRef<HTMLDivElement>(null);
     const categories = useMemo(() => [{ value: "all", label: "全部" }, ...workbenchPageCategories(tools)], [tools]);
     const facets = WORKBENCH_SCENE_FACETS[kind];
     const showFacets = category === "ecommerce";
@@ -61,6 +62,10 @@ export function WorkbenchSceneGrid({
         setQuery("");
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [embedded, initialCategory, selectedId]);
+
+    useLayoutEffect(() => {
+        if (results.current) results.current.scrollTop = 0;
+    }, [category, facetKey, query]);
 
     return (
         <div className={cn("wb-library", embedded && "is-embedded")}>
@@ -102,7 +107,7 @@ export function WorkbenchSceneGrid({
                         </button>
                     ))}
                 </nav>
-                <div className="wb-library-main">
+                <div className="wb-library-main" ref={results}>
                     {showFacets && visibleFacets.length ? (
                         <div className="wb-library-facets" role="group" aria-label="电商场景细分">
                             <button type="button" className="wb-chip" aria-pressed={!facet} onClick={() => setFacetKey("")}>

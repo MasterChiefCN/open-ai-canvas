@@ -1985,7 +1985,56 @@
     padding: var(--space-2) var(--space-2) var(--space-2) 0;
 }
 .wb-library.is-embedded .wb-library-main {
+    container: wb-templates / inline-size;
+    scrollbar-width: thin;
     padding: var(--space-3) 0 var(--space-2) var(--space-3);
+}
+/* 按分类栏和滚动条之外的实际宽度排版，展开任务队列时仍能对照两张模板。 */
+@container wb-templates (min-width: 360px) and (max-width: 460px) {
+    .wb-library-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+@container wb-templates (max-width: 460px) {
+    .wb-library-grid {
+        gap: var(--space-2);
+    }
+    .wb-scene-card-copy {
+        padding: var(--space-2) var(--space-2) var(--space-1);
+        overflow-wrap: anywhere;
+    }
+    .wb-scene-card-meta {
+        padding: 0 var(--space-2) var(--space-2);
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+    .wb-scene-card-copy small,
+    .wb-scene-card-meta {
+        color: var(--wb-ink-2);
+    }
+    .wb-scene-card .wb-cover-caption {
+        text-wrap: balance;
+    }
+}
+@container wb-templates (280px <= width < 360px) {
+    .wb-scene-card {
+        display: grid;
+        grid-template-columns: 44% minmax(0, 1fr);
+        grid-template-rows: 1fr auto;
+    }
+    .wb-scene-card-cover {
+        grid-row: 1 / 3;
+        aspect-ratio: auto;
+        min-height: 100px;
+    }
+    .wb-scene-card-cover img {
+        position: absolute;
+        inset: 0;
+    }
+    .wb-scene-card .wb-cover-prompt {
+        top: 36%;
+        font-size: var(--fs-caption);
+    }
 }
 
 /* ---------- 作品全屏预览弹窗 ---------- */
@@ -2896,8 +2945,10 @@
     .wb-library-rail,
     .wb-library.is-embedded .wb-library-rail {
         display: flex;
-        overflow-x: auto;
-        overflow-y: hidden;
+        flex-wrap: wrap;
+        max-height: 30dvh;
+        overflow-y: auto;
+        scrollbar-width: thin;
         padding: var(--space-2) var(--space-4);
         border-right: 0;
         border-bottom: 1px solid var(--wb-line);

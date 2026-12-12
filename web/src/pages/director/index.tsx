@@ -1,6 +1,6 @@
 import { App, Button, Popconfirm, Popover, Spin } from "antd";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, ArrowRight, Check, Copy, History, Plus, Sparkles, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Copy, History, Plus, Sparkles, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { AppModal } from "@/components/ui/product/app-modal/app-modal";
@@ -77,6 +77,7 @@ function Studio({ userId, initial, videoProfile, otherMedia, onApply, onClose }:
     const [draft, setDraft] = useState<DirectorDraft>(freshDraft);
     const [history, setHistory] = useState<DirectorHistory>([]);
     const [historyOpen, setHistoryOpen] = useState(false);
+    const beforeDelete = useRef<DirectorHistory | null>(null);
     const [revision, setRevision] = useState(0);
     const [ready, setReady] = useState(false);
     const [storageError, setStorageError] = useState(false);
@@ -113,6 +114,12 @@ function Studio({ userId, initial, videoProfile, otherMedia, onApply, onClose }:
         setDraft((d) => ({ ...d, ...changes }));
     };
     const go = (step: number) => patch({ step });
+    const deleteDraft = (entry: DirectorHistory[number]) => {
+        if (locked || storageError || !history.includes(entry)) return;
+        beforeDelete.current = history;
+        setHistory(history.filter((item) => item !== entry));
+        if (history.length === 1) setHistoryOpen(false);
+    };
     const switchDraft = (next: DirectorDraft) => {
         if (locked) return;
         setHistory(
@@ -156,8 +163,16 @@ function Studio({ userId, initial, videoProfile, otherMedia, onApply, onClose }:
     }, [storage, entry]);
     useEffect(() => {
         if (!ready || storageError) return;
-        void Promise.resolve(storage.setItem(storageKey, JSON.stringify({ ...draft, history }))).catch(() => setStorageError(true));
-    }, [draft, history, ready, storage, storageError]);
+        const previous = beforeDelete.current;
+        beforeDelete.current = null;
+        void Promise.resolve(storage.setItem(storageKey, JSON.stringify({ ...draft, history }))).catch(() => {
+            if (previous) {
+                setHistory((current) => (current === history ? previous : current));
+                message.error("未能删除草稿，请检查本机存储。");
+            }
+            setStorageError(true);
+        });
+    }, [draft, history, ready, storage, storageError, message]);
     useEffect(() => {
         if (scroll.current) scroll.current.scrollTop = 0;
     }, [step, revision]);
@@ -312,21 +327,33 @@ function Studio({ userId, initial, videoProfile, otherMedia, onApply, onClose }:
                 <small>{storageError ? "本机无法保存，请及时复制脚本" : "草稿自动保存在本机"}</small>
                 {history.length > 0 && (
                     <Popover
-                        placement="bottomRight"
+                        placement="bottom"
                         trigger="click"
                         title="最近的编导草稿"
                         open={historyOpen && !locked}
                         onOpenChange={setHistoryOpen}
+                        destroyOnHidden
                         content={
                             <div className="dir-history">
-                                {history.map(({ updatedAt, draft: item }, index) => (
-                                    <button type="button" key={index} onClick={() => switchDraft(item)}>
-                                        <strong>{productInsight(item.facts).商品名称 || item.idea || item.images[0]?.name || item.script || "未命名草稿"}</strong>
-                                        <small>
-                                            {steps[item.step]} · {item.images.length} 张图 · {new Date(updatedAt).toLocaleString("zh-CN")}
-                                        </small>
-                                    </button>
-                                ))}
+                                {history.map((entry, index) => {
+                                    const { updatedAt, draft: item } = entry;
+                                    const title = productInsight(item.facts).商品名称 || item.idea || item.images[0]?.name || item.script || "未命名草稿";
+                                    return (
+                                        <div className="dir-history-row" key={updatedAt + "-" + index}>
+                                            <button type="button" className="dir-history-restore" onClick={() => switchDraft(item)}>
+                                                <strong>{title}</strong>
+                                                <small>
+                                                    {steps[item.step]} · {item.images.length} 张图 · {new Date(updatedAt).toLocaleString("zh-CN")}
+                                                </small>
+                                            </button>
+                                            <Popconfirm title="删除这份草稿？" description="当前脚本和素材库中的文件会保留。" okText="确认删除" cancelText="取消" okButtonProps={{ danger: true }} onConfirm={() => deleteDraft(entry)}>
+                                                <button type="button" className="dir-history-delete" disabled={storageError || locked} title={storageError ? "本机存储不可用" : "删除草稿"} aria-label={`删除草稿「${title.slice(0, 36)}」`}>
+                                                    <Trash2 size={16} />
+                                                </button>
+                                            </Popconfirm>
+                                        </div>
+                                    );
+                                })}
                             </div>
                         }
                     >
