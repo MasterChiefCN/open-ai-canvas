@@ -33,7 +33,7 @@ const antd = await import("antd");
 const errors: string[] = [];
 let confirmation: { onOk(): Promise<void> } | undefined;
 const app = {
-    message: { error: (v: string) => errors.push(v), warning: (v: string) => errors.push(v), success() {} },
+    message: { info() {}, error: (v: string) => errors.push(v), warning: (v: string) => errors.push(v), success() {} },
     modal: { confirm: (options: NonNullable<typeof confirmation>) => (confirmation = options) },
 };
 mock.module("antd", () => ({ ...antd, App: { useApp: () => app } }));
@@ -124,6 +124,7 @@ const { initializeRemoteUserDataSession, loadAssetLibraryPage, resetRemoteUserDa
 const { useAssetStore } = await import("../../src/stores/use-asset-store");
 const { defaultModelCapabilityConfig } = await import("../../src/lib/model-capabilities");
 const { WorkbenchPage } = await import("../../src/pages/workbench/image-workbench-page");
+const { default: ImageWorkbenchRoute } = await import("../../src/pages/workbench/image-workbench-route");
 
 const remoteAssets = new Map<string, Asset>();
 const resourceUploads: string[] = [];
@@ -190,6 +191,12 @@ async function checkUploadLibrary(host: HTMLElement, kind: WorkbenchKind) {
         assert.equal(remoteAssets.size, before.total, "failed cloud save must not appear as a persisted asset");
         assert.ok(useAssetStore.getState().assets.some((asset) => asset.title === "cover.png"));
         assert.match(errors.at(-1) || "", /素材库记录已保存在本机/);
+        assert.ok(host.querySelector('[aria-label="插入 @图片1"]'));
+        await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="插入 @图片1"]')!.click());
+        assert.match(host.querySelector(".wb-guide-summary")?.textContent || "", /@图片1/);
+        const saved = String(storedData.get("workbench-image-draft-v1"));
+        assert.match(saved, /uploaded-/);
+        assert.doesNotMatch(saved, /previewUrl|blob:|data:image/);
         failAssetSave = false;
         await saveRemoteUserDataNow([]);
         assert.equal(resourceUploads.length, uploadsBefore + files.length, "asset sync retry must reuse the uploaded file");
@@ -213,6 +220,11 @@ async function checkUploadLibrary(host: HTMLElement, kind: WorkbenchKind) {
     assert.ok(removeReference);
     await act(async () => removeReference.click());
     assert.equal(host.contains(removeReference), false);
+    if (kind === "image") {
+        assert.match(host.textContent || "", /请在描述中删除或替换【已移除图片1】/);
+        assert.equal(host.querySelector<HTMLButtonElement>(".wb-submit")?.disabled, true);
+        await act(async () => setPrompt!("图片草稿"));
+    }
 
     assert.equal(appQueryClient.getQueryState(queryKey)?.isInvalidated, true);
     const refreshed = await readLibrary();
@@ -250,6 +262,9 @@ async function checkTemplates(host: HTMLElement, kind: WorkbenchKind) {
         assert.ok(host.querySelector('[aria-label="视频创作步骤"]'));
         return;
     }
+    const more = host.querySelector<HTMLElement>(".wb-inspiration summary");
+    assert.ok(more);
+    await act(async () => more.click());
     const cards = () => Array.from(host.querySelectorAll<HTMLButtonElement>(".wb-quick-template"));
     const names = () => cards().map((card) => card.querySelector("strong")?.textContent);
     const checkBatch = (batch: ReturnType<typeof names>) => {
@@ -282,12 +297,12 @@ async function checkHistoryDeletion(host: HTMLElement, kind: WorkbenchKind) {
     ];
     const refresh = () => host.querySelector<HTMLButtonElement>('[aria-label="刷新作品记录"]')!;
     const row = (title: string) => Array.from(host.querySelectorAll(".wb-queue-item")).find((item) => item.textContent?.includes(title));
-    assert.equal(host.querySelector(".wb-shell")?.getAttribute("data-queue-collapsed"), kind === "video" ? "false" : "true");
-    if (kind === "video") await act(async () => host.querySelector<HTMLButtonElement>(".wb-queue-collapse")!.click());
+    assert.equal(host.querySelector(".wb-shell")?.getAttribute("data-queue-collapsed"), "false");
+    await act(async () => host.querySelector<HTMLButtonElement>(".wb-queue-collapse")!.click());
     await act(async () => refresh().click());
     assert.ok(host.querySelectorAll(".wb-queue-rail-thumb").length >= 2);
     assert.ok(host.querySelector('.wb-queue-rail-thumb[aria-label*="完成的测试作品"]'));
-    await act(async () => host.querySelector<HTMLButtonElement>(kind === "video" ? '[aria-label="展开任务队列"]' : '[aria-label="展开我的作品"]')!.click());
+    await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="展开任务队列"]')!.click());
     assert.equal(host.querySelector(".wb-shell")?.getAttribute("data-queue-collapsed"), "false");
     const completed = row("完成的测试作品")!;
     assert.ok(completed);
@@ -499,15 +514,26 @@ try {
         await act(async () =>
             root.render(
                 <MemoryRouter initialEntries={["/toolbox/image"]}>
-                    <WorkbenchPage kind="image" />
+                    <ImageWorkbenchRoute />
                 </MemoryRouter>,
             ),
         );
         assert.match(host.textContent || "", /你想画什么/);
+        assert.ok(host.querySelector('[aria-label="图片创作步骤"]'));
+        assert.ok(host.querySelector('[aria-label="任务队列"]'));
+        assert.ok(host.querySelector('[aria-label="添加商品"]'));
+        assert.ok(host.querySelector('[aria-label="添加模特"]'));
+        assert.ok(host.querySelector('[aria-label="添加场景"]'));
+        assert.equal(host.querySelector('[aria-label="添加声音"]'), null);
+        assert.match(host.querySelector(".wb-capsule-spec")?.textContent || "", /图片设置.*1 张/);
+        assert.equal(host.querySelector(".wb-guide-steps [aria-current] strong")?.textContent, "添加参考图");
+        assert.match(host.querySelector(".wb-guide-assist")?.textContent || "", /帮我写描述/);
         await checkTemplates(host, "image");
         const example = Array.from(host.querySelectorAll("button")).find((button) => button.textContent === "做读书会封面");
         assert.ok(example);
         await act(async () => example.click());
+        assert.equal(host.querySelector(".wb-guide-steps [aria-current] strong")?.textContent, "生成设置");
+        assert.match(host.querySelector(".wb-guide-summary")?.textContent || "", /读书会封面/);
         assert.equal(host.querySelector<HTMLButtonElement>(".wb-submit")?.disabled, false);
         await act(async () => submit!());
         const request = requests.pop();
@@ -517,6 +543,41 @@ try {
         assert.deepEqual(request.references, []);
         await checkUploadLibrary(host, "image");
         await checkHistoryDeletion(host, "image");
+        const videoKey = "workbench-video-draft-v1";
+        storedData.set(videoKey, "video-unchanged");
+        await act(async () => root.render(null));
+        await act(async () =>
+            root.render(
+                <MemoryRouter initialEntries={["/toolbox/image"]}>
+                    <ImageWorkbenchRoute />
+                </MemoryRouter>,
+            ),
+        );
+        assert.match(host.querySelector(".wb-guide-summary")?.textContent || "", /图片草稿/);
+        await act(async () => host.querySelector<HTMLButtonElement>(".wb-new-btn")!.click());
+        assert.match(host.querySelector(".wb-guide-summary")?.textContent || "", /图片草稿/);
+        assert.ok(confirmation);
+        await act(async () => confirmation!.onOk());
+        assert.equal(host.querySelector(".wb-guide-summary"), null);
+        assert.equal(storedData.has("workbench-image-draft-v1"), false);
+        assert.equal(storedData.get(videoKey), "video-unchanged");
+        await act(async () => root.render(null));
+        storedData.set("workbench-image-draft-v1", JSON.stringify({ kind: "image", prompt: "竖版封面", references: [], ratio: "1728x2304", quality: "auto", imageResolution: "auto", count: 2 }));
+        await act(async () =>
+            root.render(
+                <MemoryRouter initialEntries={["/toolbox/image"]}>
+                    <ImageWorkbenchRoute />
+                </MemoryRouter>,
+            ),
+        );
+        for (const selector of [".wb-capsule-spec", ".wb-guide-steps"]) {
+            assert.match(host.querySelector(selector)?.textContent || "", /3:4 · 2K · 2 张/);
+        }
+        assert.match(host.querySelector(".wb-submit")?.textContent || "", /立即生成 2 张/);
+        await act(async () => submit!());
+        const restored = requests.pop();
+        assert.equal(restored?.parameters.size, "1728x2304");
+        assert.equal(restored?.parameters.count, 2);
     } finally {
         await act(async () => root.unmount());
         host.remove();

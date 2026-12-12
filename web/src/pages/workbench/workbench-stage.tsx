@@ -1,5 +1,5 @@
 import { Button } from "antd";
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleAlert, Clapperboard, Copy, Download, ImageOff, ImagePlus, LayoutGrid, LoaderCircle, Maximize2, Moon, RefreshCw, RotateCcw, Sparkles, Square, SquarePen, Star, Sun } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleAlert, Clapperboard, Copy, Download, ImageOff, ImagePlus, LayoutGrid, LoaderCircle, Maximize2, Moon, RefreshCw, RotateCcw, Square, SquarePen, Star, Sun } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import { SegmentedControl } from "@/components/ui/base/segmented-control/segmented-control";
@@ -13,8 +13,7 @@ import type { GalleryActions, GalleryBatch } from "./workbench-gallery";
 import { isCommerceWorkbenchTool, WORKBENCH_TEMPLATE_BATCH_SIZE, workbenchSceneTone, workbenchTemplateBatch } from "./workbench-presets";
 import { sceneRequirement, WorkbenchSceneGrid } from "./workbench-scene-library";
 import { WorkbenchTemplateCover } from "./workbench-template-cover";
-import { VideoGuide, type VideoGuideProps } from "./workbench-video-guide";
-import "./workbench-video-stage.css";
+import { WorkbenchGuide, type WorkbenchGuideProps } from "./workbench-guide";
 
 export type WorkbenchStageTab = "preview" | "scenes" | "favorites";
 
@@ -39,7 +38,7 @@ export function WorkbenchStage({
     actions,
     busyTaskIds,
     onNewDraft,
-    videoGuide,
+    guide,
 }: {
     kind: WorkbenchKind;
     freeCreation?: WorkbenchTool;
@@ -61,7 +60,7 @@ export function WorkbenchStage({
     actions: GalleryActions;
     busyTaskIds: ReadonlySet<string>;
     onNewDraft: () => void;
-    videoGuide?: VideoGuideProps;
+    guide: WorkbenchGuideProps;
 }) {
     const [promptOpen, setPromptOpen] = useState(false);
     const [viewMode, setViewMode] = useState<"grid" | "single">("grid");
@@ -328,7 +327,7 @@ export function WorkbenchStage({
                                     ) : null}
                                     {currentTask || batch.tasks.length ? (
                                         <Button icon={<SquarePen className="size-3.5" />} onClick={() => actions.reuse(batch)}>
-                                            {kind === "video" ? "再次编辑" : "调整后再生成"}
+                                            再次编辑
                                         </Button>
                                     ) : null}
                                 </div>
@@ -351,7 +350,7 @@ export function WorkbenchStage({
                                     <span style={{ width: `${activeProgress}%` }} />
                                 </div>
                             ) : null}
-                            {kind === "video" && firstActiveTile ? <small>可以继续创作，稍后在任务队列中查看结果。</small> : null}
+                            {firstActiveTile ? <small>可以继续创作，稍后在任务队列中查看结果。</small> : null}
                             <div className="wb-stage-state-actions">
                                 {firstActiveTile?.type === "active" ? (
                                     <Button size="small" disabled={busyTaskIds.has(firstActiveTile.task.id)} onClick={() => actions.cancelTask(firstActiveTile.task)}>
@@ -369,11 +368,7 @@ export function WorkbenchStage({
                         <div className="wb-stage-error-card">
                             <CircleAlert />
                             <strong>{firstFailedTile?.type === "failed" && firstFailedTile.task.status === "cancelled" ? "任务已取消" : "本次生成未完成"}</strong>
-                            <p>
-                                {batch.resumeError ||
-                                    (firstFailedTile?.type === "failed" ? firstFailedTile.task.error : "") ||
-                                    (kind === "video" ? "可以重新生成，也可以调整脚本或素材后重试。" : "模型服务暂时繁忙或参数受限，可一键重新生成或载入左侧调整后重试。")}
-                            </p>
+                            <p>{batch.resumeError || (firstFailedTile?.type === "failed" ? firstFailedTile.task.error : "") || (kind === "video" ? "可以重新生成，也可以调整脚本或素材后重试。" : "可以重新生成，也可以调整描述或参考图后重试。")}</p>
                             <div className="wb-stage-state-actions">
                                 {batch.resumable > 0 ? (
                                     <Button type="primary" onClick={() => actions.resume(batch)}>
@@ -386,7 +381,7 @@ export function WorkbenchStage({
                                 ) : null}
                                 {batch.tasks.length ? (
                                     <Button icon={<SquarePen className="size-3.5" />} onClick={() => actions.reuse(batch)}>
-                                        {kind === "video" ? "再次编辑" : "载入左侧修改"}
+                                        再次编辑
                                     </Button>
                                 ) : null}
                             </div>
@@ -412,7 +407,7 @@ export function WorkbenchStage({
                     <div className="wb-stage-empty-fav">
                         <Star />
                         <strong>还没有收藏的{kind === "image" ? "图片" : "视频"}作品</strong>
-                        <p>在预览结果底部或{kind === "video" ? "任务队列" : "我的作品"}中点亮星标，满意的作品会集中保存在这里，方便随时复用。</p>
+                        <p>在预览结果底部或任务队列中点亮星标，满意的作品会集中保存在这里，方便随时复用。</p>
                     </div>
                 </div>
             );
@@ -489,7 +484,7 @@ export function WorkbenchStage({
                     value={stageTab}
                     onChange={onStageTabChange}
                     options={[
-                        { value: "preview", label: kind === "video" ? "预览" : "结果" },
+                        { value: "preview", label: "预览" },
                         { value: "scenes", label: "模板" },
                         { value: "favorites", label: favoriteBatches.length ? `收藏 ${favoriteBatches.length}` : "收藏" },
                     ]}
@@ -516,54 +511,44 @@ export function WorkbenchStage({
                     renderFavorites()
                 ) : selectedBatch ? (
                     renderSelectedBatch(selectedBatch)
-                ) : kind === "video" && videoGuide ? (
-                    <VideoGuide {...videoGuide} tool={selectedTool} onReturn={onNewDraft} />
                 ) : (
-                    <div className="wb-onboard">
-                        <div className="wb-onboard-hero">
-                            <span className="wb-onboard-badge">
-                                <Sparkles />
-                                <span>{kind === "image" ? "灵感画室已就绪" : "视频导演台就绪"}</span>
-                            </span>
-                            <h2>{kind === "image" ? "在这里查看生成的图片" : "在这里播放生成的视频"}</h2>
-                            <p>{kind === "image" ? "生成后支持 2×2 同屏挑图、下载，或一键继续调整。" : "生成后可立即播放预览、下载，或截取画面继续创作。"}</p>
-                            <Button className="wb-back-compose" onClick={onNewDraft}>
-                                返回创作
-                            </Button>
-                        </div>
-                        {quickTemplates.length ? (
-                            <div className="wb-quick-templates">
-                                <div className="wb-quick-templates-head">
-                                    <strong>试试模板</strong>
-                                    <div className="wb-quick-templates-actions">
-                                        {templatePool.length > WORKBENCH_TEMPLATE_BATCH_SIZE ? (
-                                            <Button size="small" type="text" icon={<RefreshCw className="size-3.5" />} onClick={() => setQuickTemplates(workbenchTemplateBatch(templatePool, quickTemplates))}>
-                                                换一批
+                    <WorkbenchGuide {...guide} kind={kind} tool={selectedTool} onReturn={onNewDraft}>
+                        {kind === "image" && !selectedTool && !guide.prompt.trim() && quickTemplates.length > 0 ? (
+                            <details className="wb-inspiration">
+                                <summary>试试图片模板</summary>
+                                <div className="wb-quick-templates">
+                                    <div className="wb-quick-templates-head">
+                                        <strong>试试模板</strong>
+                                        <div className="wb-quick-templates-actions">
+                                            {templatePool.length > WORKBENCH_TEMPLATE_BATCH_SIZE ? (
+                                                <Button size="small" type="text" icon={<RefreshCw className="size-3.5" />} onClick={() => setQuickTemplates(workbenchTemplateBatch(templatePool, quickTemplates))}>
+                                                    换一批
+                                                </Button>
+                                            ) : null}
+                                            <Button size="small" type="text" onClick={() => onStageTabChange("scenes")}>
+                                                全部模板
                                             </Button>
-                                        ) : null}
-                                        <Button size="small" type="text" onClick={() => onStageTabChange("scenes")}>
-                                            全部模板
-                                        </Button>
+                                        </div>
+                                    </div>
+                                    <div className="wb-quick-templates-list" aria-live="polite">
+                                        {quickTemplates.map((item) => {
+                                            return (
+                                                <button key={item.id} type="button" className="wb-quick-template" onClick={() => onChooseTool(item)}>
+                                                    <div className="wb-template-cover" data-tone={workbenchSceneTone(item, kind)} aria-hidden>
+                                                        <WorkbenchTemplateCover tool={item} kind={kind} />
+                                                    </div>
+                                                    <span className="wb-template-copy">
+                                                        <strong>{item.name}</strong>
+                                                        <small>{sceneRequirement(item)}</small>
+                                                    </span>
+                                                </button>
+                                            );
+                                        })}
                                     </div>
                                 </div>
-                                <div className="wb-quick-templates-list" aria-live="polite">
-                                    {quickTemplates.map((item) => {
-                                        return (
-                                            <button key={item.id} type="button" className="wb-quick-template" onClick={() => onChooseTool(item)}>
-                                                <div className="wb-template-cover" data-tone={workbenchSceneTone(item, kind)} aria-hidden>
-                                                    <WorkbenchTemplateCover tool={item} kind={kind} />
-                                                </div>
-                                                <span className="wb-template-copy">
-                                                    <strong>{item.name}</strong>
-                                                    <small>{sceneRequirement(item)}</small>
-                                                </span>
-                                            </button>
-                                        );
-                                    })}
-                                </div>
-                            </div>
+                            </details>
                         ) : null}
-                    </div>
+                    </WorkbenchGuide>
                 )}
             </div>
         </section>

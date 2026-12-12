@@ -31,7 +31,7 @@ import { cn } from "@/lib/utils";
 import type { WorkbenchKind, WorkbenchPromptPreset, WorkbenchReferenceSlot, WorkbenchTool } from "@/services/api/workbench";
 
 import { workbenchMediaLabel } from "./workbench-catalog";
-import { videoReferenceLabels } from "./workbench-input";
+import { workbenchReferenceLabels, workbenchSubmitLabel } from "./workbench-input";
 import { WORKBENCH_EXAMPLES, workbenchRatioUsage, workbenchSceneTone, workbenchToolSubtitle, type InspirationGroup, type SceneTone } from "./workbench-presets";
 
 export type WorkbenchReference = {
@@ -188,7 +188,7 @@ function hasDraggedFiles(event: DragEvent) {
     return Array.from(event.dataTransfer?.types || []).includes("Files");
 }
 
-export const videoSources = [
+export const referenceSources = [
     { label: "商品", key: "product", cover: "skincare-packshot", media: "image" },
     { label: "模特", key: "model", cover: "portrait-realism", media: "image" },
     { label: "场景", key: "scene", cover: "furniture-room", media: "image" },
@@ -218,7 +218,7 @@ function WorkbenchReferenceStrip({
 }) {
     const [dragging, setDragging] = useState(false);
     const declaredSlots = tool?.inputContract?.slots || [];
-    const labels = kind === "video" ? videoReferenceLabels(references) : [];
+    const labels = workbenchReferenceLabels(references);
 
     if (!declaredSlots.length && unslottedLimit <= 0 && !references.length) return null;
 
@@ -268,70 +268,35 @@ function WorkbenchReferenceStrip({
                         </div>
                     );
                 })
-            ) : kind === "video" ? (
+            ) : (
                 <>
                     {references.map((ref, index) => (
-                        <div key={ref.id} className="wb-video-reference">
+                        <div key={ref.id} className="wb-source-reference">
                             <ReferenceThumb reference={ref} kind={kind} badgeText={labels[index]} onRemove={() => onRemove(ref)} />
-                            <button type="button" className="wb-video-mention" disabled={!!ref.error || ref.uploading} aria-label={`插入 @${labels[index]}`} title={ref.error || `在脚本中引用 @${labels[index]}`} onClick={() => onInsertMention(ref)} />
+                            <button
+                                type="button"
+                                className="wb-source-mention"
+                                disabled={!!ref.error || ref.uploading}
+                                aria-label={`插入 @${labels[index]}`}
+                                title={ref.error || `在${kind === "image" ? "描述" : "脚本"}中引用 @${labels[index]}`}
+                                onClick={() => onInsertMention(ref)}
+                            />
                         </div>
                     ))}
-                    {videoSources
+                    {referenceSources
                         .filter((source) => availableMedia.includes(source.media) && !references.some((item) => item.slotKey === "__starter_" + source.key))
                         .map((source) => (
-                            <button type="button" key={source.key} className="wb-video-add" onClick={() => onOpenPicker("__starter_" + source.key, [source.media])} aria-label={"添加" + source.label}>
+                            <button type="button" key={source.key} className="wb-source-add" onClick={() => onOpenPicker("__starter_" + source.key, [source.media])} aria-label={"添加" + source.label}>
                                 {"cover" in source ? <img src={`/workbench-covers/${source.cover}.webp`} alt="" /> : <Mic />}
                                 <span>添加{source.label}</span>
                             </button>
                         ))}
                     {availableMedia.length > 0 && (
-                        <button type="button" className="wb-video-add" aria-label="添加参考素材" onClick={() => onOpenPicker()}>
+                        <button type="button" className="wb-source-add" aria-label={kind === "image" ? "添加参考图" : "添加参考素材"} onClick={() => onOpenPicker()}>
                             <Plus />
                             <span>点击添加</span>
                         </button>
                     )}
-                </>
-            ) : (
-                <>
-                    {references.map((ref) => (
-                        <ReferenceThumb key={ref.id} reference={ref} kind={kind} onRemove={() => onRemove(ref)} />
-                    ))}
-                    {availableMedia.includes("image") ? (
-                        <button type="button" className={cn("wb-ref-tile-add", !references.length && "is-wide")} aria-label="添加参考图（选填）" onClick={() => onOpenPicker(undefined, ["image"])}>
-                            <span className="wb-ref-tile-add-icon">
-                                <ImagePlus />
-                            </span>
-                            <span className="wb-ref-tile-add-copy">
-                                <strong>{references.length ? "加图" : "添加参考图（选填）"}</strong>
-                                {!references.length ? <small>支持拖拽、粘贴截图或从素材库挑选</small> : null}
-                            </span>
-                        </button>
-                    ) : null}
-                    {availableMedia.some((media) => media !== "image") ? (
-                        <button
-                            type="button"
-                            className="wb-ref-tile-add"
-                            onClick={() =>
-                                onOpenPicker(
-                                    undefined,
-                                    availableMedia.filter((media) => media !== "image"),
-                                )
-                            }
-                        >
-                            <span className="wb-ref-tile-add-icon">
-                                <Plus />
-                            </span>
-                            <span className="wb-ref-tile-add-copy">
-                                <strong>
-                                    添加
-                                    {availableMedia
-                                        .filter((media) => media !== "image")
-                                        .map(workbenchMediaLabel)
-                                        .join(" / ")}
-                                </strong>
-                            </span>
-                        </button>
-                    ) : null}
                 </>
             )}
         </div>
@@ -400,16 +365,16 @@ export function ComposerCard({
             onInsertMention={onInsertMention}
         />
     );
-    const videoLimit = tool?.inputContract?.slots.length ? tool.inputContract.slots.reduce((sum, slot) => sum + slot.maxCount, 0) : unslottedLimit;
+    const referenceLimit = tool?.inputContract?.slots.length ? tool.inputContract.slots.reduce((sum, slot) => sum + slot.maxCount, 0) : unslottedLimit;
     return (
         <div className="wb-unified-card">
-            {kind === "video" && (videoLimit > 0 || references.length > 0) && (
-                <div className="wb-video-assets">
+            {(referenceLimit > 0 || references.length > 0) && (
+                <div className="wb-source-assets">
                     <div className="wb-unified-head">
                         <strong>
-                            参考素材{" "}
+                            {kind === "image" ? "参考图" : "参考素材"}{" "}
                             <small>
-                                {references.length} / {videoLimit}
+                                {references.length} / {referenceLimit}
                             </small>
                         </strong>
                         {references.length ? (
@@ -463,17 +428,10 @@ export function ComposerCard({
                             </button>
                         </Tooltip>
                     )}
-                    {kind === "video" && (
-                        <small className="wb-video-count">
-                            {prompt.length} / {maxChars}
-                        </small>
-                    )}
+                    <small className="wb-source-count">
+                        {prompt.length} / {maxChars}
+                    </small>
                     <div className="wb-unified-tools">
-                        {kind === "image" && prompt.length > maxChars * 0.9 ? (
-                            <small>
-                                {prompt.length} / {maxChars}
-                            </small>
-                        ) : null}
                         <Tooltip title="保存描述">
                             <button type="button" className="wb-icon-button" data-icon-only aria-label="保存描述" disabled={!prompt.trim()} onClick={onSavePrompt}>
                                 <BookmarkPlus />
@@ -492,62 +450,35 @@ export function ComposerCard({
                     </div>
                 </div>
             </div>
-            {kind === "image" && strip}
-            {kind === "image" && references.length ? (
-                <div className="wb-unified-head">
-                    <div className="wb-mention-quick">
-                        {references.slice(0, 4).map((ref) => (
-                            <button key={ref.id} type="button" className="wb-mention-chip" onClick={() => onInsertMention(ref)}>
-                                @{ref.name}
-                            </button>
-                        ))}
-                    </div>
-                    {references.length > 1 ? (
-                        <button type="button" className="wb-unified-clear" onClick={onClearRefs}>
-                            清空素材
-                        </button>
-                    ) : null}
-                </div>
-            ) : null}
         </div>
     );
 }
 
 export function ComposerParamBar({
+    kind,
     specSummary,
     hasSpecIssue,
-    compact = false,
     specPopoverContent,
-    open,
-    onOpenChange,
+    open: specOpen,
+    onOpenChange: setSpecOpen,
 }: {
+    kind: WorkbenchKind;
     specSummary: string;
     hasSpecIssue: boolean;
-    compact?: boolean;
     specPopoverContent: ReactNode;
-    open?: boolean;
-    onOpenChange?: (open: boolean) => void;
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
 }) {
-    const [internal, setInternal] = useState(false);
-    const specOpen = open ?? internal;
-    const setSpecOpen = onOpenChange ?? setInternal;
-    const trigger = compact ? (
-        <Tooltip title={hasSpecIssue ? "参数需要注意 · 点击调整更多设置" : `更多设置（${specSummary}）`}>
-            <button type="button" className={cn("wb-dock-more-btn", specOpen && "is-open", hasSpecIssue && "has-issue")} aria-label="更多设置" aria-expanded={specOpen}>
-                <SlidersHorizontal />
-                {hasSpecIssue ? <span className="wb-issue-dot" aria-hidden /> : null}
-            </button>
-        </Tooltip>
-    ) : (
-        <button type="button" className={cn("wb-capsule-spec", specOpen && "is-open", hasSpecIssue && "has-issue")} aria-expanded={specOpen}>
-            <span className="wb-capsule-kicker">{hasSpecIssue ? <span className="wb-issue-dot" aria-label="参数需要注意" /> : null}视频设置</span>
-            <strong>{specSummary}</strong>
-            <SlidersHorizontal className="wb-capsule-spec-icon" aria-hidden />
-        </button>
-    );
     return (
         <Popover open={specOpen} onOpenChange={setSpecOpen} trigger="click" placement="topRight" arrow={false} classNames={{ root: "wb-spec-popover" }} content={<div className="wb-spec-popover-body">{specPopoverContent}</div>}>
-            {trigger}
+            <button type="button" className={cn("wb-capsule-spec", specOpen && "is-open", hasSpecIssue && "has-issue")} aria-expanded={specOpen} title={specSummary}>
+                <span className="wb-capsule-kicker">
+                    {hasSpecIssue ? <span className="wb-issue-dot" aria-label="参数需要注意" /> : null}
+                    {kind === "image" ? "图片设置" : "视频设置"}
+                </span>
+                <strong>{specSummary}</strong>
+                <SlidersHorizontal className="wb-capsule-spec-icon" aria-hidden />
+            </button>
         </Popover>
     );
 }
@@ -798,7 +729,7 @@ export function ComposerFooter({
     onSubmit: () => void;
 }) {
     const unit = kind === "image" ? "张" : "条";
-    const actionLabel = count > 1 ? `立即生成 ${count} ${unit}` : kind === "image" ? "立即生成图片" : "立即生成视频";
+    const actionLabel = workbenchSubmitLabel(kind, count);
     const metaText = estimate || (taskCount > 1 ? `${count} ${unit} · ${taskCount} 个任务` : "");
     const button = (
         <Button className="wb-submit is-full" type="primary" size="large" loading={busy} disabled={disabled || Boolean(disabledReason)} aria-describedby={disabledReason ? "wb-submit-reason" : undefined} onClick={onSubmit}>

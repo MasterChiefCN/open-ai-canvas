@@ -41,8 +41,8 @@ type ModelPickerProps = {
     modelDisabledReason?: (model: string) => string;
     /** 将型号与渠道拆开显示，供调用方按可用空间收纳。 */
     adaptiveTrigger?: boolean;
-    /** 视频工作台的窄触发器只显示简短型号，悬停时仍显示完整名称。 */
-    compactVideoLabel?: boolean;
+    /** 工作台的窄触发器只显示简短型号，悬停时仍显示完整名称。 */
+    compactLabel?: boolean;
     /** 仅视频节点使用：插件声明支持 videoDrafts 时的样片→成片模式。 */
     videoDraftMode?: boolean;
     onVideoDraftModeChange?: (enabled: boolean) => void;
@@ -71,7 +71,7 @@ export function ModelPicker({
     catalogSource = "session",
     modelDisabledReason,
     adaptiveTrigger = false,
-    compactVideoLabel = false,
+    compactLabel = false,
     videoDraftMode = false,
     onVideoDraftModeChange,
 }: ModelPickerProps) {
@@ -120,8 +120,8 @@ export function ModelPicker({
     const currentChannel = current ? resolveModelChannel(config, current) : undefined;
     const isCurrentCustomChannel = Boolean(current && currentChannel && currentChannel.scope !== "system");
     const selectedVideoDraft = Boolean(videoDraftMode && current && videoDraftCapabilityFor(config, current));
-    const videoLabel = compactVideoLabel && capability === "video" && current ? compactVideoTrigger(config, current, showConfiguredModelName) : null;
-    const currentLabelParts = videoLabel || (adaptiveTrigger && current ? triggerLabelParts(config, current, creationVariant, showConfiguredModelName) : null);
+    const compactTrigger = compactLabel && current ? compactModelTrigger(config, current, showConfiguredModelName, capability === "video") : null;
+    const currentLabelParts = compactTrigger || (adaptiveTrigger && current ? triggerLabelParts(config, current, creationVariant, showConfiguredModelName) : null);
 
     useLayoutEffect(() => {
         if (!open) return;
@@ -466,7 +466,7 @@ export function ModelPicker({
                     aria-haspopup="listbox"
                     aria-expanded={open}
                     aria-label={placeholder}
-                    title={videoLabel?.title || (current ? pickerModelOptionLabel(config, current, showConfiguredModelName) : placeholder)}
+                    title={compactTrigger?.title || (current ? pickerModelOptionLabel(config, current, showConfiguredModelName) : placeholder)}
                     onKeyDown={handleTriggerKeyDown}
                 >
                     <span className="canvas-model-picker-label flex min-w-0 items-center gap-2">
@@ -704,12 +704,12 @@ function triggerLabelParts(config: AiConfig, model: string, creationVariant: boo
     return { primary: displayName, secondary: secondary && secondary !== displayName ? secondary : "" };
 }
 
-function compactVideoTrigger(config: AiConfig, model: string, showConfiguredModelName: boolean) {
+function compactModelTrigger(config: AiConfig, model: string, showConfiguredModelName: boolean, isVideo: boolean) {
     const { primary, secondary } = triggerLabelParts(config, model, true, showConfiguredModelName);
     const title = !secondary && isDirectSystemModel(config, model) ? primary : pickerModelOptionLabel(config, model, showConfiguredModelName);
     const name = primary === "系统模型" && secondary ? secondary : primary;
     // 仅格式化没有另取展示名的公开型号，保留自定义名称及平台未公开的型号。
-    if (name !== modelOptionName(model) || !/^(?:doubao[-_])?(?:seedance|veo|sora|kling|wan)[-_]/i.test(name)) return { primary: name, secondary: "", title };
+    if (!isVideo || name !== modelOptionName(model) || !/^(?:doubao[-_])?(?:seedance|veo|sora|kling|wan)[-_]/i.test(name)) return { primary: name, secondary: "", title };
     const shortName = name
         .replace(/^doubao[-_]/i, "")
         .replace(/[-_]\d{6,8}$/, "")

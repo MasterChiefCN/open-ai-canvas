@@ -1,9 +1,9 @@
 import { App, Button } from "antd";
-import { ImagePlay, Plus, Video, X } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ClipboardEvent } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import type { DirectorTransfer } from "../director/director-draft";
-import type { VideoDraft } from "./video-workbench-page";
+import type { WorkbenchDraft } from "./workbench-route";
 import { DirectorImport, directorIssue } from "./director-import";
 
 import { CanvasResourceMentionTextarea, type CanvasResourceMentionTextareaActions } from "@/components/canvas/canvas-resource-mention-textarea";
@@ -18,8 +18,7 @@ import { audioUploadTitleFromFileName } from "@/lib/audio-upload-title";
 import { createClientUUID } from "@/lib/client-id";
 import { imageQualityLabel } from "@/lib/image-quality";
 import { loadRasterImage } from "@/lib/image-raster";
-import { imageDeclaredSizePresets, imagePresetValue, imageQualityForSelection, imageQualityForTier, imageResolutionUsesQuality, imageSizePresets, imageTierAvailable } from "@/lib/image-size-presets";
-import { cn } from "@/lib/utils";
+import { imageQualityForTier, imageResolutionTiers, imageResolutionUsesQuality, imageSizePresets } from "@/lib/image-size-presets";
 import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
 import { preserveImageSettings as normalizeImageValue, preserveVideoSettings as normalizeVideoValue, mediaSettingIssues } from "@/lib/media-settings";
 import { MediaSettingsNotice } from "@/components/media-settings-notice";
@@ -64,9 +63,9 @@ import {
     type WorkbenchOutput,
     type WorkbenchTaskGroup,
 } from "./workbench-batches";
-import { ChoiceChips, ComposerCard, ComposerFooter, ComposerParamBar, CountStepper, SwitchRow, videoRatioOptions, videoSources, type WorkbenchReference } from "./workbench-composer";
+import { ChoiceChips, ComposerCard, ComposerFooter, ComposerParamBar, CountStepper, SwitchRow, videoRatioOptions, referenceSources, type WorkbenchReference } from "./workbench-composer";
 import { type GalleryActions, type GalleryBatch, type GalleryFilter, type GalleryTile } from "./workbench-gallery";
-import { missingWorkbenchInput, reindexVideoPrompt, videoMentionIssue, videoReferenceLabels, workbenchPromptRequired, workbenchVideoOperation, workbenchVideoReferenceName } from "./workbench-input";
+import { missingWorkbenchInput, reindexWorkbenchPrompt, workbenchMentionIssue, workbenchReferenceLabels, workbenchPromptRequired, workbenchVideoOperation, workbenchVideoReferenceName } from "./workbench-input";
 import { isCommerceWorkbenchTool, isModelIdLike, workbenchRatioUsage } from "./workbench-presets";
 import { WorkbenchQueue } from "./workbench-queue";
 import { SceneLibraryModal } from "./workbench-scene-library";
@@ -74,7 +73,8 @@ import { WorkbenchStage, type WorkbenchStageTab } from "./workbench-stage";
 import { deleteWorkbenchPrompt, isStarterSlotKey, loadFavoriteBatchKeys, loadQueueCollapsed, loadSavedPrompts, removeFavoriteBatchKey, saveQueueCollapsed, saveWorkbenchPrompt, toggleFavoriteBatchKey, type WorkbenchSavedPrompt } from "./workbench-storage";
 import { WorkbenchViewer } from "./workbench-viewer";
 import "./workbench.css";
-import "./workbench-video.css";
+import "./workbench-composer.css";
+import "./workbench-stage.css";
 
 export { filterWorkbenchTools } from "./workbench-presets";
 export { workbenchTaskSnapshot } from "./workbench-batches";
@@ -167,7 +167,7 @@ function mergeTaskUpdate(previous: GenerationTask | undefined, next: GenerationT
     return previous ? { ...previous, ...next, clientContext: next.clientContext || previous.clientContext } : next;
 }
 
-export function WorkbenchPage({ kind, initialDraft, onVideoDraftChange }: { kind: WorkbenchKind; initialDraft?: VideoDraft; onVideoDraftChange?: (draft: VideoDraft) => void }) {
+export function WorkbenchPage({ kind, initialDraft, onDraftChange }: { kind: WorkbenchKind; initialDraft?: WorkbenchDraft; onDraftChange?: (draft: WorkbenchDraft) => void }) {
     const { message, modal } = App.useApp();
     const navigate = useNavigate();
     const config = useEffectiveConfig();
@@ -184,7 +184,9 @@ export function WorkbenchPage({ kind, initialDraft, onVideoDraftChange }: { kind
     const directorOpen = kind === "video" && searchParams.get("director") === "1";
     const [specOpen, setSpecOpen] = useState(false);
     const reviewTransfer = Boolean(director && directorOpen);
-    const [sourceDraft, setSourceDraft] = useState<VideoDraft>();
+    const initialImage = initialDraft?.kind === "image" ? initialDraft : undefined;
+    const initialVideo = initialDraft?.kind === "video" ? initialDraft : undefined;
+    const [sourceDraft, setSourceDraft] = useState<WorkbenchDraft>();
     const [videoSettingsTouched, setVideoSettingsTouched] = useState(Boolean(initialDraft));
     const showDirector = (review = false) => {
         const params = new URLSearchParams(searchParams);
@@ -194,7 +196,7 @@ export function WorkbenchPage({ kind, initialDraft, onVideoDraftChange }: { kind
     const closeDirector = (next?: DirectorTransfer, switched = false) => {
         const params = new URLSearchParams(searchParams);
         params.delete("director");
-        if (switched || !reviewTransfer) setSourceDraft(next && !switched ? videoState : undefined);
+        if (switched || !reviewTransfer) setSourceDraft(next && !switched ? draftState : undefined);
         setMobileTab("compose");
         const pendingDraft = next || director;
         setSearchParams(params, { replace: true, state: pendingDraft ? { director: pendingDraft } : null });
@@ -233,24 +235,27 @@ export function WorkbenchPage({ kind, initialDraft, onVideoDraftChange }: { kind
     };
     const [settingsReady, setSettingsReady] = useState(false);
     const [ratio, setRatio] = useState(initialDraft?.ratio || (kind === "image" ? "1:1" : "16:9"));
-    const [quality, setQuality] = useState("auto");
-    const [imageResolution, setImageResolution] = useState("auto");
-    const [count, setCount] = useState(1);
-    const [seconds, setSeconds] = useState(initialDraft?.seconds || "6");
-    const [videoQuality, setVideoQuality] = useState(initialDraft?.videoQuality || "720");
+    const [quality, setQuality] = useState(initialImage?.quality || "auto");
+    const [imageResolution, setImageResolution] = useState(initialImage?.imageResolution || "auto");
+    const [count, setCount] = useState(initialImage?.count || 1);
+    const [seconds, setSeconds] = useState(initialVideo?.seconds || "6");
+    const [videoQuality, setVideoQuality] = useState(initialVideo?.videoQuality || "720");
     const [settingsModel, setSettingsModel] = useState("");
-    const videoState = useMemo(() => ({ prompt, references, seconds, ratio, videoQuality }), [prompt, references, seconds, ratio, videoQuality]);
-    const editorVersion = useRef(videoState);
-    const draftSnapshot = useRef(videoState);
+    const draftState = useMemo<WorkbenchDraft>(
+        () => (kind === "image" ? { kind, prompt, references, ratio, quality, imageResolution, count } : { kind, prompt, references, seconds, ratio, videoQuality }),
+        [kind, prompt, references, seconds, ratio, videoQuality, quality, imageResolution, count],
+    );
+    const editorVersion = useRef(draftState);
+    const draftSnapshot = useRef(draftState);
     useEffect(() => {
-        editorVersion.current = videoState;
-        if (!onVideoDraftChange || !settingsReady || tool || director || searchParams.has("ref") || searchParams.has("tool")) return;
+        editorVersion.current = draftState;
+        if (!onDraftChange || !settingsReady || tool || director || searchParams.has("ref") || searchParams.has("tool")) return;
         const previous = draftSnapshot.current;
-        if (previous === videoState) return;
-        draftSnapshot.current = videoState;
+        if (previous === draftState) return;
+        draftSnapshot.current = draftState;
         if (!previous.prompt && !previous.references.length && !prompt && !references.length) return;
-        onVideoDraftChange(videoState);
-    }, [onVideoDraftChange, settingsReady, tool, director, searchParams, videoState, prompt, references]);
+        onDraftChange(draftState);
+    }, [onDraftChange, settingsReady, tool, director, searchParams, draftState, prompt, references]);
 
     const [tasks, setTasks] = useState<GenerationTask[]>([]);
     const [tasksLoading, setTasksLoading] = useState(true);
@@ -280,13 +285,13 @@ export function WorkbenchPage({ kind, initialDraft, onVideoDraftChange }: { kind
     const [selectedOutputKey, setSelectedOutputKey] = useState<string | null>(null);
     const [narrowDesktop, setNarrowDesktop] = useState(false);
     useEffect(() => {
-        if (kind !== "video" || typeof window.matchMedia !== "function") return;
+        if (typeof window.matchMedia !== "function") return;
         const media = window.matchMedia("(min-width: 1024px) and (max-width: 1139px)");
         const update = () => setNarrowDesktop(media.matches);
         update();
         media.addEventListener("change", update);
         return () => media.removeEventListener("change", update);
-    }, [kind]);
+    }, []);
     const [queuePreference, setQueuePreference] = useState(() => loadQueueCollapsed(userId));
     const [favoriteKeys, setFavoriteKeys] = useState<string[]>(() => loadFavoriteBatchKeys(userId, kind));
     const [savedPrompts, setSavedPrompts] = useState<WorkbenchSavedPrompt[]>(() => loadSavedPrompts(userId, kind));
@@ -326,21 +331,22 @@ export function WorkbenchPage({ kind, initialDraft, onVideoDraftChange }: { kind
     const missingInput = missingWorkbenchInput(tool, references);
     const kindLabel = kind === "image" ? "图片" : "视频";
 
-    const videoLabels = useMemo(() => videoReferenceLabels(references), [references]);
-    const mentionIssue = kind === "video" ? videoMentionIssue(prompt, videoLabels) : "";
+    const referenceLabels = useMemo(() => workbenchReferenceLabels(references), [references]);
+    const mentionIssue = workbenchMentionIssue(prompt, referenceLabels, kind === "image" ? "描述" : "脚本");
+    const labeledReferences = useMemo(() => references.map((item, index) => ({ ...item, name: referenceLabels[index] })), [references, referenceLabels]);
     const promptReferences = useMemo<CanvasResourceReference[]>(
         () =>
             references.map((reference, index) => ({
                 id: reference.id,
                 nodeId: reference.id,
                 kind: reference.kind,
-                label: kind === "video" ? videoLabels[index] : reference.name,
-                title: kind === "video" && /^(图片|视频|音频)\d+$/.test(reference.name) ? videoLabels[index] : reference.name,
+                label: referenceLabels[index],
+                title: /^(图片|视频|音频)\d+$/.test(reference.name) ? referenceLabels[index] : reference.name,
                 previewUrl: reference.previewUrl,
                 ...(reference.resourceId ? { storageKey: resourceStorageKey(reference.resourceId) } : {}),
                 active: true,
             })),
-        [kind, references, videoLabels],
+        [references, referenceLabels],
     );
     const composerConfig = useMemo(
         () =>
@@ -388,13 +394,14 @@ export function WorkbenchPage({ kind, initialDraft, onVideoDraftChange }: { kind
             const normalized = normalizeImageValue(
                 imageProfile,
                 {
-                    size: saved.image?.ratio || imageProfile.size.default,
-                    quality: saved.image?.quality || imageProfile.quality.default,
-                    imageResolution: saved.image?.imageResolution,
+                    size: initialImage?.ratio || saved.image?.ratio || imageProfile.size.default,
+                    quality: initialImage?.quality || saved.image?.quality || imageProfile.quality.default,
+                    imageResolution: initialImage?.imageResolution || saved.image?.imageResolution,
                     count: "1",
                 },
                 resolveModelRequestConfig(config, selectedModel).interfaceType,
             );
+            setSettingsModel(selectedModel);
             setRatio(normalized.size);
             setQuality(normalized.quality);
             setImageResolution(normalized.imageResolution || imageProfile.resolution.default || "auto");
@@ -402,9 +409,9 @@ export function WorkbenchPage({ kind, initialDraft, onVideoDraftChange }: { kind
             const normalized = normalizeVideoValue(
                 videoProfile,
                 {
-                    seconds: initialDraft?.seconds || saved.video?.seconds || String(videoProfile.duration.default),
-                    ratio: initialDraft?.ratio || saved.video?.ratio || videoProfile.defaultRatio,
-                    resolution: initialDraft?.videoQuality || saved.video?.videoQuality || videoProfile.defaultResolution,
+                    seconds: initialVideo?.seconds || saved.video?.seconds || String(videoProfile.duration.default),
+                    ratio: initialVideo?.ratio || saved.video?.ratio || videoProfile.defaultRatio,
+                    resolution: initialVideo?.videoQuality || saved.video?.videoQuality || videoProfile.defaultResolution,
                 },
                 resolveModelRequestConfig(config, selectedModel).interfaceType,
             );
@@ -413,22 +420,22 @@ export function WorkbenchPage({ kind, initialDraft, onVideoDraftChange }: { kind
             setRatio(normalized.ratio);
             const resolution = normalized.resolution.replace(/p$/i, "");
             setVideoQuality(resolution);
-            if (initialDraft && (initialDraft.seconds !== normalized.seconds || initialDraft.ratio !== normalized.ratio || initialDraft.videoQuality !== resolution)) {
+            if (initialVideo && (initialVideo.seconds !== normalized.seconds || initialVideo.ratio !== normalized.ratio || initialVideo.videoQuality !== resolution)) {
                 message.info("当前模型不支持上次的全部设置，已调整可用参数，请核对后再生成。");
             }
         }
         setSettingsReady(true);
-    }, [config, imageProfile, initialDraft, kind, message, preferencesHydrated, selectedModel, settingsReady, videoProfile]);
+    }, [config, imageProfile, initialImage, initialVideo, kind, message, preferencesHydrated, selectedModel, settingsReady, videoProfile]);
 
     useEffect(() => {
-        if (!settingsReady || kind !== "image" || !imageProfile) return;
-        const saved = useCreationPreferencesStore.getState().preferences.image;
+        if (!settingsReady || kind !== "image" || !imageProfile || settingsModel === selectedModel) return;
+        setSettingsModel(selectedModel);
         const normalized = normalizeImageValue(
             imageProfile,
             {
-                size: saved?.ratio || imageProfile.size.default,
-                quality: saved?.quality || imageProfile.quality.default,
-                imageResolution: saved?.imageResolution,
+                size: ratio,
+                quality,
+                imageResolution,
                 count: "1",
             },
             resolveModelRequestConfig(config, selectedModel).interfaceType,
@@ -436,8 +443,7 @@ export function WorkbenchPage({ kind, initialDraft, onVideoDraftChange }: { kind
         setRatio(normalized.size);
         setQuality(normalized.quality);
         setImageResolution(normalized.imageResolution || imageProfile.resolution.default || "auto");
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [imageProfile, kind, selectedModel, settingsReady]);
+    }, [config, imageProfile, imageResolution, kind, quality, ratio, selectedModel, settingsModel, settingsReady]);
 
     useEffect(() => {
         if (!settingsReady || kind !== "video" || !videoProfile || settingsModel === selectedModel) return;
@@ -489,8 +495,8 @@ export function WorkbenchPage({ kind, initialDraft, onVideoDraftChange }: { kind
             options: { size: director.ratio, videoSeconds: director.seconds },
         };
     }, [director, plan, quoteRequirementsFor, retainedMedia]);
-    const videoModelError = kind === "video" && selectedModel ? modelCompatibilityError(config, selectedModel, pickerRequirements) : "";
-    const pendingModelIssue = director && selectedModel ? videoModelError : "";
+    const modelError = kind === "video" ? (selectedModel ? modelCompatibilityError(config, selectedModel, pickerRequirements) : "") : references.length > unslottedLimit ? `当前模型最多支持 ${unslottedLimit} 张参考图，请移除多余图片或切换模型` : "";
+    const pendingModelIssue = director && selectedModel ? modelError : "";
     const replacement = useMemo(() => {
         if (!director || !selectedModel || !(pendingModelIssue || directorIssue(director, videoProfile, retainedMedia))) return;
         return models.find((model) => isAiConfigReady(config, model) && !modelCompatibilityError(config, model, pickerRequirements) && !directorIssue(director, modelCapabilityConfigFor(config, model).video, retainedMedia));
@@ -500,7 +506,7 @@ export function WorkbenchPage({ kind, initialDraft, onVideoDraftChange }: { kind
 
     useEffect(() => {
         const setEstimate = (value: Omit<typeof estimateState, "key">) => setEstimateState({ ...value, key: estimateKey });
-        if (director || !creditsEnabled || !selectedModel || videoModelError || mediaSettingIssues(composerConfig, kind, selectedModel).length) {
+        if (director || !creditsEnabled || !selectedModel || modelError || mediaSettingIssues(composerConfig, kind, selectedModel).length) {
             setEstimate({ credits: null, estimated: false, tone: "unavailable" });
             return;
         }
@@ -538,7 +544,7 @@ export function WorkbenchPage({ kind, initialDraft, onVideoDraftChange }: { kind
                 setEstimate({ credits: localTotal, estimated: false, tone: localTotal === null ? "unavailable" : "local" });
             });
         return () => controller.abort();
-    }, [capability, composerConfig, config, creditsEnabled, director, kind, plan, quoteRequirementsFor, seconds, selectedModel, estimateKey, videoModelError]);
+    }, [capability, composerConfig, config, creditsEnabled, director, kind, plan, quoteRequirementsFor, seconds, selectedModel, estimateKey, modelError]);
 
     // ---------- 任务列表轮询 ----------
     const loadFailedRef = useRef(false);
@@ -822,7 +828,7 @@ export function WorkbenchPage({ kind, initialDraft, onVideoDraftChange }: { kind
             used.set(slot.key, (used.get(slot.key) || 0) + 1);
             kept.push({ ...reference, slotKey: slot.key });
         }
-        if (kind === "video" && dropped.length) setPrompt((current) => reindexVideoPrompt(current, references, kept));
+        if (dropped.length) setPrompt((current) => reindexWorkbenchPrompt(current, references, kept));
         dropped.forEach(revokeReferencePreview);
         setReferences(kept);
         if (dropped.length) message.info(`${dropped.length} 个素材不适用于${next ? `“${next.name}”` : "自由创作"}，已移除`);
@@ -884,6 +890,7 @@ export function WorkbenchPage({ kind, initialDraft, onVideoDraftChange }: { kind
     };
 
     const availableMedia = (["image", "video", "audio"] as const).filter((media) => references.filter((ref) => ref.kind === media).length < referenceLimitFor(media));
+    const guideSlot = missingInput || tool?.inputContract?.slots.find((slot) => slot.mediaTypes.some((media) => availableMedia.includes(media)) && references.filter((ref) => ref.slotKey === slot.key).length < slot.maxCount);
 
     const appendReferences = (items: Array<{ kind: MediaKind; name: string; previewUrl: string; resourceId?: string; file?: File }>, preferredSlotKey?: string) => {
         const slots = tool?.inputContract?.slots || [];
@@ -929,7 +936,10 @@ export function WorkbenchPage({ kind, initialDraft, onVideoDraftChange }: { kind
             });
         }
         if (rejected.size) message.warning([...rejected].join("；"));
-        if (accepted.length) setReferences((current) => [...current, ...accepted.map((entry) => entry.reference)]);
+        if (accepted.length) {
+            setReferences((current) => [...current, ...accepted.map((entry) => entry.reference)]);
+            setSelectedBatchKey(null);
+        }
         return accepted;
     };
 
@@ -1001,14 +1011,16 @@ export function WorkbenchPage({ kind, initialDraft, onVideoDraftChange }: { kind
     };
 
     const removeReference = (reference: WorkbenchReference) => {
+        setSelectedBatchKey(null);
         revokeReferencePreview(reference);
         const kept = referencesRef.current.filter((item) => item.id !== reference.id);
-        if (kind === "video") setPrompt((current) => reindexVideoPrompt(current, references, kept));
+        setPrompt((current) => reindexWorkbenchPrompt(current, references, kept));
         setReferences(kept);
     };
 
     const clearReferences = () => {
-        if (kind === "video") setPrompt((current) => reindexVideoPrompt(current, references, []));
+        setSelectedBatchKey(null);
+        setPrompt((current) => reindexWorkbenchPrompt(current, references, []));
         referencesRef.current.forEach(revokeReferencePreview);
         setReferences([]);
     };
@@ -1122,11 +1134,11 @@ export function WorkbenchPage({ kind, initialDraft, onVideoDraftChange }: { kind
     const disabledReason = director
         ? "编导脚本准备就绪后即可生成"
         : !selectedModel
-          ? `暂无可用的${kindLabel}模型，请打开更多设置`
-          : kind === "video" && !isAiConfigReady(config, selectedModel)
-            ? "当前视频模型配置不完整，请先切换模型或完成配置"
+          ? `暂无可用的${kindLabel}模型，请先配置模型`
+          : !isAiConfigReady(config, selectedModel)
+            ? `当前${kindLabel}模型配置不完整，请先切换模型或完成配置`
             : incomingResourceId && referenceLimitFor("image") === 0
-              ? "请在更多设置中选择支持参考图的模型，或移除带入的图片。"
+              ? "请选择支持参考图的模型，或移除带入的图片。"
               : references.some((reference) => reference.uploading)
                 ? "正在上传素材"
                 : failedReference
@@ -1135,7 +1147,7 @@ export function WorkbenchPage({ kind, initialDraft, onVideoDraftChange }: { kind
                       : "请移除上传失败的素材后重试"
                   : missingInput
                     ? `请添加「${missingInput.name || "必填素材"}」`
-                    : mentionIssue || settingsError || videoModelError || undefined;
+                    : mentionIssue || settingsError || modelError || undefined;
 
     const buildBatchRequest = (): BatchRequest | string => {
         if (director || incomingResourceId || handoffLoading) return disabledReason || "正在读取带入的参考图";
@@ -1148,7 +1160,7 @@ export function WorkbenchPage({ kind, initialDraft, onVideoDraftChange }: { kind
         if (!selectedModel || !models.includes(selectedModel)) return `请选择可用的${kindLabel}模型`;
         if (!isAiConfigReady(config, selectedModel)) return "当前模型配置不完整，请先完成模型设置";
         if (references.some((reference) => reference.uploading || reference.error || !reference.resourceId)) return "请等待素材上传完成，或移除上传失败的素材";
-        if (videoModelError) return videoModelError;
+        if (modelError) return modelError;
         if (submittedPrompt.length > promptMaxChars) return "描述超过当前模型支持的长度";
         const logicalModelId = logicalModelIDForConfig({ ...composerConfig, model: selectedModel });
         const channel = resolveModelChannel(config, selectedModel);
@@ -1398,9 +1410,9 @@ export function WorkbenchPage({ kind, initialDraft, onVideoDraftChange }: { kind
         const restore = async () => {
             const numbers = { image: 0, video: 0, audio: 0 };
             const restoredReferences = await Promise.all(
-                snapshot.references.map(async (reference, index): Promise<WorkbenchReference> => ({
+                snapshot.references.map(async (reference): Promise<WorkbenchReference> => ({
                     id: createClientUUID(),
-                    name: kind === "video" ? mediaLabel(reference.kind) + ++numbers[reference.kind] : `${mediaLabel(reference.kind)} ${index + 1}`,
+                    name: mediaLabel(reference.kind) + ++numbers[reference.kind],
                     kind: reference.kind,
                     resourceId: reference.resourceId,
                     previewUrl: (await resolveWorkbenchResourceURL(reference.resourceId, reference.kind === "image" ? "thumbnail" : "original").catch(() => null)) || "",
@@ -1409,11 +1421,11 @@ export function WorkbenchPage({ kind, initialDraft, onVideoDraftChange }: { kind
                     ...(reference.slotKey ? { slotKey: reference.slotKey } : {}),
                 })),
             );
-            if (kind === "video" && version !== editorVersion.current) {
-                message.info("视频草稿已更新，已保留当前编辑。");
+            if (version !== editorVersion.current) {
+                message.info(`${kindLabel}草稿已更新，已保留当前编辑。`);
                 return;
             }
-            if (kind === "video" && restoredReferences.some((ref) => !ref.previewUrl)) {
+            if (restoredReferences.some((ref) => !ref.previewUrl)) {
                 message.warning("部分素材暂时无法读取，当前草稿已保留，请稍后重试。");
                 return;
             }
@@ -1465,8 +1477,8 @@ export function WorkbenchPage({ kind, initialDraft, onVideoDraftChange }: { kind
             setMobileTab("compose");
             message.success("参数已载入创作面板，确认后点击生成");
         };
-        if (kind === "video" && differs && (prompt.trim() || references.length || tool)) {
-            modal.confirm({ title: "替换当前视频草稿？", content: "将载入这条历史记录的素材、脚本和生成设置。", okText: "载入历史记录", cancelText: "保留当前", onOk: restore });
+        if (differs && (prompt.trim() || references.length || tool)) {
+            modal.confirm({ title: `替换当前${kindLabel}草稿？`, content: kind === "image" ? "将载入这条历史记录的参考图、描述和生成设置。" : "将载入这条历史记录的素材、脚本和生成设置。", okText: "载入历史记录", cancelText: "保留当前", onOk: restore });
             return;
         }
         await restore();
@@ -1500,22 +1512,32 @@ export function WorkbenchPage({ kind, initialDraft, onVideoDraftChange }: { kind
         const { resourceId } = output;
         if (!resourceId) return;
         if (!referenceLimitFor("image")) {
-            message.warning("请在更多设置中选择支持参考图的模型。");
+            message.warning("请选择支持参考图的模型。");
             return;
         }
-        const previewUrl = await resolveWorkbenchResourceURL(resourceId, "thumbnail");
+        const version = editorVersion.current;
+        const previewUrl = await resolveWorkbenchResourceURL(resourceId, "thumbnail").catch(() => null);
+        if (version !== editorVersion.current) {
+            message.info("草稿已更新，请重新选择参考图。");
+            return;
+        }
         if (!previewUrl) {
             message.warning("这张图片暂时无法读取。");
             return;
         }
-        clearReferences();
-        chooseTool(null);
-        setPrompt("");
-        setPreset(null);
-        setPresetPending(null);
-        setReferences([{ id: createClientUUID(), name: "生成结果", kind: "image", resourceId, previewUrl, uploading: false, progress: 100 }]);
-        setViewer(null);
-        message.success("已添加参考图，说说你想改哪里。");
+        const apply = () => {
+            clearReferences();
+            chooseTool(null);
+            setPrompt("");
+            setPreset(null);
+            setPresetPending(null);
+            setReferences([{ id: createClientUUID(), name: "生成结果", kind: "image", resourceId, previewUrl, uploading: false, progress: 100 }]);
+            setViewer(null);
+            message.success("已添加参考图，说说你想改哪里。");
+        };
+        if (prompt.trim() || references.length || tool) {
+            modal.confirm({ title: "用这张图片开始新创作？", content: "将替换当前描述和参考图，原作品会保留在任务队列中。", okText: "用作参考图", cancelText: "保留当前", onOk: apply });
+        } else apply();
     };
 
     const makeVideo = (output: WorkbenchOutput) => {
@@ -1650,17 +1672,14 @@ export function WorkbenchPage({ kind, initialDraft, onVideoDraftChange }: { kind
               : Array.from({ length: Math.floor(((videoProfile.duration.max || 15) - (videoProfile.duration.min || 1)) / (videoProfile.duration.step || 1)) + 1 }, (_, index) => (videoProfile.duration.min || 1) + index * (videoProfile.duration.step || 1))
           ).map((value) => ({ value: String(value), label: `${value} 秒` }))
         : [];
-    const galleryCount = galleryBatches.reduce((sum, batch) => sum + batch.outputs.length, 0);
-    const formatLabel = workbenchRatioUsage(kind, ratio)?.label;
-    const formatSummary = ratio === "auto" ? "自动比例" : ratio === "adaptive" ? "跟随素材" : [formatLabel, ratio].filter(Boolean).join(" ");
-    const specSummary = selectedModel ? [ratio ? formatSummary : "", kind === "video" && videoProfile?.durationSupported !== false ? `${seconds} 秒` : "", `${requestedCount} ${unit}`].filter(Boolean).join(" · ") : "选择模型";
     const hasSpecIssue = Boolean(settingsError);
-    const queueCollapsed = mobileTab !== "queue" && (queuePreference ?? (kind === "image" || narrowDesktop));
+    const queueCollapsed = mobileTab !== "queue" && (queuePreference ?? narrowDesktop);
     const promptQuestion = kind === "image" ? (hasReferenceImage ? "想改哪里？" : "你想画什么？") : hasReferenceImage ? "想让画面怎么动？" : "描述一小段会发生的事";
 
     const handleInsertMention = (reference: WorkbenchReference) => {
         const label = promptReferences.find((item) => item.id === reference.id)?.label || reference.name;
         const token = `@${label} `;
+        setSelectedBatchKey(null);
         if (mentionActionsRef.current?.insertTextAtSelection(token)) return;
         setPrompt((current) => (current.trim() ? `${current.trimEnd()} ${token}` : token));
     };
@@ -1693,7 +1712,7 @@ export function WorkbenchPage({ kind, initialDraft, onVideoDraftChange }: { kind
     const confirmDeleteBatch = (batch: GalleryBatch, title: string) => {
         modal.confirm({
             title: `删除「${title}」的生成记录？`,
-            content: "这条记录会从「我的作品」和收藏中移除。已生成的素材文件会保留。",
+            content: "这条记录会从任务队列和收藏中移除。已生成的素材文件会保留。",
             okText: "删除记录",
             cancelText: "取消",
             okButtonProps: { danger: true },
@@ -1822,48 +1841,27 @@ export function WorkbenchPage({ kind, initialDraft, onVideoDraftChange }: { kind
         <p className="wb-muted-note">请先选择可用的{kindLabel}模型</p>
     );
 
-    const quickImageChips = useMemo(() => {
-        if (kind !== "image" || !imageProfile || imageProfile.size.parameter === "none") return [];
-        const declared = imageDeclaredSizePresets(imageProfile);
-        const allPresets = (declared.length ? declared : imageSizePresets(imageProfile)).filter((item) => imageTierAvailable(imageProfile, item.tier));
-        if (!allPresets.length) return [];
-        const tiers = [...new Set(allPresets.map((item) => item.tier))];
-        const resTier = imageProfile.resolution.supported ? tiers.find((t) => t === (imageResolution || "").toLowerCase()) : undefined;
-        const qualTier =
-            !imageProfile.resolution.supported && imageResolutionUsesQuality(imageProfile) ? tiers.find((t) => imageQualityForTier(imageProfile, t) === (quality || imageProfile.quality.default)) : tiers.find((t) => t === (quality || "").toLowerCase());
-        const activeTier = resTier || qualTier || tiers[0];
-        const tierPresets = allPresets.filter((item) => item.tier === activeTier);
-        if (!tierPresets.length) return [];
-        const preferredOrder = ["1:1", "3:4", "4:3", "16:9", "9:16"];
-        const sorted = [...tierPresets].sort((a, b) => {
-            const ai = preferredOrder.indexOf(a.ratio);
-            const bi = preferredOrder.indexOf(b.ratio);
-            return (ai === -1 ? 99 : ai) - (bi === -1 ? 99 : bi);
-        });
-        const activePreset = sorted.find((item) => imagePresetValue(imageProfile, item) === ratio);
-        const picked = sorted.slice(0, 4);
-        if (activePreset && !picked.some((item) => item.ratio === activePreset.ratio)) picked[picked.length - 1] = activePreset;
-        return picked.map((item) => {
-            const value = imagePresetValue(imageProfile, item);
-            return {
-                label: item.ratio,
-                active: value === ratio,
-                onSelect: () => {
-                    const nextQuality = imageProfile.resolution.supported ? undefined : imageProfile.size.parameter === "aspect_ratio" ? imageQualityForSelection(imageProfile, item.tier) : undefined;
-                    const nextResolution = imageProfile.resolution.supported ? imageProfile.resolution.values.find((val) => val.toLowerCase() === item.tier) || item.tier : undefined;
-                    updateImageSettings(value, nextQuality, nextResolution);
-                },
-            };
-        });
-    }, [imageProfile, imageResolution, kind, quality, ratio]);
-
-    const quickImageCounts = useMemo(() => {
-        if (kind !== "image" || batchLimit <= 1) return [];
-        const base = [1, 2, 4].filter((n) => n <= batchLimit);
-        if (requestedCount <= batchLimit && !base.includes(requestedCount)) base.push(requestedCount);
-        return base.sort((a, b) => a - b);
-    }, [batchLimit, kind, requestedCount]);
-
+    const imageSummary = useMemo(() => {
+        if (kind !== "image" || !imageProfile) return "";
+        // 有些模型用像素尺寸或画质表示分辨率，摘要须和尺寸面板选中的档位一致。
+        const usesQuality = imageResolutionUsesQuality(imageProfile);
+        const tier = imageProfile.resolution.supported
+            ? imageResolution
+            : usesQuality
+              ? imageResolutionTiers(imageProfile).find((value) => imageQualityForTier(imageProfile, value) === quality)
+              : imageProfile.size.parameter === "size"
+                ? imageSizePresets(imageProfile).find((item) => item.size === ratio)?.tier
+                : undefined;
+        return workbenchParameterSummary(
+            "image",
+            {
+                size: imageProfile.size.parameter !== "none" ? ratio : undefined,
+                imageResolution: tier,
+                quality: imageProfile.quality.supported && !usesQuality ? quality : undefined,
+            },
+            requestedCount,
+        ).join(" · ");
+    }, [imageProfile, imageResolution, kind, quality, ratio, requestedCount]);
     const videoSummary = [
         ratio === "adaptive" ? "自适应" : ratio,
         videoProfile?.resolutions.length ? (/^\d+$/.test(videoQuality) ? videoQuality + "p" : videoQuality) : "",
@@ -1872,6 +1870,7 @@ export function WorkbenchPage({ kind, initialDraft, onVideoDraftChange }: { kind
     ]
         .filter(Boolean)
         .join(" · ");
+    const specSummary = kind === "image" ? imageSummary : videoSummary;
     const changeModel = (value: string) => {
         updateConfig(kind === "image" ? "imageModel" : "videoModel", value);
         updateConfig("model", value);
@@ -1885,7 +1884,7 @@ export function WorkbenchPage({ kind, initialDraft, onVideoDraftChange }: { kind
     };
     const initialImages = references.flatMap(({ kind, resourceId, name, slotKey }) => {
         if (kind !== "image" || !resourceId) return [];
-        const source = videoSources.find((item) => slotKey === "__starter_" + item.key);
+        const source = referenceSources.find((item) => slotKey === "__starter_" + item.key);
         return [{ resourceId, name, ...(source?.media === "image" ? { role: source.label } : {}) }];
     });
     const incomingConflict = Boolean(director && (tool || (!sameSource && ((prompt.trim() && prompt.trim() !== director.prompt.trim()) || references.some((item, i) => item.kind !== "image" || item.resourceId !== director.images[i]?.resourceId)))));
@@ -1901,7 +1900,7 @@ export function WorkbenchPage({ kind, initialDraft, onVideoDraftChange }: { kind
             className="creation-model-picker wb-model-picker"
             showSelectedPrice={false}
             showOptionPrices
-            compactVideoLabel={kind === "video"}
+            compactLabel
             onChange={changeModel}
             placeholder={`选择${kindLabel}模型`}
         />
@@ -1922,36 +1921,20 @@ export function WorkbenchPage({ kind, initialDraft, onVideoDraftChange }: { kind
                 <div className="wb-mobile-tabs">
                     <SegmentedControl<"compose" | "stage" | "queue">
                         block
-                        ariaLabel={kind === "video" ? "切换创作、预览与任务队列" : "切换创作、结果与我的作品"}
+                        ariaLabel="切换创作、预览与任务队列"
                         value={mobileTab}
                         onChange={setMobileTab}
                         options={[
                             { value: "compose", label: "创作" },
-                            { value: "stage", label: kind === "video" ? "预览" : "结果" },
-                            { value: "queue", label: kind === "video" ? "任务队列" : galleryCount ? `我的作品 ${galleryCount}` : "我的作品" },
+                            { value: "stage", label: "预览" },
+                            { value: "queue", label: "任务队列" },
                         ]}
                     />
                 </div>
                 <aside className="wb-composer" aria-label={`${kindLabel}创作面板`} onPasteCapture={handlePaste}>
                     <header className="wb-composer-head">
                         <div className="wb-composer-head-left">
-                            {kind === "image" && features.imageWorkbenchEnabled && features.videoWorkbenchEnabled ? (
-                                <>
-                                    <h1 className="sr-only">AI 图片</h1>
-                                    <div className="wb-kind-switch" role="navigation" aria-label="切换工作台类型">
-                                        <button type="button" className={kind === "image" ? "is-active" : undefined} aria-current={kind === "image" ? "page" : undefined} onClick={() => kind !== "image" && navigate("/toolbox/image")}>
-                                            <ImagePlay />
-                                            <span>AI 图片</span>
-                                        </button>
-                                        <button type="button" onClick={() => navigate("/toolbox/video")}>
-                                            <Video />
-                                            <span>AI 视频</span>
-                                        </button>
-                                    </div>
-                                </>
-                            ) : (
-                                <h1 className="wb-composer-title">{kind === "image" ? "AI 图片" : "AI 视频"}</h1>
-                            )}
+                            <h1 className="wb-composer-title">AI {kindLabel}</h1>
                             {tool ? (
                                 <span className="wb-active-scene-pill" title={tool.name}>
                                     <button type="button" className="wb-active-scene-name" onClick={() => setLibraryOpen(true)}>
@@ -1984,8 +1967,14 @@ export function WorkbenchPage({ kind, initialDraft, onVideoDraftChange }: { kind
                                     type="button"
                                     className="wb-new-btn"
                                     onClick={() => {
-                                        if (kind === "video" && (references.length || prompt.trim())) {
-                                            modal.confirm({ title: "新建视频？", content: "将清空当前视频草稿。素材库和编导草稿会保留。", okText: "新建", cancelText: "取消", onOk: resetComposer });
+                                        if (references.length || prompt.trim() || tool) {
+                                            modal.confirm({
+                                                title: `新建${kindLabel}？`,
+                                                content: kind === "image" ? "将清空当前图片草稿，素材库和历史作品会保留。" : "将清空当前视频草稿。素材库和编导草稿会保留。",
+                                                okText: "新建",
+                                                cancelText: "取消",
+                                                onOk: resetComposer,
+                                            });
                                         } else resetComposer();
                                     }}
                                 >
@@ -2024,7 +2013,7 @@ export function WorkbenchPage({ kind, initialDraft, onVideoDraftChange }: { kind
                             }}
                             editor={
                                 <div className="wb-compose-editor">
-                                    <strong className={kind === "video" ? "sr-only" : "wb-compose-question"}>{promptQuestion}</strong>
+                                    <strong className="sr-only">{promptQuestion}</strong>
                                     <CanvasResourceMentionTextarea
                                         aria-label={promptQuestion}
                                         actionsRef={mentionActionsRef}
@@ -2039,7 +2028,13 @@ export function WorkbenchPage({ kind, initialDraft, onVideoDraftChange }: { kind
                                         onSubmit={() => void submit()}
                                         sendOnEnter={false}
                                         style={{ color: "var(--wb-ink)" }}
-                                        placeholder={kind === "image" ? (hasReferenceImage ? "例如：把背景换成草地，保留人物的样子" : "例如：画一只趴在窗台晒太阳的橘猫") : "输入视频脚本，用 @ 引用素材，或点击下方「智能编导」帮你写脚本"}
+                                        placeholder={
+                                            kind === "image"
+                                                ? hasReferenceImage
+                                                    ? "描述想修改的地方，用 @ 引用参考图。例如把 @图片1 的背景换成草地，保留人物的样子"
+                                                    : "描述你想要的画面，或点击下方「帮我写」。例如画一只趴在窗台晒太阳的橘猫"
+                                                : "输入视频脚本，用 @ 引用素材，或点击下方「智能编导」帮你写脚本"
+                                        }
                                         maxLength={promptMaxChars}
                                     />
                                 </div>
@@ -2062,7 +2057,7 @@ export function WorkbenchPage({ kind, initialDraft, onVideoDraftChange }: { kind
                                 onSwitchModel={replacement ? () => changeModel(replacement) : undefined}
                                 onApply={(items) => {
                                     const next = items.map((item, index) => {
-                                        const source = videoSources.find((source) => source.label === director.images[index]?.role);
+                                        const source = referenceSources.find((source) => source.label === director.images[index]?.role);
                                         return { ...item, id: createClientUUID(), progress: 100, uploading: false, ...(source ? { slotKey: "__starter_" + source.key } : {}) };
                                     });
                                     referencesRef.current.filter((item) => !retainedMedia.includes(item)).forEach(revokeReferencePreview);
@@ -2111,29 +2106,8 @@ export function WorkbenchPage({ kind, initialDraft, onVideoDraftChange }: { kind
                                 <span className="wb-capsule-kicker">模型</span>
                                 {modelSlot}
                             </div>
-                            {kind === "video" && selectedModel && <ComposerParamBar open={specOpen} onOpenChange={setSpecOpen} specSummary={videoSummary} hasSpecIssue={hasSpecIssue} specPopoverContent={specPopoverContent} />}
+                            {selectedModel && <ComposerParamBar kind={kind} open={specOpen} onOpenChange={setSpecOpen} specSummary={specSummary} hasSpecIssue={hasSpecIssue} specPopoverContent={specPopoverContent} />}
                         </div>
-                        {kind === "image" && selectedModel ? (
-                            <div className="wb-dock-quick-bar">
-                                <div className="wb-dock-quick-chips">
-                                    {quickImageChips.map((chip) => (
-                                        <button key={chip.label} type="button" className={cn("wb-dock-chip", chip.active && "is-active")} aria-pressed={chip.active} onClick={chip.onSelect}>
-                                            {chip.label}
-                                        </button>
-                                    ))}
-                                    {quickImageCounts.length ? (
-                                        <div className="wb-dock-count-group" role="group" aria-label="快速选择数量">
-                                            {quickImageCounts.map((num) => (
-                                                <button key={num} type="button" className={cn("wb-dock-chip", requestedCount === num && "is-active")} aria-pressed={requestedCount === num} onClick={() => setCount(num)}>
-                                                    {num}张
-                                                </button>
-                                            ))}
-                                        </div>
-                                    ) : null}
-                                </div>
-                                <ComposerParamBar compact specSummary={specSummary} hasSpecIssue={hasSpecIssue} specPopoverContent={specPopoverContent} />
-                            </div>
-                        ) : null}
                         <ComposerFooter
                             kind={kind}
                             count={requestedCount}
@@ -2152,23 +2126,20 @@ export function WorkbenchPage({ kind, initialDraft, onVideoDraftChange }: { kind
                     freeCreation={freeCreation?.kind === kind ? freeCreation : undefined}
                     stageTab={stageTab}
                     onStageTabChange={setStageTab}
-                    videoGuide={
-                        kind === "video"
-                            ? {
-                                  prompt,
-                                  references,
-                                  settings: videoSummary,
-                                  issue: disabledReason,
-                                  onAdd: availableMedia.length || tool?.inputContract?.slots.length ? () => setAssetPicker({}) : undefined,
-                                  onEdit: () => setExpandedEditorOpen(true),
-                                  onSettings: () => {
-                                      setMobileTab("compose");
-                                      setSpecOpen(true);
-                                  },
-                                  onDirector: openDirector,
-                              }
-                            : undefined
-                    }
+                    guide={{
+                        prompt,
+                        references,
+                        settings: selectedModel ? specSummary : "请先配置模型",
+                        count: requestedCount,
+                        issue: disabledReason,
+                        onAdd: guideSlot ? () => setAssetPicker({ slotKey: guideSlot.key }) : availableMedia.length && !tool?.inputContract?.slots.length ? () => setAssetPicker({}) : undefined,
+                        onEdit: () => setExpandedEditorOpen(true),
+                        onSettings: () => {
+                            setMobileTab("compose");
+                            setSpecOpen(Boolean(selectedModel));
+                        },
+                        onAssist: kind === "video" ? openDirector : () => setAiAssistOpen(true),
+                    }}
                     tools={tools}
                     selectedTool={tool}
                     directoryLoading={directoryLoading}
@@ -2272,7 +2243,7 @@ export function WorkbenchPage({ kind, initialDraft, onVideoDraftChange }: { kind
                 kind={kind}
                 tool={tool}
                 commerce={commerce}
-                references={references}
+                references={labeledReferences}
                 currentPrompt={prompt}
                 maxChars={promptMaxChars}
                 config={config}
@@ -2306,7 +2277,7 @@ export function WorkbenchPage({ kind, initialDraft, onVideoDraftChange }: { kind
                 kind={kind}
                 prompt={prompt}
                 maxChars={promptMaxChars}
-                references={references}
+                references={labeledReferences}
                 promptReferences={promptReferences}
                 onChange={(nextValue) => {
                     setPrompt(nextValue);

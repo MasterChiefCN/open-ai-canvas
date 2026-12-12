@@ -4,6 +4,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import type { GalleryActions, GalleryBatch } from "../src/pages/workbench/workbench-gallery";
+import { workbenchMentionIssue, workbenchReferenceLabels, reindexWorkbenchPrompt } from "../src/pages/workbench/workbench-input";
 import { WorkbenchQueue } from "../src/pages/workbench/workbench-queue";
 import { WorkbenchStage } from "../src/pages/workbench/workbench-stage";
 import { resolveWorkbenchAssistTextModel, stripPromptMarkdownFence, workbenchAssistInstructions, workbenchAssistOptions } from "../src/pages/workbench/workbench-prompt-assist";
@@ -104,7 +105,19 @@ describe("workbench-prompt-assist", () => {
     });
 });
 
+test("参考图同名也能按顺序引用，删除后不能误用下一张图片", () => {
+    const refs = ["first", "middle", "last"].map((id) => ({ id, name: "photo.png", kind: "image" as const }));
+    const kept = [refs[0], refs[2]];
+    expect(workbenchReferenceLabels(refs)).toEqual(["图片1", "图片2", "图片3"]);
+    const changed = reindexWorkbenchPrompt("保留 @图片1，把 @图片2 放到 @[node:last] 之前", refs, kept);
+    expect(changed).toBe("保留 @图片1，把 【已移除图片2】 放到 @图片2 之前");
+    expect(workbenchMentionIssue(changed, workbenchReferenceLabels(kept), "描述")).toContain("请在描述中删除或替换");
+    expect(workbenchMentionIssue("换成 @图片3", workbenchReferenceLabels(kept), "描述")).toContain("没有对应素材");
+    expect(workbenchMentionIssue("@图片1 和 @图片2", workbenchReferenceLabels(kept), "描述")).toBe("");
+});
+
 describe("workbench stage and visual queue defaults", () => {
+    const guide = { count: 1, prompt: "", references: [], settings: "", onEdit() {}, onSettings() {}, onAssist() {} };
     const noopActions: GalleryActions = {
         openOutput: () => {},
         download: () => {},
@@ -156,6 +169,7 @@ describe("workbench stage and visual queue defaults", () => {
         const multiBatch = makeBatch("image", 4);
         const multiHtml = renderToStaticMarkup(
             createElement(WorkbenchStage, {
+                guide,
                 kind: "image",
                 stageTab: "preview",
                 onStageTabChange: () => {},
@@ -185,6 +199,7 @@ describe("workbench stage and visual queue defaults", () => {
         const singleImageBatch = makeBatch("image", 1);
         const singleHtml = renderToStaticMarkup(
             createElement(WorkbenchStage, {
+                guide,
                 kind: "image",
                 stageTab: "preview",
                 onStageTabChange: () => {},
@@ -212,6 +227,7 @@ describe("workbench stage and visual queue defaults", () => {
         const videoBatch = makeBatch("video", 1);
         const videoHtml = renderToStaticMarkup(
             createElement(WorkbenchStage, {
+                guide,
                 kind: "video",
                 stageTab: "preview",
                 onStageTabChange: () => {},
@@ -236,7 +252,7 @@ describe("workbench stage and visual queue defaults", () => {
         expect(videoHtml).toContain('class="wb-stage-canvas" data-backdrop="darkroom"');
     });
 
-    test("queue renders 72px visual thumbnail rail when collapsed and 2-col visual grid without zero KPI blocks when expanded", () => {
+    test("image queue preserves thumbnail rail, progress, return to draft and batch editing", () => {
         const batch = makeBatch("image", 2);
         const collapsedHtml = renderToStaticMarkup(
             createElement(WorkbenchQueue, {
@@ -255,6 +271,7 @@ describe("workbench stage and visual queue defaults", () => {
                 favoriteKeys: new Set(),
                 onToggleFavorite: () => {},
                 onDeleteBatch: () => {},
+                onReuse: () => {},
                 hasActiveToolOrDraft: false,
                 draftTitle: "",
                 historyCapped: false,
@@ -280,13 +297,19 @@ describe("workbench stage and visual queue defaults", () => {
                 favoriteKeys: new Set(),
                 onToggleFavorite: () => {},
                 onDeleteBatch: () => {},
+                onReuse: () => {},
                 hasActiveToolOrDraft: false,
                 draftTitle: "",
                 historyCapped: false,
             }),
         );
         expect(expandedHtml).toContain("wb-queue-grid");
-        expect(expandedHtml).not.toContain("wb-queue-stats");
-        expect(expandedHtml).not.toContain("编辑中");
+        expect(expandedHtml).toContain("wb-queue-counts");
+        expect(expandedHtml).toContain("编辑中");
+        expect(expandedHtml).toContain('aria-label="再次编辑"');
+        expect(expandedHtml).toContain('aria-label="任务队列"');
+        expect(expandedHtml).toContain("×2");
+        expect(expandedHtml).toContain("已完成");
+        expect(expandedHtml).not.toContain("<video");
     });
 });

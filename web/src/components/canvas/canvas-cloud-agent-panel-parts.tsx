@@ -118,11 +118,20 @@ export const AgentLauncher = memo(function AgentLauncher({
         window.addEventListener("resize", resize);
         return () => window.removeEventListener("resize", resize);
     }, []);
-    const [collapsed, setCollapsed] = useState(readAgentLauncherCollapsed);
+    const pathname = workspacePagePath(useLocation().pathname);
+    const inWorkbench = pathname === "/toolbox/image" || pathname === "/toolbox/video";
+    // 大形象会遮住任务操作和手机预览。这里的临时展开不改变其他页面的偏好。
+    const [launcherCollapsed, setCollapsed] = useState(readAgentLauncherCollapsed);
+    const [workbenchCollapsed, setWorkbenchCollapsed] = useState(true);
+    const collapsed = inWorkbench ? workbenchCollapsed : launcherCollapsed;
     const toggleCollapsed = () => {
         const next = !collapsed;
-        setCollapsed(next);
         if (next) setReadyBundleURL("");
+        if (inWorkbench) {
+            setWorkbenchCollapsed(next);
+            return;
+        }
+        setCollapsed(next);
         try {
             if (next) localStorage.setItem(AGENT_LAUNCHER_COLLAPSED_KEY, "1");
             else localStorage.removeItem(AGENT_LAUNCHER_COLLAPSED_KEY);
@@ -136,7 +145,6 @@ export const AgentLauncher = memo(function AgentLauncher({
     const showBuiltinPoster = appearanceResolved && !collapsed && appearance.avatarType === "bundle" && !appearance.avatarBundleResourceId && (bundleManifestLoading || media);
     const aspectRatio = live ? 0.75 : bundleManifest ? bundleManifest.width / bundleManifest.height : appearance.avatarType === "bundle" ? 480 / 432 : 1;
     const largeAvatar = live || media || bundleManifestLoading;
-    const pathname = workspacePagePath(useLocation().pathname);
     const inCanvasEditor = Boolean(matchPath("/canvas/:id", pathname));
     // 正文距右边缘 20px，额外留出滚动条和拖动热区。
     const capsule = themeCapsule && !inCanvasEditor && !collapsed && viewport.width >= 640;

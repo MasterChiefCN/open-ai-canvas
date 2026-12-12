@@ -1,34 +1,34 @@
-/* 视频工作台使用独立的编辑区、预览和任务队列。 */
-.wb-shell[data-kind="video"] {
+/* 图片、视频工作台共用三栏布局和编辑区。 */
+.wb-shell {
     background: color-mix(in srgb, var(--wb-muted) 72%, var(--wb-page));
-    --video-pane: color-mix(in srgb, var(--wb-panel) 64%, var(--wb-muted));
+    --wb-pane: color-mix(in srgb, var(--wb-panel) 64%, var(--wb-muted));
 }
-.wb-shell[data-kind="video"] :is(.wb-composer, .wb-stage, .wb-queue) {
-    background: var(--video-pane);
+.wb-shell :is(.wb-composer, .wb-stage, .wb-queue) {
+    background: var(--wb-pane);
     border: 1px solid color-mix(in srgb, var(--wb-line) 60%, transparent);
     border-radius: var(--r-2xl);
 }
 @media (min-width: 1024px) {
-    .wb-page:has(.wb-shell[data-kind="video"]) {
+    .wb-page {
         container-type: inline-size;
     }
-    .wb-shell[data-kind="video"] {
+    .wb-shell {
         grid-template-columns: clamp(324px, 36cqw, 460px) minmax(0, 1fr) clamp(196px, 19cqw, 264px);
         gap: var(--space-3);
         padding: var(--space-3);
     }
-    .wb-shell[data-kind="video"][data-queue-collapsed="true"] {
+    .wb-shell[data-queue-collapsed="true"] {
         grid-template-columns: clamp(324px, 36cqw, 460px) minmax(0, 1fr) 66px;
     }
 }
-.wb-shell[data-kind="video"] .wb-composer-head {
+.wb-shell .wb-composer-head {
     padding: var(--space-3) var(--space-4);
 }
-.wb-shell[data-kind="video"] .wb-composer-title {
-    font-size: var(--fs-title, 18px);
+.wb-shell .wb-composer-title {
+    font-size: var(--fs-title);
     white-space: nowrap;
 }
-.wb-shell[data-kind="video"] .wb-unified-card {
+.wb-shell .wb-unified-card {
     background: var(--wb-panel);
     border-radius: var(--r-2xl);
     flex: 1 0 280px;
@@ -36,45 +36,48 @@
     gap: var(--space-2);
     padding: var(--space-3);
 }
-.wb-shell[data-kind="video"] .wb-composer-body {
+.wb-shell .wb-composer-body {
     container-type: inline-size;
     overscroll-behavior: contain;
     padding-top: 0;
 }
-.wb-video-assets {
+.wb-source-assets {
     padding-bottom: var(--space-2);
     border-bottom: 1px solid var(--wb-line);
 }
-.wb-video-assets .wb-unified-head {
+.wb-source-assets .wb-unified-head {
     margin-bottom: var(--space-2);
     color: var(--wb-ink);
     font-size: var(--fs-caption);
 }
-.wb-video-assets small,
-.wb-video-count {
+.wb-source-assets small,
+.wb-source-count {
     font-weight: 400;
     color: var(--wb-ink-3);
     font-size: var(--fs-label);
     font-variant-numeric: tabular-nums;
 }
-.wb-video-count {
+.wb-source-count {
     margin-left: auto;
 }
-.wb-video-assets .wb-ref-strip {
-    --video-tile: clamp(48px, calc((100cqw - 56px) / 5), 78px);
+.wb-source-assets .wb-ref-strip {
+    --wb-source-tile: clamp(48px, calc((100cqw - 56px) / 5), 78px);
     gap: var(--space-2);
     scroll-snap-type: x proximity;
     overscroll-behavior-x: contain;
 }
-.wb-video-add,
-.wb-video-reference {
-    width: var(--video-tile);
+.wb-shell[data-kind="image"] .wb-source-assets .wb-ref-strip {
+    --wb-source-tile: clamp(48px, calc((100cqw - 48px) / 4), 88px);
+}
+.wb-source-add,
+.wb-source-reference {
+    width: var(--wb-source-tile);
     aspect-ratio: 1;
     position: relative;
     flex: none;
     scroll-snap-align: start;
 }
-.wb-video-add {
+.wb-source-add {
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -87,23 +90,23 @@
     overflow: hidden;
     cursor: pointer;
 }
-.wb-video-add img {
+.wb-source-add img {
     position: absolute;
     inset: 0;
     width: 100%;
     height: 100%;
     object-fit: cover;
 }
-.wb-video-add:has(img) {
+.wb-source-add:has(img) {
     justify-content: flex-end;
 }
-.wb-video-add svg {
+.wb-source-add svg {
     width: 36%;
     height: 36%;
     margin-top: var(--space-1);
     color: var(--wb-ink-3);
 }
-.wb-video-add span {
+.wb-source-add span {
     position: relative;
     width: 100%;
     color: var(--wb-ink);
@@ -111,30 +114,30 @@
     font-size: clamp(10px, 3.1cqw, 12px);
     white-space: nowrap;
 }
-.wb-video-add img + span {
+.wb-source-add img + span {
     background: color-mix(in srgb, var(--wb-panel) 88%, transparent);
 }
-.wb-video-add:hover {
+.wb-source-add:hover {
     border-color: var(--user-accent);
     color: var(--user-accent);
 }
-.wb-video-reference .wb-ref.is-slot-tile {
+.wb-source-reference .wb-ref.is-slot-tile {
     height: 100%;
     width: 100%;
 }
-.wb-video-reference .wb-ref-tag {
+.wb-source-reference .wb-ref-tag {
     top: 3px;
     bottom: auto;
     left: 3px;
     padding: 1px 5px;
 }
-.wb-video-reference .wb-ref-remove {
+.wb-source-reference .wb-ref-remove {
     z-index: 2;
 }
-.wb-video-reference:is(:hover, :focus-within) .wb-ref-remove {
+.wb-source-reference:is(:hover, :focus-within) .wb-ref-remove {
     opacity: 1;
 }
-.wb-video-mention {
+.wb-source-mention {
     position: absolute;
     inset: 0;
     border: 0;
@@ -143,50 +146,50 @@
     cursor: pointer;
     background: transparent;
 }
-.wb-video-mention:hover {
+.wb-source-mention:hover {
     box-shadow: inset 0 0 0 2px var(--user-accent);
 }
-.wb-shell[data-kind="video"] .wb-unified-prompt {
+.wb-shell .wb-unified-prompt {
     flex: 1 1 auto;
     min-height: 138px;
 }
-.wb-shell[data-kind="video"] .wb-compose-editor {
+.wb-shell .wb-compose-editor {
     min-height: 76px;
 }
-.wb-shell[data-kind="video"] .wb-prompt-editor {
+.wb-shell .wb-prompt-editor {
     min-height: 76px;
     flex: 1 1 0;
 }
-.wb-shell[data-kind="video"] .wb-prompt-input {
+.wb-shell .wb-prompt-input {
     overflow-y: auto;
     min-height: 76px;
     line-height: 1.8;
     scrollbar-width: thin;
     overscroll-behavior: contain;
 }
-.wb-shell[data-kind="video"] .wb-unified-prompt-bar {
+.wb-shell .wb-unified-prompt-bar {
     gap: var(--space-1);
     justify-content: flex-start;
 }
-.wb-shell[data-kind="video"] .wb-unified-tools {
+.wb-shell .wb-unified-tools {
     margin-left: auto;
 }
-.wb-shell[data-kind="video"] .wb-ai-inline-btn {
+.wb-shell .wb-ai-inline-btn {
     color: var(--user-accent);
     border: 1px solid color-mix(in srgb, var(--user-accent) 18%, var(--wb-line));
     background: color-mix(in srgb, var(--user-accent) 6%, var(--wb-panel));
     padding: 6px 10px;
 }
-.wb-shell[data-kind="video"] .wb-ai-inline-btn:hover {
+.wb-shell .wb-ai-inline-btn:hover {
     background: var(--wb-selected-bg);
 }
-.wb-shell[data-kind="video"] .wb-composer-dock {
+.wb-shell .wb-composer-dock {
     background: transparent;
     grid-template-columns: minmax(0, 1fr);
     padding-top: 0;
     border-top: 0;
 }
-.wb-shell[data-kind="video"] .wb-settings-row {
+.wb-shell .wb-settings-row {
     display: grid;
     gap: var(--space-2);
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -194,34 +197,34 @@
 .wb-settings-row .wb-dock-model:only-child {
     grid-column: 1/-1;
 }
-.wb-shell[data-kind="video"] :is(.wb-dock-model, .wb-capsule-spec) {
+.wb-shell :is(.wb-dock-model, .wb-capsule-spec) {
     background: var(--wb-panel);
     min-height: 52px;
     position: relative;
     gap: 2px;
     padding: 6px 10px;
 }
-.wb-shell[data-kind="video"] .wb-capsule-spec {
+.wb-shell .wb-capsule-spec {
     flex-direction: column;
     align-items: stretch;
     justify-content: center;
     padding-right: 26px;
 }
-.wb-shell[data-kind="video"] .wb-capsule-spec strong {
+.wb-shell .wb-capsule-spec > strong {
     flex: none;
     line-height: 24px;
     font-weight: 500;
 }
-.wb-shell[data-kind="video"] .wb-capsule-spec-icon {
+.wb-shell .wb-capsule-spec-icon {
     position: absolute;
     right: 9px;
     top: 50%;
     transform: translateY(-50%);
 }
-.wb-shell[data-kind="video"] :is(.wb-dock-model, .wb-capsule-spec):hover {
+.wb-shell :is(.wb-dock-model, .wb-capsule-spec):hover {
     background: var(--wb-hover);
 }
-.wb-shell[data-kind="video"] .wb-submit.is-full {
+.wb-shell .wb-submit.is-full {
     min-height: 44px;
 }
 .wb-director-status {
@@ -252,33 +255,33 @@
     z-index: var(--z-modal, 1000);
 }
 @container (max-width: 304px) {
-    .wb-video-count {
+    .wb-source-count {
         display: none;
     }
 }
 @media (max-width: 430px) {
-    .wb-shell[data-kind="video"] :is(.wb-composer-head, .wb-composer-body, .wb-composer-dock) {
+    .wb-shell :is(.wb-composer-head, .wb-composer-body, .wb-composer-dock) {
         padding-inline: var(--space-2);
     }
-    .wb-shell[data-kind="video"] .wb-settings-row {
+    .wb-shell .wb-settings-row {
         gap: var(--space-1);
     }
-    .wb-shell[data-kind="video"] .wb-composer-dock {
+    .wb-shell .wb-composer-dock {
         max-height: 50dvh;
         overflow-y: auto;
     }
 }
 @media (max-height: 550px) {
-    .wb-shell[data-kind="video"] .wb-composer {
+    .wb-shell .wb-composer {
         overflow-y: auto;
     }
-    .wb-shell[data-kind="video"] .wb-composer-body {
+    .wb-shell .wb-composer-body {
         min-height: 185px;
     }
-    .wb-shell[data-kind="video"] .wb-composer-dock {
+    .wb-shell .wb-composer-dock {
         position: sticky;
         bottom: 0;
-        background: var(--video-pane);
+        background: var(--wb-pane);
         z-index: 12;
     }
 }
