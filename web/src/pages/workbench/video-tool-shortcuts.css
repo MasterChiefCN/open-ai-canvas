@@ -1,0 +1,106 @@
+/* 首页视频工具快捷胶囊（对齐 BoostMax 更多创作工具 3 列轻量胶囊） */
+.vp-shortcuts-nav {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-3);
+    width: min(1180px, 100%);
+    margin: var(--space-4) auto 0;
+}
+
+@media (max-width: 639px) {
+    .vp-shortcuts-nav {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+.vp-shortcut-pill {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-width: 0;
+    padding: var(--space-3);
+    border: 1px solid var(--user-border);
+    border-radius: var(--r-xl);
+    background: var(--user-surface);
+    color: var(--user-ink);
+    text-align: left;
+    transition:
+        background-color var(--user-motion),
+        border-color var(--user-motion),
+        transform var(--user-motion);
+}
+
+.vp-shortcut-pill:hover {
+    border-color: var(--user-border-strong);
+    background: var(--user-surface-muted);
+    transform: translateY(-1px);
+}
+
+.vp-shortcut-icon {
+    --vp-tone: var(--user-accent);
+    display: grid;
+    flex: 0 0 auto;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border-radius: var(--r-md);
+    background: color-mix(in srgb, var(--vp-tone) 12%, var(--user-surface));
+    color: var(--vp-tone);
+}
+
+.vp-shortcut-icon[data-tone="subtitle_erase"] {
+    --vp-tone: var(--product-accent-blue);
+}
+
+.vp-shortcut-icon[data-tone="watermark_remove"] {
+    --vp-tone: var(--product-accent-green);
+}
+
+.vp-shortcut-icon[data-tone="enhance"] {
+    --vp-tone: var(--product-accent-orange);
+}
+
+.vp-shortcut-icon svg {
+    width: 18px;
+    height: 18px;
+    stroke-width: 1.85;
+}
+
+.vp-shortcut-copy {
+    display: grid;
+    flex: 1 1 auto;
+    min-width: 0;
+    gap: 1px;
+}
+
+.vp-shortcut-copy strong {
+    overflow: hidden;
+    color: var(--user-ink);
+    font-size: var(--fs-ui);
+    font-weight: 600;
+    line-height: 1.35;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.vp-shortcut-copy span {
+    overflow: hidden;
+    color: var(--user-ink-muted);
+    font-size: var(--fs-caption);
+    line-height: 1.35;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.vp-shortcut-arrow {
+    flex: 0 0 auto;
+    width: 14px;
+    height: 14px;
+    color: var(--user-ink-soft);
+    transition: transform var(--user-motion), color var(--user-motion);
+}
+
+.vp-shortcut-pill:hover .vp-shortcut-arrow {
+    color: var(--user-ink);
+    transform: translateX(2px);
+}
