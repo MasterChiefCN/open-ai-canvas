@@ -39,10 +39,12 @@ var errMediaProbeUnavailable = errors.New("媒体探测依赖未安装（需要 
 // mediaProbeInfo 是 ffprobe 对一个本地媒体文件的探测结果。没有视频流（纯音频）时宽高为 0；
 // Tags 是容器级（format）标签，键保持 ffprobe 输出的原样大小写。
 type mediaProbeInfo struct {
-	Width      int
-	Height     int
-	DurationMs int64
-	Tags       map[string]string
+	Width           int
+	Height          int
+	DurationMs      int64
+	VideoDurationMs int64
+	FPS             float64
+	Tags            map[string]string
 }
 
 func mediaProbeAvailable() bool {
@@ -66,7 +68,7 @@ func probeMediaFile(ctx context.Context, path string) (mediaProbeInfo, error) {
 	defer cancel()
 	output, err := hideCommandWindow(exec.CommandContext(ctx, bin,
 		"-v", "error", "-select_streams", "v:0",
-		"-show_entries", "stream=width,height:stream_side_data_list:format=duration:format_tags",
+		"-show_entries", "stream=width,height,avg_frame_rate,duration,duration_ts,time_base:stream_side_data_list:format=duration:format_tags",
 		"-of", "json", path)).Output()
 	if err != nil {
 		return mediaProbeInfo{}, fmt.Errorf("媒体探测失败：%w", err)
@@ -79,8 +81,12 @@ func probeMediaFile(ctx context.Context, path string) (mediaProbeInfo, error) {
 func parseMediaProbeOutput(raw []byte) (mediaProbeInfo, error) {
 	var document struct {
 		Streams []struct {
-			Width        int `json:"width"`
-			Height       int `json:"height"`
+			Width        int    `json:"width"`
+			FPS          string `json:"avg_frame_rate"`
+			Duration     string `json:"duration"`
+			DurationTS   int64  `json:"duration_ts"`
+			TimeBase     string `json:"time_base"`
+			Height       int    `json:"height"`
 			SideDataList []struct {
 				Rotation *float64 `json:"rotation"`
 			} `json:"side_data_list"`
@@ -96,6 +102,24 @@ func parseMediaProbeOutput(raw []byte) (mediaProbeInfo, error) {
 	info := mediaProbeInfo{Tags: document.Format.Tags}
 	if len(document.Streams) > 0 {
 		stream := document.Streams[0]
+		if n, d, found := strings.Cut(stream.FPS, "/"); found {
+			num, _ := strconv.ParseUint(n, 10, 32)
+			den, _ := strconv.ParseUint(d, 10, 32)
+			if den > 0 {
+				info.FPS = float64(num) / float64(den)
+			}
+		}
+		if sec, err := strconv.ParseFloat(stream.Duration, 64); err == nil && sec > 0 && sec < 1e9 {
+			info.VideoDurationMs = int64(math.Ceil(sec * 1000))
+		}
+		// 优先用时基计算，避免 ffprobe 的十进制秒舍入影响计费秒数。
+		if n, d, ok := strings.Cut(stream.TimeBase, "/"); ok && stream.DurationTS > 0 {
+			num, _ := strconv.ParseInt(n, 10, 32)
+			den, _ := strconv.ParseInt(d, 10, 32)
+			if num > 0 && den > 0 && stream.DurationTS <= (math.MaxInt64-den)/(num*1000) {
+				info.VideoDurationMs = (stream.DurationTS*num*1000 + den - 1) / den
+			}
+		}
 		if stream.Width > 0 && stream.Height > 0 && stream.Width <= mediaProbeMaxDimension && stream.Height <= mediaProbeMaxDimension {
 			info.Width, info.Height = stream.Width, stream.Height
 			for _, side := range stream.SideDataList {

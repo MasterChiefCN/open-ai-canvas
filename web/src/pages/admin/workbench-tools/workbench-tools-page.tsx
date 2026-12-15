@@ -2,6 +2,7 @@ import { createClientUUID } from "@/lib/client-id";
 import { builtinWorkbenchCover, builtinWorkbenchCovers, builtinWorkbenchCoverUrl } from "@/lib/workbench-covers";
 import { App, Button, Form, Input, InputNumber, Select, Switch, Upload } from "antd";
 import { AdminModal } from "@/pages/admin/ui/overlays";
+import { VideoToolsPanel } from "./video-tools-panel";
 import { AdminFieldTag, AdminRecordCell } from "@/pages/admin/ui/record";
 import type { ColumnsType } from "antd/es/table";
 import { CloudUpload, Edit3, Plus, RefreshCw, Search, Trash2, Shapes } from "lucide-react";
@@ -248,6 +249,7 @@ function SlotEditor({
 export default function WorkbenchToolsPage() {
     const { message } = App.useApp();
     const [kind, setKind] = useState<WorkbenchKind>("image");
+    const [videoTools, setVideoTools] = useState(false);
     const [tools, setTools] = useState<WorkbenchTool[]>([]);
     const [loading, setLoading] = useState(true);
     const [query, setQuery] = useState("");
@@ -422,36 +424,45 @@ export default function WorkbenchToolsPage() {
 
     return (
         <AdminPageFrame
-            title="工作台工具"
-            description="管理生图与视频的工具、场景输入和示例素材"
+            title={videoTools ? "工作台工具 · 视频处理" : "工作台工具"}
+            description={videoTools ? "按工具绑定系统模型，独立控制版本与首页展示" : "管理生图与视频的工具、场景输入和示例素材"}
             scroll
             actions={
-                <Button type="primary" icon={<Plus className="size-4" />} onClick={() => void openEditor()}>
-                    新建工具
-                </Button>
+                <div className="flex gap-2">
+                    <Button onClick={() => setVideoTools(!videoTools)}>{videoTools ? "返回生成工具" : "视频处理"}</Button>
+                    {!videoTools && (
+                        <Button type="primary" icon={<Plus className="size-4" />} onClick={() => void openEditor()}>
+                            新建工具
+                        </Button>
+                    )}
+                </div>
             }
         >
-            <div className="admin-workbench-tools">
-                <div className="admin-workbench-tools-toolbar">
-                    <Select
-                        aria-label="工作台类型"
-                        value={kind}
-                        onChange={setKind}
-                        options={[
-                            { label: "图片生成", value: "image" },
-                            { label: "视频生成", value: "video" },
-                        ]}
+            {videoTools ? (
+                <VideoToolsPanel />
+            ) : (
+                <div className="admin-workbench-tools">
+                    <div className="admin-workbench-tools-toolbar">
+                        <Select
+                            aria-label="工作台类型"
+                            value={kind}
+                            onChange={setKind}
+                            options={[
+                                { label: "图片生成", value: "image" },
+                                { label: "视频生成", value: "video" },
+                            ]}
+                        />
+                        <Input aria-label="搜索工作台工具" prefix={<Search className="size-4" />} placeholder="搜索名称或说明" value={query} onChange={(event) => setQuery(event.target.value)} allowClear />
+                        <Button icon={<RefreshCw className="size-4" />} loading={loading} onClick={() => void reload()}>
+                            刷新
+                        </Button>
+                    </div>
+                    <AdminDataTable
+                        table={{ className: "app-data-table", rowKey: "id", loading, pagination: false, columns, dataSource: visibleTools, tableLayout: "fixed", scroll: { x: 900 } }}
+                        empty={<div className="admin-workbench-tools-empty">当前类型还没有工具，使用“新建工具”创建首个目录项。</div>}
                     />
-                    <Input aria-label="搜索工作台工具" prefix={<Search className="size-4" />} placeholder="搜索名称或说明" value={query} onChange={(event) => setQuery(event.target.value)} allowClear />
-                    <Button icon={<RefreshCw className="size-4" />} loading={loading} onClick={() => void reload()}>
-                        刷新
-                    </Button>
                 </div>
-                <AdminDataTable
-                    table={{ className: "app-data-table", rowKey: "id", loading, pagination: false, columns, dataSource: visibleTools, tableLayout: "fixed", scroll: { x: 900 } }}
-                    empty={<div className="admin-workbench-tools-empty">当前类型还没有工具，使用“新建工具”创建首个目录项。</div>}
-                />
-            </div>
+            )}
             <AdminModal
                 title="自由创作封面"
                 open={editorOpen && Boolean(draft.freeCreation)}

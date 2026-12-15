@@ -400,7 +400,7 @@ func (r *Repository) Tasks(userID string, limit int, projectID string, activeOnl
 	return r.TasksWithWorkbenchKind(userID, limit, projectID, activeOnly, "")
 }
 
-func (r *Repository) TasksWithWorkbenchKind(userID string, limit int, projectID string, activeOnly bool, workbenchKind string) ([]model.Task, error) {
+func (r *Repository) TasksWithWorkbenchKind(userID string, limit int, projectID string, activeOnly bool, workbenchKind string, operations ...string) ([]model.Task, error) {
 	var tasks []model.Task
 	if limit <= 0 || limit > 100 {
 		limit = 50
@@ -415,6 +415,13 @@ func (r *Repository) TasksWithWorkbenchKind(userID string, limit int, projectID 
 	}
 	if workbenchKind != "" {
 		query = workbenchTaskKind(query, workbenchKind).Where("workbench_history_deleted_at IS NULL")
+		if workbenchKind == "video" {
+			if len(operations) > 0 && operations[0] != "" {
+				query = query.Where("operation = ?", operations[0])
+			} else {
+				query = query.Where("operation IS NULL OR operation NOT IN ?", []string{"subtitle_erase", "watermark_remove", "enhance"})
+			}
+		}
 	}
 	err := query.Order("created_at desc").Limit(limit).Find(&tasks).Error
 	return tasks, err

@@ -168,6 +168,7 @@ type VideoProcessingConfig struct {
 	FPSPolicy        string `json:"fpsPolicy"`
 	FPSOptions       []int  `json:"fpsOptions,omitempty"`
 	MaxSourceSeconds int    `json:"maxSourceSeconds,omitempty"`
+	WorkbenchOnly    bool   `json:"workbenchOnly,omitempty"`
 }
 
 type VideoScreenSpecConfig struct {
@@ -350,6 +351,12 @@ func NormalizeModelCapabilityConfigForModel(capability string, protocol string, 
 	}
 	// 已保存和提交的能力由管理员决定；型号建议只用于构造默认配置。
 	video := input.Video
+	// 工具的操作、引用数和时长硬上限由协议决定，不能套用其它视频模型的参数模板。
+	if videoToolOperation(protocol) != "" {
+		video = DefaultModelCapabilityConfigForModel(protocol, modelName).Video
+	} else if video.Processing != nil && video.Processing.WorkbenchOnly {
+		return nil, BadAuthRequest("该模型不能使用工作台专用处理参数")
+	}
 	if strings.TrimSpace(protocol) == "autodl-comfyui" {
 		var err error
 		video, err = normalizeAutoDLVideoScreenSpec(video, modelName)
@@ -652,7 +659,7 @@ func CapabilitySpecFromModelCapabilityConfig(config *ModelCapabilityConfig, capa
 		if video.Processing != nil {
 			// 处理类模型的 videoSeconds 是服务端测得的源时长，fpsBand 只用于价格档选择。
 			spec.Options["videoSeconds"] = numericRange(1, float64(videoProcessingMaxSourceSeconds(video)), 1)
-			if video.DefaultOperation != VideoProcessingOperationDepth {
+			if video.DefaultOperation == VideoProcessingOperationEnhance {
 				spec.Options["fpsBand"] = anyValues(videoProcessingFPSBands)
 			}
 		} else if videoDurationSupported(video) {

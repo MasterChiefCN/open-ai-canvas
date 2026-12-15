@@ -73,6 +73,9 @@ export const deDE: Messages = {
             tasks: "Verlauf",
         },
         pageTitles: {
+            videoSubtitleErase: "Untertitel entfernen",
+            videoWatermarkRemove: "Wasserzeichen entfernen",
+            videoQualityEnhance: "Video verbessern",
             home: "Erstellen",
             projects: "Kurzserien",
             canvas: "Freier Canvas",

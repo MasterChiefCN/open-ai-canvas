@@ -13,6 +13,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -493,6 +494,10 @@ func publishSettingsKey(path string, key []byte, link func(string, string) error
 		if err := fallback.Close(); err != nil {
 			return err
 		}
+	}
+	// Windows 不支持对只读目录句柄执行 FlushFileBuffers。文件内容已在发布前同步。
+	if runtime.GOOS == "windows" {
+		return nil
 	}
 	// Persist the published name, not only the inode's contents.
 	dir, err := os.Open(filepath.Dir(path))

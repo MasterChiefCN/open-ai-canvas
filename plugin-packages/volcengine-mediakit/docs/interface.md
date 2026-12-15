@@ -1,8 +1,20 @@
-# 火山 MediaKit 视频画质增强工具接口字段
+# 火山 MediaKit 视频处理工具接口字段
 
 这是视频处理协议，不是视频生成模型。它接收已有视频并输出增强后的视频，Provider 类型为 `processing`。
 
-## 视频画质增强
+## 首页视频处理
+
+四个协议仅供系统渠道使用，沿用下方的鉴权、异步查询和结果回存。由服务端解析 `request.videos[0]` 和对应 provider 的选项，`client_token` 沿用任务幂等键。不要向插件传入未经校验的客户端参数。
+
+| 操作 | 创建路径 | 参数 |
+| --- | --- | --- |
+| [去字幕](https://docs.volcengine.com/docs/intelligent-processing/erase-video-subtitle-pro?lang=zh) | `/api/v1/tools/erase-video-subtitle-pro` | `model_version=v5`、`mode=Text`，`regions` 映射到 `erase_ratio_location`，单框 |
+| [去水印](https://docs.volcengine.com/docs/intelligent-processing/submit-smart-erase-task-api?lang=zh) | `/api/v1/tools/erase-video-vlm` | `presets=["watermark"]`、`mode=manual`，`regions` 映射到 `erase_hint_rules`，需开通 IMP 授权 |
+| [场景增强](https://docs.volcengine.com/docs/intelligent-processing/enhance-video?lang=zh) | `/api/v1/tools/enhance-video` | `tool_version` 由协议固定为 `standard` 或 `professional`，`scene` 支持 aigc、short_series、ugc、old_film。`resolution` 为 720p、1080p、2k、4k，保持原帧率时省略 `fps` |
+
+区域按旋转校正后的完整画面归一化，包含 top_left_x、top_left_y、bottom_right_x、bottom_right_y。擦除最长 30 秒，超过 2048 长边会生成等比缩放副本。增强最长 300 秒，短边 360–1440，长边不超过 2560。
+
+## 画布生成式画质增强
 
 - Provider ID：`volcengine-mediakit-enhance-video`，`kind: processing`，能力 `video`。
 - 默认 Base URL：`https://mediakit.cn-beijing.volces.com`。
@@ -39,10 +51,10 @@
 {
   "apiVersion": "yingce.plugin/v2",
   "id": "volcengine-mediakit",
-  "name": "火山 MediaKit 视频画质增强工具",
-  "version": "1.0.1",
+  "name": "火山 MediaKit 视频处理工具",
+  "version": "1.1.0",
   "author": "Volcengine / 影策",
-  "description": "火山 MediaKit 视频处理工具，用于画质增强，不是视频生成模型；支持 720p、1080p、2K、4K 目标分辨率。",
+  "description": "火山 MediaKit 视频去字幕、去水印、标准与专业画质增强，保留画布生成式增强。",
   "permissions": [
     "generation.run",
     "media.read"
@@ -244,6 +256,602 @@
           ],
           "resultEphemeral": true
         }
+      },
+      {
+        "id": "volcengine-mediakit-subtitle-erase",
+        "label": "火山 MediaKit 视频去字幕",
+        "kind": "processing",
+        "capabilities": [
+          "video"
+        ],
+        "scopes": [
+          "admin.system-channel"
+        ],
+        "baseUrl": "https://mediakit.cn-beijing.volces.com",
+        "requiresPublicMediaUrls": true,
+        "auth": {
+          "type": "bearer",
+          "field": "apiKey"
+        },
+        "parameters": [
+          {
+            "name": "videos",
+            "type": "media[]",
+            "required": true,
+            "mapping": "video_url",
+            "description": "源视频，最长 30 秒，长边不超过 2048。"
+          },
+          {
+            "name": "providerOptions",
+            "type": "object",
+            "required": false,
+            "mapping": "regions",
+            "description": "归一化矩形数组，去字幕限一个，去水印最多 20 个。"
+          }
+        ],
+        "validations": [
+          {
+            "assert": {
+              "$gt": [
+                {
+                  "$len": {
+                    "$ref": "request.videos"
+                  }
+                },
+                0
+              ]
+            },
+            "message": "请选择源视频"
+          }
+        ],
+        "create": {
+          "method": "POST",
+          "path": "/api/v1/tools/erase-video-subtitle-pro",
+          "contentType": "application/json",
+          "body": {
+            "video_url": {
+              "$first": {
+                "$map": {
+                  "from": {
+                    "$ref": "request.videos"
+                  },
+                  "as": "media",
+                  "in": {
+                    "$ref": "media.value"
+                  }
+                }
+              }
+            },
+            "client_token": {
+              "$omitEmpty": {
+                "$ref": "request.extra.idempotencyKey"
+              }
+            },
+            "model_version": "v5",
+            "mode": "Text",
+            "erase_ratio_location": {
+              "$ref": "request.providerOptions.volcengine-mediakit-subtitle-erase.regions"
+            }
+          }
+        },
+        "poll": {
+          "method": "GET",
+          "path": "/api/v1/tasks/{{taskId}}"
+        },
+        "response": {
+          "taskId": {
+            "$coalesce": [
+              {
+                "$ref": "response.task_id"
+              },
+              {
+                "$ref": "taskId"
+              }
+            ]
+          },
+          "status": {
+            "$coalesce": [
+              {
+                "$ref": "response.status"
+              },
+              "pending"
+            ]
+          },
+          "message": {
+            "$coalesce": [
+              {
+                "$ref": "response.error.message"
+              },
+              {
+                "$ref": "response.error.code"
+              }
+            ]
+          },
+          "videos": {
+            "$ref": "response.result.video_url"
+          },
+          "usage": {
+            "$omitEmpty": {
+              "outputDurationSeconds": {
+                "$ref": "response.result.duration"
+              },
+              "outputResolution": {
+                "$ref": "response.result.resolution"
+              },
+              "outputFps": {
+                "$ref": "response.result.fps"
+              }
+            }
+          },
+          "errorPaths": [
+            "error.code"
+          ],
+          "resultEphemeral": true
+        },
+        "detachedPolling": true,
+        "idempotentCreate": true
+      },
+      {
+        "id": "volcengine-mediakit-watermark-remove",
+        "label": "火山 MediaKit 视频去水印",
+        "kind": "processing",
+        "capabilities": [
+          "video"
+        ],
+        "scopes": [
+          "admin.system-channel"
+        ],
+        "baseUrl": "https://mediakit.cn-beijing.volces.com",
+        "requiresPublicMediaUrls": true,
+        "auth": {
+          "type": "bearer",
+          "field": "apiKey"
+        },
+        "parameters": [
+          {
+            "name": "videos",
+            "type": "media[]",
+            "required": true,
+            "mapping": "video_url",
+            "description": "源视频，最长 30 秒，长边不超过 2048。"
+          },
+          {
+            "name": "providerOptions",
+            "type": "object",
+            "required": false,
+            "mapping": "regions",
+            "description": "归一化矩形数组，去字幕限一个，去水印最多 20 个。"
+          }
+        ],
+        "validations": [
+          {
+            "assert": {
+              "$gt": [
+                {
+                  "$len": {
+                    "$ref": "request.videos"
+                  }
+                },
+                0
+              ]
+            },
+            "message": "请选择源视频"
+          }
+        ],
+        "create": {
+          "method": "POST",
+          "path": "/api/v1/tools/erase-video-vlm",
+          "contentType": "application/json",
+          "body": {
+            "video_url": {
+              "$first": {
+                "$map": {
+                  "from": {
+                    "$ref": "request.videos"
+                  },
+                  "as": "media",
+                  "in": {
+                    "$ref": "media.value"
+                  }
+                }
+              }
+            },
+            "client_token": {
+              "$omitEmpty": {
+                "$ref": "request.extra.idempotencyKey"
+              }
+            },
+            "presets": [
+              "watermark"
+            ],
+            "mode": "manual",
+            "erase_hint_rules": {
+              "$ref": "request.providerOptions.volcengine-mediakit-watermark-remove.regions"
+            }
+          }
+        },
+        "poll": {
+          "method": "GET",
+          "path": "/api/v1/tasks/{{taskId}}"
+        },
+        "response": {
+          "taskId": {
+            "$coalesce": [
+              {
+                "$ref": "response.task_id"
+              },
+              {
+                "$ref": "taskId"
+              }
+            ]
+          },
+          "status": {
+            "$coalesce": [
+              {
+                "$ref": "response.status"
+              },
+              "pending"
+            ]
+          },
+          "message": {
+            "$coalesce": [
+              {
+                "$ref": "response.error.message"
+              },
+              {
+                "$ref": "response.error.code"
+              }
+            ]
+          },
+          "videos": {
+            "$ref": "response.result.video_url"
+          },
+          "usage": {
+            "$omitEmpty": {
+              "outputDurationSeconds": {
+                "$ref": "response.result.duration"
+              },
+              "outputResolution": {
+                "$ref": "response.result.resolution"
+              },
+              "outputFps": {
+                "$ref": "response.result.fps"
+              }
+            }
+          },
+          "errorPaths": [
+            "error.code"
+          ],
+          "resultEphemeral": true
+        },
+        "detachedPolling": true,
+        "idempotentCreate": true
+      },
+      {
+        "id": "volcengine-mediakit-enhance-standard",
+        "label": "火山 MediaKit 画质增强标准版",
+        "kind": "processing",
+        "capabilities": [
+          "video"
+        ],
+        "scopes": [
+          "admin.system-channel"
+        ],
+        "baseUrl": "https://mediakit.cn-beijing.volces.com",
+        "requiresPublicMediaUrls": true,
+        "auth": {
+          "type": "bearer",
+          "field": "apiKey"
+        },
+        "parameters": [
+          {
+            "name": "videos",
+            "type": "media[]",
+            "required": true,
+            "mapping": "video_url",
+            "description": "源视频，最长 300 秒，短边 360-1440，长边不超过 2560。"
+          },
+          {
+            "name": "resolution",
+            "type": "string",
+            "required": false,
+            "values": [
+              "720p",
+              "1080p",
+              "2k",
+              "4k"
+            ],
+            "mapping": "resolution",
+            "description": "目标分辨率，默认 720p。"
+          },
+          {
+            "name": "providerOptions",
+            "type": "object",
+            "required": false,
+            "mapping": "scene / fps",
+            "description": "场景及可选目标帧率，不填保持原帧率。"
+          }
+        ],
+        "validations": [
+          {
+            "assert": {
+              "$gt": [
+                {
+                  "$len": {
+                    "$ref": "request.videos"
+                  }
+                },
+                0
+              ]
+            },
+            "message": "请选择源视频"
+          }
+        ],
+        "create": {
+          "method": "POST",
+          "path": "/api/v1/tools/enhance-video",
+          "contentType": "application/json",
+          "body": {
+            "video_url": {
+              "$first": {
+                "$map": {
+                  "from": {
+                    "$ref": "request.videos"
+                  },
+                  "as": "media",
+                  "in": {
+                    "$ref": "media.value"
+                  }
+                }
+              }
+            },
+            "client_token": {
+              "$omitEmpty": {
+                "$ref": "request.extra.idempotencyKey"
+              }
+            },
+            "tool_version": "standard",
+            "resolution": {
+              "$coalesce": [
+                {
+                  "$omitEmpty": {
+                    "$lower": {
+                      "$ref": "request.resolution"
+                    }
+                  }
+                },
+                "720p"
+              ]
+            },
+            "scene": {
+              "$ref": "request.providerOptions.volcengine-mediakit-enhance-standard.scene"
+            },
+            "fps": {
+              "$omitEmpty": {
+                "$ref": "request.providerOptions.volcengine-mediakit-enhance-standard.fps"
+              }
+            }
+          }
+        },
+        "poll": {
+          "method": "GET",
+          "path": "/api/v1/tasks/{{taskId}}"
+        },
+        "response": {
+          "taskId": {
+            "$coalesce": [
+              {
+                "$ref": "response.task_id"
+              },
+              {
+                "$ref": "taskId"
+              }
+            ]
+          },
+          "status": {
+            "$coalesce": [
+              {
+                "$ref": "response.status"
+              },
+              "pending"
+            ]
+          },
+          "message": {
+            "$coalesce": [
+              {
+                "$ref": "response.error.message"
+              },
+              {
+                "$ref": "response.error.code"
+              }
+            ]
+          },
+          "videos": {
+            "$ref": "response.result.video_url"
+          },
+          "usage": {
+            "$omitEmpty": {
+              "outputDurationSeconds": {
+                "$ref": "response.result.duration"
+              },
+              "outputResolution": {
+                "$ref": "response.result.resolution"
+              },
+              "outputFps": {
+                "$ref": "response.result.fps"
+              }
+            }
+          },
+          "errorPaths": [
+            "error.code"
+          ],
+          "resultEphemeral": true
+        },
+        "detachedPolling": true,
+        "idempotentCreate": true
+      },
+      {
+        "id": "volcengine-mediakit-enhance-pro",
+        "label": "火山 MediaKit 画质增强专业版",
+        "kind": "processing",
+        "capabilities": [
+          "video"
+        ],
+        "scopes": [
+          "admin.system-channel"
+        ],
+        "baseUrl": "https://mediakit.cn-beijing.volces.com",
+        "requiresPublicMediaUrls": true,
+        "auth": {
+          "type": "bearer",
+          "field": "apiKey"
+        },
+        "parameters": [
+          {
+            "name": "videos",
+            "type": "media[]",
+            "required": true,
+            "mapping": "video_url",
+            "description": "源视频，最长 300 秒，短边 360-1440，长边不超过 2560。"
+          },
+          {
+            "name": "resolution",
+            "type": "string",
+            "required": false,
+            "values": [
+              "720p",
+              "1080p",
+              "2k",
+              "4k"
+            ],
+            "mapping": "resolution",
+            "description": "目标分辨率，默认 720p。"
+          },
+          {
+            "name": "providerOptions",
+            "type": "object",
+            "required": false,
+            "mapping": "scene / fps",
+            "description": "场景及可选目标帧率，不填保持原帧率。"
+          }
+        ],
+        "validations": [
+          {
+            "assert": {
+              "$gt": [
+                {
+                  "$len": {
+                    "$ref": "request.videos"
+                  }
+                },
+                0
+              ]
+            },
+            "message": "请选择源视频"
+          }
+        ],
+        "create": {
+          "method": "POST",
+          "path": "/api/v1/tools/enhance-video",
+          "contentType": "application/json",
+          "body": {
+            "video_url": {
+              "$first": {
+                "$map": {
+                  "from": {
+                    "$ref": "request.videos"
+                  },
+                  "as": "media",
+                  "in": {
+                    "$ref": "media.value"
+                  }
+                }
+              }
+            },
+            "client_token": {
+              "$omitEmpty": {
+                "$ref": "request.extra.idempotencyKey"
+              }
+            },
+            "tool_version": "professional",
+            "resolution": {
+              "$coalesce": [
+                {
+                  "$omitEmpty": {
+                    "$lower": {
+                      "$ref": "request.resolution"
+                    }
+                  }
+                },
+                "720p"
+              ]
+            },
+            "scene": {
+              "$ref": "request.providerOptions.volcengine-mediakit-enhance-pro.scene"
+            },
+            "fps": {
+              "$omitEmpty": {
+                "$ref": "request.providerOptions.volcengine-mediakit-enhance-pro.fps"
+              }
+            }
+          }
+        },
+        "poll": {
+          "method": "GET",
+          "path": "/api/v1/tasks/{{taskId}}"
+        },
+        "response": {
+          "taskId": {
+            "$coalesce": [
+              {
+                "$ref": "response.task_id"
+              },
+              {
+                "$ref": "taskId"
+              }
+            ]
+          },
+          "status": {
+            "$coalesce": [
+              {
+                "$ref": "response.status"
+              },
+              "pending"
+            ]
+          },
+          "message": {
+            "$coalesce": [
+              {
+                "$ref": "response.error.message"
+              },
+              {
+                "$ref": "response.error.code"
+              }
+            ]
+          },
+          "videos": {
+            "$ref": "response.result.video_url"
+          },
+          "usage": {
+            "$omitEmpty": {
+              "outputDurationSeconds": {
+                "$ref": "response.result.duration"
+              },
+              "outputResolution": {
+                "$ref": "response.result.resolution"
+              },
+              "outputFps": {
+                "$ref": "response.result.fps"
+              }
+            }
+          },
+          "errorPaths": [
+            "error.code"
+          ],
+          "resultEphemeral": true
+        },
+        "detachedPolling": true,
+        "idempotentCreate": true
       }
     ]
   }

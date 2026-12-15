@@ -93,7 +93,7 @@ func (s *Service) CreateTask(userID string, req CreateTaskRequest) (*model.Task,
 	}
 	// 视频处理（kind=processing）以源视频为主体，不要求 prompt；提示词由服务端生成，
 	// 源时长、帧率档和处理参数在这里按资源记录与后台配置重算。
-	processing, err := s.prepareVideoProcessingTask(userID, normalizedInput)
+	processing, err := s.prepareVideoProcessingTask(userID, normalizedInput, req.videoTool)
 	if err != nil {
 		return nil, err
 	}
@@ -147,6 +147,11 @@ func (s *Service) CreateTask(userID string, req CreateTaskRequest) (*model.Task,
 		}
 	}
 
+	resolvedConfig, _ := normalizedInput["config"].(map[string]any)
+	resolvedProtocol := stringValue(resolvedConfig["interfaceType"])
+	if (req.videoTool != nil && (processing == nil || resolvedProtocol != req.videoTool.protocol)) || (req.videoTool == nil && videoToolOperation(resolvedProtocol) != "") {
+		return nil, BadAuthRequest("视频工具模型只能通过对应的工具入口提交")
+	}
 	if strings.HasPrefix(taskType, "video_") && !hasExecutableProviderVideoConfig(normalizedInput) {
 		if mode, _ := normalizedInput["mode"].(string); mode != "video" {
 			return nil, errors.New("视频任务必须使用 video 模式")
@@ -193,6 +198,9 @@ func (s *Service) CreateTask(userID string, req CreateTaskRequest) (*model.Task,
 		workbenchKind = workbenchKindFromTaskInput(normalizedInput, taskType)
 	}
 	task := model.Task{ID: newID(), UserID: userID, TraceID: req.TraceID, RequestID: req.RequestID, ProjectID: req.ProjectID, Type: taskType, WorkbenchKind: workbenchKind, Status: model.TaskStatusQueued, Stage: "等待队列调度", Progress: 5, Prompt: prompt, Operation: req.Operation, Provider: req.Provider, Model: req.Model}
+	if req.videoTool != nil {
+		task.ID = videoToolTaskID(userID, req.videoTool.request.QuoteID)
+	}
 	var selected *model.ChannelModel
 	if routed != nil {
 		selected = &routed.ChannelModel
@@ -259,6 +267,11 @@ func (s *Service) CreateTask(userID string, req CreateTaskRequest) (*model.Task,
 			task.AuthorizedChargeMicrocredits = billingOrder.AmountMicrocredits
 		default:
 			return nil, BadAuthRequest("Agent 暂不支持当前模型计费方式")
+		}
+	}
+	if req.videoTool != nil {
+		if err := req.videoTool.authorize(&task, billingOrder, req.creationPrepare != nil); err != nil {
+			return nil, err
 		}
 	}
 	if req.creationPrepare != nil {

@@ -235,7 +235,7 @@ export function validateChannelModelPrices(values: Pick<ChannelModelFormValues, 
     const operations: Record<string, string[]> = {
         text: ["text_generation"],
         image: ["text_to_image", "image_to_image", "layered_generation", "layer_decomposition"],
-        video: ["text_to_video", "image_to_video", "video_to_video", ...(values.capabilityConfig?.video?.processing ? ["enhance", "depth"] : [])],
+        video: ["text_to_video", "image_to_video", "video_to_video", ...(values.capabilityConfig?.video?.processing ? ["enhance", "depth", "subtitle_erase", "watermark_remove"] : [])],
         audio: [],
     };
     priceTiers.forEach((tier, index) => {

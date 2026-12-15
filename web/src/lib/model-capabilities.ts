@@ -156,6 +156,7 @@ export type VideoCapabilityConfig = {
 export type VideoProcessingFpsPolicy = "keep_source" | "user_select";
 
 export type VideoProcessingConfig = {
+    workbenchOnly?: boolean;
     fpsPolicy: VideoProcessingFpsPolicy;
     fpsOptions?: number[];
     maxSourceSeconds?: number;
@@ -606,7 +607,13 @@ export function defaultModelCapabilityConfig(protocol?: ModelProtocol, model = "
         video.defaultResolution = "720P";
         video.operations.push("reference_to_video", "audio_to_video");
     }
-    if (protocol === VOLCENGINE_MEDIAKIT_ENHANCE_VIDEO_PROTOCOL) {
+    const toolOperation = new Map([
+        ["volcengine-mediakit-subtitle-erase", "subtitle_erase"],
+        ["volcengine-mediakit-watermark-remove", "watermark_remove"],
+        ["volcengine-mediakit-enhance-standard", "enhance"],
+        ["volcengine-mediakit-enhance-pro", "enhance"],
+    ]).get(protocol ?? "");
+    if (toolOperation || protocol === VOLCENGINE_MEDIAKIT_ENHANCE_VIDEO_PROTOCOL) {
         // 与后端默认值一致：只接收一个源视频，帧率默认保持原片。
         video.references = { ...video.references, minImages: 0, maxImages: 0, maxImageBytes: 0, maxVideos: 1, maxAudios: 0 };
         video.duration = { selection: "range", min: 1, max: DEFAULT_VIDEO_PROCESSING_MAX_SOURCE_SECONDS, step: 1, default: 5 };
@@ -619,6 +626,17 @@ export function defaultModelCapabilityConfig(protocol?: ModelProtocol, model = "
         video.operations = ["enhance"];
         video.defaultOperation = "enhance";
         video.processing = { fpsPolicy: "keep_source", maxSourceSeconds: DEFAULT_VIDEO_PROCESSING_MAX_SOURCE_SECONDS };
+        if (toolOperation) {
+            const enhance = toolOperation === "enhance";
+            video.processing.workbenchOnly = true;
+            video.duration.max = video.processing.maxSourceSeconds = enhance ? 300 : 30;
+            video.operations = [toolOperation];
+            video.defaultOperation = toolOperation;
+            if (!enhance) {
+                video.resolutions = [];
+                video.defaultResolution = "";
+            }
+        }
     }
     if (protocol === VOLCENGINE_MEDIAKIT_VIDEO_DEPTH_PROTOCOL) {
         video.references = { ...video.references, minImages: 0, maxImages: 0, maxImageBytes: 0, maxVideos: 1, maxAudios: 0 };

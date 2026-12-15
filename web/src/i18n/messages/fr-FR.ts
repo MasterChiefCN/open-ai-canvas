@@ -73,6 +73,9 @@ export const frFR: Messages = {
             tasks: "Hist.",
         },
         pageTitles: {
+            videoSubtitleErase: "Effacer les sous-titres",
+            videoWatermarkRemove: "Effacer les filigranes",
+            videoQualityEnhance: "Améliorer la vidéo",
             home: "Créer",
             projects: "Courts métrages",
             canvas: "Canevas libre",

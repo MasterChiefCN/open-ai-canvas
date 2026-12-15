@@ -74,6 +74,9 @@ export const zhCN = {
             tasks: "历史",
         },
         pageTitles: {
+            videoSubtitleErase: "去字幕",
+            videoWatermarkRemove: "去水印",
+            videoQualityEnhance: "画质增强",
             home: "创作",
             projects: "短剧制作",
             canvas: "自由画布",

@@ -132,6 +132,7 @@ const taskLogPayloadLimit = 4000
 
 type CreateTaskRequest struct {
 	creationPrepare *creationTaskPreparation
+	videoTool       *videoToolAdmission
 	admission       *taskAdmission
 	workbenchKind   string
 	// callerHoldsStorageMu 只给已经持有 Service.storageMu 的内部调用设置。
@@ -152,10 +153,11 @@ type CreateTaskRequest struct {
 }
 
 type TaskListOptions struct {
-	Limit         int
-	ProjectID     string
-	ActiveOnly    bool
-	WorkbenchKind string
+	Limit          int
+	ProjectID      string
+	ActiveOnly     bool
+	WorkbenchKind  string
+	VideoOperation string
 }
 
 func New(repo *repository.Repository, dataDir string) *Service {
@@ -286,7 +288,7 @@ func (s *Service) Tasks(userID string, limit int) ([]TaskSummary, error) {
 }
 
 func (s *Service) TasksWithOptions(userID string, options TaskListOptions) ([]TaskSummary, error) {
-	tasks, err := s.repo.TasksWithWorkbenchKind(userID, options.Limit, options.ProjectID, options.ActiveOnly, options.WorkbenchKind)
+	tasks, err := s.repo.TasksWithWorkbenchKind(userID, options.Limit, options.ProjectID, options.ActiveOnly, options.WorkbenchKind, options.VideoOperation)
 	if err != nil {
 		return nil, err
 	}

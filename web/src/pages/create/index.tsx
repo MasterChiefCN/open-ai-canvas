@@ -89,6 +89,7 @@ import {
     reconcileCreationTaskMessages,
     type PersistedCreationTask,
 } from "./creation-conversations";
+import { VideoToolShortcuts } from "@/pages/workbench/video-tool-shortcuts";
 import { CreationComposer, CreationHistoryDrawer, CreationMessageView, CreationModeCard, CreationStudioNav, CreationWorkspaceToolbar, creationAssetCategoryLabels } from "./creation-workspace";
 import { appendCreationReference, creationAttachmentFromResult, type CreationReferenceDrop } from "./creation-reference-drop";
 import { declaredInspirationSources } from "@/lib/inspirations/catalog";
@@ -1825,6 +1826,7 @@ export default function CreatePage() {
                                 </div>
                             </section>
                             {!workspaceTeamId && <CreationStudioNav />}
+                            {!workspaceTeamId && userId && <VideoToolShortcuts key={userId} />}
                             {workspaceTeamId ? <CreationRecentCanvases onRequireLogin={() => openAuth()} /> : null}
                             {!workspaceTeamId && effectiveHomeHallMode === "both" ? (
                                 <div className="mx-auto mt-8 flex w-[min(1180px,100%)] items-center justify-between gap-3">

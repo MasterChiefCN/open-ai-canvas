@@ -136,12 +136,12 @@ export async function listWorkbenchTools(kind: WorkbenchKind, signal?: AbortSign
     return { tools, freeCreation: response.freeCreation };
 }
 
-async function resourceDisplayUrl(resourceId: string, variant: "thumbnail" | "original" = "thumbnail") {
+async function resourceDisplayUrl(resourceId: string, variant: "thumbnail" | "original" | "playback" = "thumbnail") {
     const access = await getResourceAccess(resourceStorageKey(resourceId), "display", variant);
     return resolveResourceAccessURL(access.url);
 }
 
-export async function resolveWorkbenchResourceURL(resourceId?: string, variant: "thumbnail" | "original" = "thumbnail") {
+export async function resolveWorkbenchResourceURL(resourceId?: string, variant: "thumbnail" | "original" | "playback" = "thumbnail") {
     if (!resourceId?.trim()) return undefined;
     try {
         return await resourceDisplayUrl(resourceId.trim(), variant);

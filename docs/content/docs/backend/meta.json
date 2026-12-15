@@ -27,6 +27,7 @@
     "protocol-plugins",
     "request-protocols",
     "official-video-protocols",
+    "video-tools",
     "canvas-data-structure",
     "canvas-operations-sync"
   ]

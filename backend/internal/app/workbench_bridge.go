@@ -137,11 +137,18 @@ func (s *Service) CreateWorkbenchTask(userID string, req WorkbenchTaskInput, tra
 	return s.CreateTask(userID, CreateTaskRequest{ProjectID: projectID, Type: resolved.TaskType, Operation: resolved.Operation, Prompt: resolved.Prompt, Model: resolved.Model, LogicalModelID: resolved.LogicalModelID, Input: resolved.Input, TraceID: traceID, RequestID: requestID, workbenchKind: req.Kind})
 }
 
-func (s *Service) WorkbenchTasks(userID, kind string, activeOnly bool, limit int) ([]TaskSummary, error) {
+func (s *Service) WorkbenchTasks(userID, kind string, activeOnly bool, limit int, operations ...string) ([]TaskSummary, error) {
 	if kind != WorkbenchKindImage && kind != WorkbenchKindVideo {
 		return nil, BadAuthRequest("工作台类型无效")
 	}
-	return s.TasksWithOptions(userID, TaskListOptions{Limit: limit, ActiveOnly: activeOnly, WorkbenchKind: kind})
+	op := ""
+	if len(operations) > 0 {
+		op = operations[0]
+	}
+	if op != "" && (kind != WorkbenchKindVideo || !isVideoToolOperation(op)) {
+		return nil, BadAuthRequest("工具类型无效")
+	}
+	return s.TasksWithOptions(userID, TaskListOptions{Limit: limit, ActiveOnly: activeOnly, WorkbenchKind: kind, VideoOperation: op})
 }
 
 func (s *Service) DeleteWorkbenchHistory(userID, kind, taskID string) ([]string, error) {

@@ -84,7 +84,7 @@ const shapes: Record<SavedCapabilityTemplate["capability"], Shape> = {
         watermark: toggle,
         operations: strings,
         defaultOperation: "string",
-        processing: { fpsPolicy: "string", fpsOptions: ["number"], maxSourceSeconds: "number" },
+        processing: { workbenchOnly: "boolean", fpsPolicy: "string", fpsOptions: ["number"], maxSourceSeconds: "number" },
     },
 };
 

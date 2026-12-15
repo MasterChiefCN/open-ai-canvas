@@ -104,7 +104,9 @@ export function ModelCapabilityEditor({ value, onChange, protocol, definition, c
     const processing = profile.processing;
     const depthProcessing = profile.defaultOperation === "depth";
     const maxProcessingSeconds = depthProcessing ? MEDIAKIT_DEPTH_MAX_SOURCE_SECONDS : DEFAULT_VIDEO_PROCESSING_MAX_SOURCE_SECONDS;
-    const processingFields = processing ? (
+    const processingFields = processing?.workbenchOnly ? (
+        <p className="text-sm text-muted-foreground">专用视频处理协议。时长限制、版本和补帧选项请在「工作台工具 → 视频处理」设置。</p>
+    ) : processing ? (
         <div className="grid gap-3 sm:grid-cols-2">
             {depthProcessing ? (
                 <p className="text-sm text-muted-foreground">固定 standard 档，不提供输出分辨率、帧率或码率选项。</p>

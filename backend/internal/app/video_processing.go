@@ -27,10 +27,13 @@ type videoProcessingAdmission struct {
 
 // prepareVideoProcessingTask 识别系统渠道的视频处理模型并重写任务输入。
 // 非处理模型返回 (nil, nil)，任务按普通生成链路继续。
-func (s *Service) prepareVideoProcessingTask(userID string, input map[string]any) (*videoProcessingAdmission, error) {
+func (s *Service) prepareVideoProcessingTask(userID string, input map[string]any, tools ...*videoToolAdmission) (*videoProcessingAdmission, error) {
 	metadata, _ := input["metadata"].(map[string]any)
 	if metadata != nil {
 		delete(metadata, videoProcessingMetadataKey)
+		if len(tools) == 0 || tools[0] == nil {
+			delete(metadata, "videoTool")
+		}
 	}
 	config, _ := input["config"].(map[string]any)
 	if stringValue(input["mode"]) != "video" || config == nil {
@@ -85,6 +88,13 @@ func (s *Service) prepareVideoProcessingTask(userID string, input map[string]any
 	}
 	if mime := strings.ToLower(strings.TrimSpace(resource.MimeType)); mime != "" && !strings.HasPrefix(mime, "video/") {
 		return nil, BadAuthRequest("源资源不是视频")
+	}
+	if op := videoToolOperation(protocolID); op != "" {
+		if len(tools) == 0 || tools[0] == nil || tools[0].protocol != protocolID || profile.DefaultOperation != op || !processing.WorkbenchOnly {
+			return nil, BadAuthRequest("请从视频工具入口提交对应操作")
+		}
+		metadata[videoProcessingMetadataKey] = true
+		return &videoProcessingAdmission{Prompt: metadataInfo.Name}, nil
 	}
 	durationMs := resource.DurationMs
 	if durationMs <= 0 {
@@ -247,7 +257,11 @@ func (s *Service) VideoProcessingOutputDurationMs(task model.Task) (int64, bool,
 	if !s.taskIsVideoProcessing(task) {
 		return 0, false, nil
 	}
-	if resourceID, _ := taskOutputResource(task.ResultJSON, task.Type); resourceID != "" {
+	if task.WorkbenchKind == WorkbenchKindVideo && isVideoToolOperation(task.Operation) {
+		if ms, err := s.videoToolResultDuration(task); err != nil || ms > 0 {
+			return ms, true, err
+		}
+	} else if resourceID, _ := taskOutputResource(task.ResultJSON, task.Type); resourceID != "" {
 		if resource, err := s.repo.ResourceForUser(task.UserID, resourceID); err == nil && resource.DurationMs > 0 {
 			return resource.DurationMs, true, nil
 		}

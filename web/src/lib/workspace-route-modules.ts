@@ -11,6 +11,7 @@ export const workspaceRoutePages = {
     ecommerce: preloadableLazy(() => import("@/pages/ecommerce")),
     imageWorkbench: preloadableLazy(() => import("@/pages/workbench/image-workbench-route")),
     videoWorkbench: preloadableLazy(() => import("@/pages/workbench/video-workbench-page")),
+    videoProcessing: preloadableLazy(() => import("@/pages/workbench/video-processing-page")),
     projects: preloadableLazy(() => import("@/pages/projects")),
     projectDetail: preloadableLazy(() => import("@/pages/projects/detail")),
     projectCreate: preloadableLazy(() => import("@/pages/projects/create")),
@@ -65,6 +66,7 @@ export function preloadWorkspaceRoute(pathnameOrSlug: string) {
     if (slug === "toolbox") {
         if (segments[1] === "image") warm("imageWorkbench");
         if (segments[1] === "video") warm("videoWorkbench");
+        if (segments[1]?.startsWith("video-")) warm("videoProcessing");
         return;
     }
     const key = workspaceRouteSlugs[slug];

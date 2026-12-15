@@ -72,6 +72,9 @@ export const enUS: Messages = {
             tasks: "History",
         },
         pageTitles: {
+            videoSubtitleErase: "Remove subtitles",
+            videoWatermarkRemove: "Remove watermarks",
+            videoQualityEnhance: "Enhance video",
             home: "Create",
             projects: "Short dramas",
             canvas: "Canvas",

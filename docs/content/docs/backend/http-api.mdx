@@ -5,6 +5,20 @@ description: 信封、错误码与 OpenAPI
 
 # HTTP API 合同
 
+## 首页视频处理
+
+所有接口以 `/api` 为前缀。详见[视频工具接入和计价](./video-tools)。
+
+| 方法和路径 | 合同 |
+| --- | --- |
+| `GET /workbench/video-tools` | 返回已登录用户可使用的操作、版本和限制，排除渠道和模型 ID |
+| `POST /workbench/video-tools/quote` | 提交 `{input}`，包含 `operation`、`resourceId`。擦除传 `regions`，增强传 `version`、`resolution`、`scene`、`fps`。返回报价、余额、实际规格和有效期 |
+| `POST /workbench/video-tools/tasks` | 提交相同的 `input` 和报价返回的 `quoteId`、`expires`、`signature`、`maxChargeMicrocredits`，返回任务 |
+| `GET /workbench/tasks?kind=video&operation=subtitle_erase` | 按用户和操作筛选历史，也支持 `watermark_remove` 和 `enhance`。省略操作时仅返回普通生成作品 |
+| `GET /admin/workbench/video-tools` | 管理员读取工具配置和可绑定模型 |
+| `PUT /admin/workbench/video-tools` | 管理员保存三个操作的配置 |
+| `POST /admin/workbench/video-tools/import` | 管理员传入 `{channelId}`，只补齐缺失的停用模型，返回 `added` |
+
 ## 画布双模式迁移
 
 个人接口位于 `/api/canvas-transfers`，团队接口位于 `/api/teams/:teamId/workspace/canvas-transfers`。均要求登录；团队仅拥有者可操作，普通成员、非成员及离队用户不可操作，平台管理员身份不替代团队权限。业务响应沿用统一信封，下载接口直接返回 ZIP。

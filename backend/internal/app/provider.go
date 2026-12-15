@@ -274,6 +274,9 @@ func (s *Service) processCanvasGenerationTask(ctx context.Context, userID string
 		if err := validateReferenceTransportProtocol(ctx, input); err != nil {
 			return nil, err
 		}
+		if err := s.prepareVideoToolMedia(ctx, userID, &input); err != nil {
+			return nil, err
+		}
 		mediaPolicy := providerMediaHydrationPolicyFor(ctx, input)
 		if err := s.hydrateGenerationMedia(userID, &input, mediaPolicy); err != nil {
 			return nil, err

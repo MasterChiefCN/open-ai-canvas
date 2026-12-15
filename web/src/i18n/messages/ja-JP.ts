@@ -73,6 +73,9 @@ export const jaJP: Messages = {
             tasks: "履歴",
         },
         pageTitles: {
+            videoSubtitleErase: "字幕除去",
+            videoWatermarkRemove: "透かし除去",
+            videoQualityEnhance: "画質向上",
             home: "作成",
             projects: "ショートドラマ制作",
             canvas: "フリーキャンバス",
