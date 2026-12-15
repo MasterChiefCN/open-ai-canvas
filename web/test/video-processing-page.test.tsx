@@ -4,17 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router";
 
 import { VideoProcessingEditor } from "../src/pages/workbench/video-processing-editor";
-import {
-    formatAspectRatio,
-    formatCredits,
-    formatRegionCoords,
-    initialBoxes,
-    isFpsDisabled,
-    isResolutionDisabled,
-    shouldConfirmBeforeSubmit,
-    videoToolInputKey,
-    videoToolPricingKey,
-} from "../src/pages/workbench/video-processing-helpers";
+import { formatAspectRatio, formatCredits, formatRegionCoords, initialBoxes, isFpsDisabled, isResolutionDisabled, shouldConfirmBeforeSubmit, videoToolInputKey, videoToolPricingKey } from "../src/pages/workbench/video-processing-helpers";
 import { VideoProcessingQueue } from "../src/pages/workbench/video-processing-queue";
 import { VideoProcessingStage } from "../src/pages/workbench/video-processing-stage";
 import type { GenerationTask } from "../src/services/api/task-center";

@@ -97,7 +97,9 @@
     width: 14px;
     height: 14px;
     color: var(--user-ink-soft);
-    transition: transform var(--user-motion), color var(--user-motion);
+    transition:
+        transform var(--user-motion),
+        color var(--user-motion);
 }
 
 .vp-shortcut-pill:hover .vp-shortcut-arrow {

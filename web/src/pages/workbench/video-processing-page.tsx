@@ -6,36 +6,13 @@ import { SegmentedControl } from "@/components/ui/base/segmented-control/segment
 import { AppModal } from "@/components/ui/product/app-modal/app-modal";
 import { getResource, resourceFileUrl, resourceStorageKey, uploadResourceFile, type RemoteResource } from "@/services/api/resources";
 import { queryGenerationTask, type GenerationTask } from "@/services/api/task-center";
-import {
-    loadVideoTools,
-    quoteVideo,
-    submitVideo,
-    videoToolHistory,
-    videoTools,
-    type Region,
-    type ToolSetting,
-    type VideoQuote,
-    type VideoToolInput,
-    type VideoToolOperation,
-    type VideoToolSettings,
-} from "@/services/api/video-tools";
+import { loadVideoTools, quoteVideo, submitVideo, videoToolHistory, videoTools, type Region, type ToolSetting, type VideoQuote, type VideoToolInput, type VideoToolOperation, type VideoToolSettings } from "@/services/api/video-tools";
 import { resolveWorkbenchResourceURL } from "@/services/api/workbench";
 import { downloadBrowserMedia } from "@/services/browser-download";
 import { flushAssetStorePersistence, useAssetStore } from "@/stores/use-asset-store";
 import { useUserStore } from "@/stores/use-user-store";
 import { VideoProcessingEditor, type VideoSourceState } from "./video-processing-editor";
-import {
-    VIDEO_TOOL_META,
-    defaultResolution,
-    formatCredits,
-    initialBoxes,
-    isFpsDisabled,
-    nextWatermarkBox,
-    sceneLabel,
-    shouldConfirmBeforeSubmit,
-    videoToolInputKey,
-    videoToolPricingKey,
-} from "./video-processing-helpers";
+import { VIDEO_TOOL_META, defaultResolution, formatCredits, initialBoxes, isFpsDisabled, nextWatermarkBox, sceneLabel, shouldConfirmBeforeSubmit, videoToolInputKey, videoToolPricingKey } from "./video-processing-helpers";
 import { VideoProcessingQueue } from "./video-processing-queue";
 import { VideoProcessingStage, type VideoOutputMedia } from "./video-processing-stage";
 import { WorkbenchAssetPicker } from "./workbench-asset-picker";
@@ -377,10 +354,7 @@ function VideoWorkspace({ operation, tool, userId }: { operation: VideoToolOpera
         void perform("正在提交", async () => {
             try {
                 const inputKey = videoToolInputKey(input);
-                const cachedValid =
-                    liveQuote &&
-                    liveQuote.inputKey === inputKey &&
-                    liveQuote.quote.expires * 1000 > Date.now() + 5000;
+                const cachedValid = liveQuote && liveQuote.inputKey === inputKey && liveQuote.quote.expires * 1000 > Date.now() + 5000;
                 const displayedCharge = liveQuote?.quote.maxChargeMicrocredits ?? null;
                 const quoteToUse = cachedValid ? liveQuote.quote : await quoteVideo(input);
                 if (!cachedValid) {

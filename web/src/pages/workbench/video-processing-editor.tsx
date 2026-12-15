@@ -6,15 +6,7 @@ import { AntTooltip as Tooltip } from "@/components/ui/base/tooltip/ant-tooltip"
 import { cn } from "@/lib/utils";
 import type { Region, ToolSetting, VideoQuote, VideoToolOperation } from "@/services/api/video-tools";
 import { VideoEnhanceControls } from "./video-enhance-controls";
-import {
-    VIDEO_TOOL_META,
-    formatAspectRatio,
-    formatCredits,
-    formatDurationShort,
-    formatFileSize,
-    formatRegionCoords,
-    type VideoGuideStep,
-} from "./video-processing-helpers";
+import { VIDEO_TOOL_META, formatAspectRatio, formatCredits, formatDurationShort, formatFileSize, formatRegionCoords, type VideoGuideStep } from "./video-processing-helpers";
 import { VideoRegionEditor } from "./video-region-editor";
 
 export type VideoSourceState = {
@@ -173,16 +165,7 @@ export function VideoProcessingEditor({
                                 </div>
                             </div>
 
-                            <VideoRegionEditor
-                                key={source.selection}
-                                url={source.url}
-                                limit={limit}
-                                regions={boxes}
-                                active={activeBox}
-                                onActive={onActiveBoxChange}
-                                onChange={onBoxesChange}
-                                onSize={onVideoSpec}
-                            />
+                            <VideoRegionEditor key={source.selection} url={source.url} limit={limit} regions={boxes} active={activeBox} onActive={onActiveBoxChange} onChange={onBoxesChange} onSize={onVideoSpec} />
 
                             {(overLimit || (!enhance && longEdge > 2048) || quoteError) && (
                                 <div className="vp-media-alerts">
@@ -191,9 +174,7 @@ export function VideoProcessingEditor({
                                             视频时长超过 {tool.maxSeconds} 秒上限，请剪辑或更换视频后再处理。
                                         </p>
                                     ) : null}
-                                    {!enhance && longEdge > 2048 ? (
-                                        <p className="vp-media-alert">原片超过 2K（长边 2048px），提交后将自动压缩至 2K 处理并保留原片。</p>
-                                    ) : null}
+                                    {!enhance && longEdge > 2048 ? <p className="vp-media-alert">原片超过 2K（长边 2048px），提交后将自动压缩至 2K 处理并保留原片。</p> : null}
                                     {quoteError ? (
                                         <p role="alert" className="vp-media-alert is-danger">
                                             {quoteError}
@@ -256,13 +237,7 @@ export function VideoProcessingEditor({
                                         <strong>水印区 {index + 1}</strong>
                                         <span>{formatRegionCoords(region)}</span>
                                     </button>
-                                    <button
-                                        type="button"
-                                        className="vp-wm-chip-del"
-                                        aria-label={`删除区域 ${index + 1}`}
-                                        disabled={!canDelete}
-                                        onClick={() => onRemoveBox(index)}
-                                    >
+                                    <button type="button" className="vp-wm-chip-del" aria-label={`删除区域 ${index + 1}`} disabled={!canDelete} onClick={() => onRemoveBox(index)}>
                                         <X size={13} />
                                     </button>
                                 </div>

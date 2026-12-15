@@ -18,12 +18,7 @@ function taskTags(task: GenerationTask, operation: VideoToolOperation) {
     const snapshot = parseWorkbenchInput(task.inputJson)?.metadata?.videoTool as VideoToolInput | undefined;
     if (!snapshot) return [];
     if (operation === "enhance") {
-        return [
-            snapshot.version === "pro" ? "专业版" : "标准版",
-            snapshot.resolution ? snapshot.resolution.toUpperCase() : "",
-            snapshot.scene ? sceneLabel(snapshot.scene) : "",
-            snapshot.fps ? `${snapshot.fps}fps` : "",
-        ].filter(Boolean);
+        return [snapshot.version === "pro" ? "专业版" : "标准版", snapshot.resolution ? snapshot.resolution.toUpperCase() : "", snapshot.scene ? sceneLabel(snapshot.scene) : "", snapshot.fps ? `${snapshot.fps}fps` : ""].filter(Boolean);
     }
     const count = snapshot.regions?.length || 0;
     return count > 0 ? [`${count} 个选区`] : [];
@@ -125,9 +120,7 @@ export function VideoProcessingStage({
                         <div className="wb-stage-progress-card">
                             <LoaderCircle className="wb-spin" />
                             <strong>{workbenchTaskStateLabel(current)}</strong>
-                            <small>
-                                进度 {Math.round(current.progress || 0)}% · 可以离开页面或继续提交新任务
-                            </small>
+                            <small>进度 {Math.round(current.progress || 0)}% · 可以离开页面或继续提交新任务</small>
                             <div className="wb-stage-progress-bar">
                                 <span style={{ width: `${Math.max(4, Math.round(current.progress || 0))}%` }} />
                             </div>

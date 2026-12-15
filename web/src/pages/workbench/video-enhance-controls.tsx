@@ -94,15 +94,7 @@ export function VideoEnhanceControls({
                         const resDisabled = isResolutionDisabled(index, shortEdge, hasSource);
                         const active = resolution === res;
                         return (
-                            <button
-                                key={res}
-                                type="button"
-                                role="radio"
-                                aria-checked={active}
-                                disabled={resDisabled}
-                                className={cn("vp-opt-card", active && "is-active")}
-                                onClick={() => onResolutionChange(res)}
-                            >
+                            <button key={res} type="button" role="radio" aria-checked={active} disabled={resDisabled} className={cn("vp-opt-card", active && "is-active")} onClick={() => onResolutionChange(res)}>
                                 <span>{res.toUpperCase()}</span>
                                 {active ? (
                                     <span className="vp-opt-check" aria-hidden="true">
@@ -123,14 +115,7 @@ export function VideoEnhanceControls({
                     {ENHANCE_SCENES.map((item) => {
                         const active = scene === item.value;
                         return (
-                            <button
-                                key={item.value}
-                                type="button"
-                                role="radio"
-                                aria-checked={active}
-                                className={cn("vp-opt-card", active && "is-active")}
-                                onClick={() => onSceneChange(item.value)}
-                            >
+                            <button key={item.value} type="button" role="radio" aria-checked={active} className={cn("vp-opt-card", active && "is-active")} onClick={() => onSceneChange(item.value)}>
                                 <span>{item.label}</span>
                                 {active ? (
                                     <span className="vp-opt-check" aria-hidden="true">
@@ -153,15 +138,7 @@ export function VideoEnhanceControls({
                         const active = fps === option.value;
                         const fpsDisabled = isFpsDisabled(option.value, sourceFps);
                         return (
-                            <button
-                                key={option.value}
-                                type="button"
-                                role="radio"
-                                aria-checked={active}
-                                disabled={fpsDisabled}
-                                className={cn("vp-opt-card", active && "is-active")}
-                                onClick={() => onFpsChange(option.value)}
-                            >
+                            <button key={option.value} type="button" role="radio" aria-checked={active} disabled={fpsDisabled} className={cn("vp-opt-card", active && "is-active")} onClick={() => onFpsChange(option.value)}>
                                 <span>{option.label}</span>
                                 {active ? (
                                     <span className="vp-opt-check" aria-hidden="true">

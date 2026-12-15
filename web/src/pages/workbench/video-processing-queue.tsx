@@ -149,19 +149,8 @@ export function VideoProcessingQueue({
             {history.length > 0 || filter !== "all" ? (
                 <div className="wb-queue-controls">
                     <div className="wb-queue-filters" role="group" aria-label="筛选任务">
-                        {[
-                            { key: "all", label: "全部" },
-                            { key: "done", label: "已完成" },
-                            { key: "active", label: "进行中" },
-                            ...(failedCount > 0 || filter === "failed" ? [{ key: "failed", label: `失败 ${failedCount}` }] : []),
-                        ].map((item) => (
-                            <button
-                                key={item.key}
-                                type="button"
-                                className={cn("wb-queue-filter-btn", filter === item.key && "is-active")}
-                                aria-pressed={filter === item.key}
-                                onClick={() => setFilter(item.key as QueueFilter)}
-                            >
+                        {[{ key: "all", label: "全部" }, { key: "done", label: "已完成" }, { key: "active", label: "进行中" }, ...(failedCount > 0 || filter === "failed" ? [{ key: "failed", label: `失败 ${failedCount}` }] : [])].map((item) => (
+                            <button key={item.key} type="button" className={cn("wb-queue-filter-btn", filter === item.key && "is-active")} aria-pressed={filter === item.key} onClick={() => setFilter(item.key as QueueFilter)}>
                                 {item.label}
                             </button>
                         ))}

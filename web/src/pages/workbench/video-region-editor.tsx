@@ -216,13 +216,7 @@ export function VideoRegionEditor({
             </div>
 
             {!playing && (
-                <button
-                    type="button"
-                    aria-label="播放视频"
-                    className="vp-center-play"
-                    onPointerDown={(e) => e.stopPropagation()}
-                    onClick={togglePlay}
-                >
+                <button type="button" aria-label="播放视频" className="vp-center-play" onPointerDown={(e) => e.stopPropagation()} onClick={togglePlay}>
                     <Play />
                 </button>
             )}
