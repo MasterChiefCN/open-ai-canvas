@@ -79,6 +79,7 @@ type BillingOrderPage struct {
 }
 
 type CreateRedeemBatchRequest struct {
+	CreditExpiry       string     `json:"creditExpiry"`
 	AmountMicrocredits int64      `json:"amountMicrocredits"`
 	Count              int        `json:"count"`
 	Note               string     `json:"note"`
@@ -93,6 +94,8 @@ type CreateRedeemBatchResult struct {
 }
 
 type AdminCreditAdjustmentRequest struct {
+	CreditExpiry       string `json:"creditExpiry"`
+	Source             string `json:"source"`
 	AmountMicrocredits int64  `json:"amountMicrocredits"`
 	Note               string `json:"note"`
 }
@@ -201,7 +204,17 @@ func (s *Service) AdminCreateRedeemBatch(actor *model.User, req CreateRedeemBatc
 	if capErr != nil {
 		return nil, capErr
 	}
-	batch := model.RedeemBatch{ID: newID(), AmountMicrocredits: req.AmountMicrocredits, Count: req.Count, Note: truncateRunes(strings.TrimSpace(req.Note), 500), OnePerUser: req.OnePerUser, AllowedCapability: allowedCapability, CreatedBy: actor.ID, ExpiresAt: req.ExpiresAt}
+	rule, err := s.grantRule("redeem", req.CreditExpiry)
+	if err != nil {
+		return nil, err
+	}
+	if strings.HasPrefix(rule, "until:") {
+		deadline, err := model.CreditDeadline(rule, time.Now(), time.Time{})
+		if err != nil || req.ExpiresAt == nil || req.ExpiresAt.After(deadline) {
+			return nil, BadAuthRequest("固定到期的积分请设置兑换截止时间，不能晚于积分到期时间")
+		}
+	}
+	batch := model.RedeemBatch{CreditExpiry: rule, ID: newID(), AmountMicrocredits: req.AmountMicrocredits, Count: req.Count, Note: truncateRunes(strings.TrimSpace(req.Note), 500), OnePerUser: req.OnePerUser, AllowedCapability: allowedCapability, CreatedBy: actor.ID, ExpiresAt: req.ExpiresAt}
 	codes := make([]string, 0, req.Count)
 	items := make([]model.RedeemCode, 0, req.Count)
 	for range req.Count {
@@ -229,7 +242,7 @@ func (s *Service) AdminCreateRedeemBatch(actor *model.User, req CreateRedeemBatc
 	if err := s.repo.CreateRedeemBatch(&batch, items); err != nil {
 		return nil, err
 	}
-	if err := s.appendAdminAudit(actor, "redeem_batch.create", "redeem_batch", batch.ID, "创建兑换码批次", map[string]any{"count": batch.Count, "amountMicrocredits": batch.AmountMicrocredits, "onePerUser": batch.OnePerUser, "allowedCapability": batch.AllowedCapability}); err != nil {
+	if err := s.appendAdminAudit(actor, "redeem_batch.create", "redeem_batch", batch.ID, "创建兑换码批次", map[string]any{"count": batch.Count, "amountMicrocredits": batch.AmountMicrocredits, "onePerUser": batch.OnePerUser, "creditExpiry": rule, "expiresAt": req.ExpiresAt, "allowedCapability": batch.AllowedCapability}); err != nil {
 		return nil, err
 	}
 	return &CreateRedeemBatchResult{Batch: batch, Codes: codes}, nil
@@ -327,14 +340,26 @@ func (s *Service) AdminAdjustCredits(actor *model.User, userID string, req Admin
 	if _, err := s.repo.User(userID); err != nil {
 		return nil, err
 	}
-	account, err := s.repo.AdjustCredits(userID, actor.ID, req.AmountMicrocredits, truncateRunes(note, 500))
+	source := "admin"
+	if req.Source == "activity" {
+		source = "activity"
+	}
+	var rule string
+	if req.AmountMicrocredits > 0 {
+		var err error
+		rule, err = s.grantRule(source, req.CreditExpiry)
+		if err != nil {
+			return nil, err
+		}
+	}
+	account, err := s.repo.AdjustCredits(userID, actor.ID, req.AmountMicrocredits, truncateRunes(note, 500), source, rule)
 	if errors.Is(err, repository.ErrInsufficientCredits) {
 		return nil, BadAuthRequest("用户可用积分不足，不能执行本次扣减")
 	}
 	if err != nil {
 		return nil, err
 	}
-	if err := s.appendAdminAudit(actor, "credits.adjust", "user", userID, "管理员调整用户积分", map[string]any{"amountMicrocredits": req.AmountMicrocredits, "note": truncateRunes(note, 500)}); err != nil {
+	if err := s.appendAdminAudit(actor, "credits.adjust", "user", userID, "管理员调整用户积分", map[string]any{"source": source, "creditExpiry": rule, "amountMicrocredits": req.AmountMicrocredits, "note": truncateRunes(note, 500)}); err != nil {
 		return nil, err
 	}
 	return account, nil

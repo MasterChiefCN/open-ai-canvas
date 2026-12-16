@@ -29,8 +29,14 @@ export type TopupSaleStrategy = "unlimited" | "periodic" | "inventory" | "timed"
 export type TopupProductKind = "credits" | "storage" | "membership";
 
 export type TopupProduct = {
+    archivedAt?: string;
+    effectiveExpiry?: string;
+    termsVersion?: string;
     membershipGroup?: string;
     membershipDays?: number;
+    membershipMonths?: number;
+    creditExpiry?: string;
+    purchaseEligibility?: string;
     id: string;
     name: string;
     description?: string;
@@ -63,6 +69,9 @@ export type PaymentOrderStatus = "created" | "pending" | "closing" | "closed" | 
 export type PaymentOrder = {
     membershipGroup?: string;
     membershipDays?: number;
+    membershipMonths?: number;
+    creditExpiry?: string;
+    purchaseEligibility?: string;
     membershipStartsAt?: string;
     membershipEndsAt?: string;
     id: string;
@@ -186,7 +195,10 @@ export function listAdminTopupProducts() {
     return http.get<{ products: TopupProduct[] }>("/admin/payments/products");
 }
 
-export type TopupProductInput = Pick<TopupProduct, "name" | "kind" | "amountFen" | "currency" | "creditsMicrocredits" | "storageBytes" | "storageDurationDays" | "enabled" | "sortOrder" | "saleStrategy"> & {
+export type TopupProductInput = Pick<
+    TopupProduct,
+    "membershipMonths" | "membershipGroup" | "creditExpiry" | "purchaseEligibility" | "name" | "kind" | "amountFen" | "currency" | "creditsMicrocredits" | "storageBytes" | "storageDurationDays" | "enabled" | "sortOrder" | "saleStrategy"
+> & {
     description?: string;
     periodDays?: number;
     periodPurchaseLimit?: number;
@@ -194,6 +206,16 @@ export type TopupProductInput = Pick<TopupProduct, "name" | "kind" | "amountFen"
     saleStartAt?: string;
     saleEndAt?: string;
 };
+
+export function listArchivedProducts() {
+    return http.get<{ products: TopupProduct[] }>("/admin/payments/products", { params: { archived: true } });
+}
+export function setProductEnabled(id: string, enabled: boolean) {
+    return http.patch<{ enabled: boolean }>("/admin/payments/products/" + encodeURIComponent(id) + "/enabled", { enabled });
+}
+export function deleteAdminTopupProduct(id: string) {
+    return http.delete<{ archived: boolean }>("/admin/payments/products/" + encodeURIComponent(id));
+}
 
 export function createAdminTopupProduct(input: TopupProductInput) {
     return http.post<{ product: TopupProduct }>("/admin/payments/products", input);

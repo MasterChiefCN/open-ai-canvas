@@ -1,6 +1,11 @@
+import { useQuery } from "@tanstack/react-query";
+import { ExpiryInput } from "../components/credit-expiry-input";
+import { beijingTime, creditMonth, expiryLabel } from "@/lib/credit-expiry";
+import { getAdminCreditPolicy } from "@/services/api/wallet";
+import { listAdminUserGroups } from "@/services/api/user-groups";
 import { PaymentBrandIcon } from "@/components/payment-brand-icons";
 import { Callout } from "@/pages/admin/ui/controls";
-import { App, Button, DatePicker, Form, Input, InputNumber, Tabs, Typography } from "antd";
+import { App, Button, DatePicker, Form, Input, InputNumber, Popconfirm, Tabs, Typography } from "antd";
 import { AdminDrawer } from "@/pages/admin/ui/overlays";
 import { AdminFieldTag, AdminRecordCell, AdminRecordFacts, AdminRecordTime } from "../ui/record";
 import { Switch } from "@/pages/admin/ui/controls";
@@ -18,6 +23,9 @@ import {
     exportAdminPaymentOrders,
     exportAdminPaymentReconciliations,
     exportAdminPaymentReconciliationItems,
+    listArchivedProducts,
+    setProductEnabled,
+    deleteAdminTopupProduct,
     createAdminTopupProduct,
     formatPaymentAmount,
     getAdminPaymentSettings,
@@ -56,6 +64,10 @@ type ProviderFormValues = {
 };
 
 type ProductFormValues = {
+    membershipMonths?: number;
+    membershipGroup?: string;
+    creditExpiry?: string;
+    purchaseEligibility?: string;
     name: string;
     description?: string;
     kind: TopupProduct["kind"];
@@ -115,6 +127,11 @@ export default function AdminPaymentsPage() {
     const [activeTab, setActiveTab] = useState("providers");
     const [providers, setProviders] = useState<AdminPaymentProvider[]>([]);
     const [products, setProducts] = useState<TopupProduct[]>([]);
+    const [kindFilter, setKindFilter] = useState("all");
+    const [statusFilter, setStatusFilter] = useState("all");
+    const isArchive = statusFilter === "archive";
+    const archives = useQuery({ queryKey: ["admin-archived-products"], queryFn: listArchivedProducts, enabled: isArchive, staleTime: 0 });
+    const visibleProducts = (isArchive ? (archives.data?.products ?? []) : products).filter((x) => (kindFilter === "all" || kindFilter === x.kind) && (isArchive || statusFilter === "all" || x.enabled === (statusFilter === "enabled")));
     const [loading, setLoading] = useState(true);
     const [defaultCurrency, setDefaultCurrency] = useState<PaymentCurrency>("USD");
     const [usdCnyRate, setUsdCnyRate] = useState("");
@@ -126,8 +143,16 @@ export default function AdminPaymentsPage() {
     const [providerForm] = Form.useForm<ProviderFormValues>();
 
     const [productDrawer, setProductDrawer] = useState<TopupProduct | null | undefined>();
+    const groups = useQuery({ queryKey: ["admin-membership-groups"], queryFn: listAdminUserGroups, enabled: productDrawer !== undefined });
+    const policy = useQuery({ queryKey: ["admin-product-credit-policy"], queryFn: getAdminCreditPolicy, enabled: productDrawer !== undefined });
+    const groupOptions = (groups.data?.groups ?? []).map((g) => ({ label: g.name, value: g.code }));
     const [productSaving, setProductSaving] = useState(false);
     const [productForm] = Form.useForm<ProductFormValues>();
+    const months = Form.useWatch("membershipMonths", productForm) || 1;
+    const productName = Form.useWatch("name", productForm);
+    const monthlyCredits = Form.useWatch("credits", productForm) || 0;
+    const fullPrice = Form.useWatch("amountYuan", productForm) || 0;
+    const chosenRule = Form.useWatch("creditExpiry", productForm);
     const selectedProductStrategy = Form.useWatch("saleStrategy", productForm) || "unlimited";
     const selectedProductKind = Form.useWatch("kind", productForm) || "credits";
     const selectedStorageDurationMode = Form.useWatch("storageDurationMode", productForm) || "permanent";
@@ -297,12 +322,16 @@ export default function AdminPaymentsPage() {
         }
     };
 
-    const openProduct = (product?: TopupProduct) => {
+    const openProduct = (product?: TopupProduct, copy = false) => {
         productForm.resetFields();
         productForm.setFieldsValue(
             product
                 ? {
-                      name: product.name,
+                      name: copy ? product.name + " 副本" : product.name,
+                      membershipMonths: product.membershipMonths || undefined,
+                      membershipGroup: product.membershipGroup || undefined,
+                      creditExpiry: product.creditExpiry || "",
+                      purchaseEligibility: product.purchaseEligibility || "member",
                       description: product.description,
                       kind: product.kind || "credits",
                       currency: product.currency || "CNY",
@@ -311,18 +340,32 @@ export default function AdminPaymentsPage() {
                       storageGB: product.kind === "storage" ? product.storageBytes / 1024 ** 3 : undefined,
                       storageDurationMode: product.storageDurationDays ? "days" : "permanent",
                       storageDurationDays: product.storageDurationDays || undefined,
-                      enabled: product.enabled,
+                      enabled: !copy && product.enabled,
                       sortOrder: product.sortOrder,
                       saleStrategy: product.saleStrategy || "unlimited",
                       periodDays: product.periodDays,
                       periodPurchaseLimit: product.periodPurchaseLimit,
-                      stockTotal: product.stockTotal,
+                      stockTotal: copy ? undefined : product.stockTotal,
                       saleStartAt: product.saleStartAt ? dayjs(product.saleStartAt) : undefined,
                       saleEndAt: product.saleEndAt ? dayjs(product.saleEndAt) : undefined,
                   }
-                : { kind: "credits", currency: defaultCurrency, enabled: true, sortOrder: products.length * 10, amountYuan: 10, credits: 10, storageGB: 10, storageDurationMode: "days", storageDurationDays: 30, saleStrategy: "unlimited" },
+                : {
+                      kind: "credits",
+                      membershipMonths: 1,
+                      purchaseEligibility: "member",
+                      creditExpiry: "",
+                      currency: defaultCurrency,
+                      enabled: true,
+                      sortOrder: products.length * 10,
+                      amountYuan: 10,
+                      credits: 10,
+                      storageGB: 10,
+                      storageDurationMode: "days",
+                      storageDurationDays: 30,
+                      saleStrategy: "unlimited",
+                  },
         );
-        setProductDrawer(product || null);
+        setProductDrawer(copy ? null : product || null);
     };
 
     const saveProduct = async () => {
@@ -333,6 +376,10 @@ export default function AdminPaymentsPage() {
             name: values.name.trim(),
             description: values.description?.trim(),
             kind: values.kind || "credits",
+            membershipMonths: values.kind === "membership" ? values.membershipMonths : undefined,
+            membershipGroup: values.kind === "membership" ? values.membershipGroup : undefined,
+            creditExpiry: storage ? undefined : values.creditExpiry,
+            purchaseEligibility: values.kind === "credits" ? values.purchaseEligibility : undefined,
             amountFen: Math.round(values.amountYuan * 100),
             currency: values.currency || defaultCurrency,
             creditsMicrocredits: storage ? 0 : Math.round((values.credits || 0) * 1_000_000),
@@ -510,11 +557,44 @@ export default function AdminPaymentsPage() {
         },
     ];
 
+    const removeProduct = async (product: TopupProduct) => {
+        try {
+            const { archived } = await deleteAdminTopupProduct(product.id);
+            message.success(archived ? "已从商品列表移除，原订单继续履约" : "已删除商品");
+            await loadBase();
+        } catch (e) {
+            message.error(e instanceof Error ? e.message : "删除商品失败");
+        }
+    };
+    const toggleProduct = async (p: TopupProduct) => {
+        try {
+            await setProductEnabled(p.id, !p.enabled);
+            await loadBase();
+        } catch (e) {
+            message.error(e instanceof Error ? e.message : "切换商品状态失败");
+        }
+    };
     const productColumns: ColumnsType<TopupProduct> = [
         {
             title: "商品",
             key: "name",
-            render: (_, product) => <AdminRecordCell primary={product.name} secondary={product.description} />,
+            render: (_, product) => (
+                <AdminRecordCell
+                    primary={product.name}
+                    secondary={[
+                        product.kind === "membership"
+                            ? product.membershipMonths
+                                ? product.membershipMonths + " 个月 · " + product.membershipGroup
+                                : "旧卡停售，请重新配置"
+                            : product.kind === "credits"
+                              ? "加量包 · " + (product.purchaseEligibility === "all" ? "所有人" : product.purchaseEligibility?.startsWith("group:") ? "分组 " + product.purchaseEligibility.slice(6) : "仅会员")
+                              : null,
+                        product.description,
+                    ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                />
+            ),
         },
         { title: "售价", dataIndex: "amountFen", width: 130, align: "right", render: (value, product) => <span className="font-medium tabular-nums">{formatPaymentAmount(value, product.currency)}</span> },
         {
@@ -523,7 +603,19 @@ export default function AdminPaymentsPage() {
             width: 180,
             align: "right",
             render: (_, product) => (
-                <span className="tabular-nums">{product.kind === "storage" ? `+${formatStorageCapacity(product.storageBytes)} · ${formatStorageDuration(product.storageDurationDays)}` : `${formatCredits(product.creditsMicrocredits)} 积分`}</span>
+                <span className="tabular-nums">
+                    {product.kind === "storage" ? (
+                        `+${formatStorageCapacity(product.storageBytes)} · ${formatStorageDuration(product.storageDurationDays)}`
+                    ) : (
+                        <>
+                            {formatCredits(product.creditsMicrocredits)} 积分{product.kind === "membership" ? "/月" : ""}
+                            <div className="text-xs text-foreground/60">
+                                {product.creditExpiry ? "" : "默认 · "}
+                                {expiryLabel(product.effectiveExpiry)}
+                            </div>
+                        </>
+                    )}
+                </span>
             ),
         },
         {
@@ -549,6 +641,7 @@ export default function AdminPaymentsPage() {
             width: 120,
             align: "center",
             render: (value, product) => {
+                if (product.archivedAt) return <AdminFieldTag>已归档</AdminFieldTag>;
                 const status = product.saleStatus;
                 const label = !value ? "已停用" : status === "upcoming" ? "待发售" : status === "ended" ? "已结束" : status === "sold_out" ? "已售罄" : "销售中";
                 return <AdminStatusBadge label={label} tone={label === "销售中" ? "success" : label === "已售罄" || label === "已结束" ? "warning" : "neutral"} />;
@@ -558,12 +651,31 @@ export default function AdminPaymentsPage() {
         {
             title: "操作",
             key: "actions",
-            width: 90,
+            width: 246,
             align: "center",
             render: (_, product) => (
-                <Button size="small" onClick={() => openProduct(product)}>
-                    编辑
-                </Button>
+                <div className="flex justify-center gap-1">
+                    {!product.archivedAt && (
+                        <>
+                            <Button size="small" onClick={() => void toggleProduct(product)}>
+                                {product.enabled ? "下架" : "上架"}
+                            </Button>
+                            <Button size="small" onClick={() => openProduct(product)}>
+                                编辑
+                            </Button>
+                        </>
+                    )}
+                    <Button size="small" onClick={() => openProduct(product, true)}>
+                        复制
+                    </Button>
+                    {!product.archivedAt && (
+                        <Popconfirm title={"删除「" + product.name + "」？"} description="有订单的商品会归档，已购权益保留。无订单的商品将永久删除。" okText="删除" cancelText="取消" onConfirm={() => removeProduct(product)}>
+                            <Button size="small" danger>
+                                删除
+                            </Button>
+                        </Popconfirm>
+                    )}
+                </div>
             ),
         },
     ];
@@ -751,53 +863,78 @@ export default function AdminPaymentsPage() {
                     },
                     {
                         key: "products",
-                        label: "充值商品",
+                        label: "会员与商品",
                         children: (
-                            <AdminDataTable
-                                toolbar={
-                                    <label className="flex items-center gap-2 text-sm" title="新建商品默认使用该货币，用户充值面板优先展示该货币的商品；已有商品价格不会被改写。">
-                                        <span className="text-foreground/65">默认充值货币</span>
-                                        <Select
-                                            className="w-36"
-                                            aria-label="默认充值货币"
-                                            value={defaultCurrency}
-                                            disabled={currencySaving}
-                                            options={[
-                                                { value: "CNY", label: "CNY 人民币" },
-                                                { value: "USD", label: "USD 美元" },
-                                            ]}
-                                            onChange={(value) => void saveDefaultCurrency(value as PaymentCurrency)}
-                                        />
-                                        <span className="ml-3 text-foreground/65">1 USD =</span>
-                                        <Input
-                                            className="w-28"
-                                            aria-label="USD/CNY 汇率"
-                                            inputMode="decimal"
-                                            value={rateDraft}
-                                            disabled={currencySaving}
-                                            placeholder="未配置"
-                                            title="商品货币与支付渠道结算货币不同时，按此汇率换算实收金额并写入订单；留空则跨币种渠道不可下单。已创建订单不受影响。"
-                                            onChange={(event) => setRateDraft(event.target.value)}
-                                            onBlur={saveUsdCnyRate}
-                                            onPressEnter={saveUsdCnyRate}
-                                        />
-                                        <span className="text-foreground/65">CNY</span>
-                                    </label>
-                                }
-                                trailing={
-                                    <Button type="primary" className="admin-toolbar-primary-action" icon={<Plus className="size-4" />} onClick={() => openProduct()}>
-                                        新增商品
-                                    </Button>
-                                }
-                                table={{ rowKey: "id", loading, columns: productColumns, dataSource: products.filter((p) => p.kind !== "membership"), pagination: false, scroll: { x: 820 } }}
-                                empty={<AdminTableEmpty title="还没有充值商品" />}
-                            />
+                            <>
+                                <MembershipCardsPanel />
+                                <div className="mb-3 flex flex-wrap gap-2">
+                                    <Select
+                                        className="w-36"
+                                        aria-label="筛选商品类型"
+                                        value={kindFilter}
+                                        onChange={(v) => setKindFilter(String(v))}
+                                        options={[
+                                            { value: "all", label: "全部类型" },
+                                            { value: "membership", label: "会员订阅" },
+                                            { value: "credits", label: "积分加量包" },
+                                            { value: "storage", label: "存储空间" },
+                                        ]}
+                                    />
+                                    <Select
+                                        className="w-36"
+                                        aria-label="筛选上架状态"
+                                        value={statusFilter}
+                                        onChange={(v) => setStatusFilter(String(v))}
+                                        options={[
+                                            { value: "all", label: "全部状态" },
+                                            { value: "enabled", label: "已上架" },
+                                            { value: "disabled", label: "已下架" },
+                                            { value: "archive", label: "已归档" },
+                                        ]}
+                                    />
+                                    {isArchive && archives.error && <span role="alert">{archives.error.message}</span>}
+                                </div>
+                                <AdminDataTable
+                                    toolbar={
+                                        <label className="flex items-center gap-2 text-sm" title="新建商品默认使用该货币，用户充值面板优先展示该货币的商品；已有商品价格不会被改写。">
+                                            <span className="text-foreground/65">默认充值货币</span>
+                                            <Select
+                                                className="w-36"
+                                                aria-label="默认充值货币"
+                                                value={defaultCurrency}
+                                                disabled={currencySaving}
+                                                options={[
+                                                    { value: "CNY", label: "CNY 人民币" },
+                                                    { value: "USD", label: "USD 美元" },
+                                                ]}
+                                                onChange={(value) => void saveDefaultCurrency(value as PaymentCurrency)}
+                                            />
+                                            <span className="ml-3 text-foreground/65">1 USD =</span>
+                                            <Input
+                                                className="w-28"
+                                                aria-label="USD/CNY 汇率"
+                                                inputMode="decimal"
+                                                value={rateDraft}
+                                                disabled={currencySaving}
+                                                placeholder="未配置"
+                                                title="商品货币与支付渠道结算货币不同时，按此汇率换算实收金额并写入订单；留空则跨币种渠道不可下单。已创建订单不受影响。"
+                                                onChange={(event) => setRateDraft(event.target.value)}
+                                                onBlur={saveUsdCnyRate}
+                                                onPressEnter={saveUsdCnyRate}
+                                            />
+                                            <span className="text-foreground/65">CNY</span>
+                                        </label>
+                                    }
+                                    trailing={
+                                        <Button type="primary" className="admin-toolbar-primary-action" icon={<Plus className="size-4" />} onClick={() => openProduct()}>
+                                            新增商品
+                                        </Button>
+                                    }
+                                    table={{ rowKey: "id", loading: isArchive ? archives.isFetching : loading, columns: productColumns, dataSource: visibleProducts, pagination: false, scroll: { x: 1080 } }}
+                                    empty={<AdminTableEmpty title="暂无商品，可新增会员、加量包或存储空间" />}
+                                />
+                            </>
                         ),
-                    },
-                    {
-                        key: "membership",
-                        label: "会员卡",
-                        children: <MembershipCardsPanel products={products} loading={loading} defaultCurrency={defaultCurrency} reload={loadBase} />,
                     },
                     {
                         key: "orders",
@@ -1095,12 +1232,57 @@ export default function AdminPaymentsPage() {
                     <Form.Item name="kind" label="商品类型" rules={[{ required: true }]} extra={productDrawer ? "类型创建后不能修改；如需改类型请新建商品。" : "存储空间商品在关闭积分功能后仍可购买。"}>
                         <Select
                             disabled={Boolean(productDrawer)}
+                            onChange={() => productForm.setFieldValue("creditExpiry", "")}
                             options={[
-                                { value: "credits", label: "积分充值" },
+                                { value: "membership", label: "会员订阅" },
+                                { value: "credits", label: "积分加量包" },
                                 { value: "storage", label: "存储空间扩容" },
                             ]}
                         />
                     </Form.Item>
+                    {selectedProductKind === "membership" && (
+                        <div className="grid grid-cols-2 gap-3">
+                            <Form.Item name="membershipMonths" label="订阅月数" rules={[{ required: true }]} extra="月付 1、季付 3、年付 12，也可自定义。">
+                                <InputNumber className="w-full" precision={0} min={1} max={120} />
+                            </Form.Item>
+                            <Form.Item name="membershipGroup" label="生效用户组" rules={[{ required: true }]}>
+                                <Select options={groupOptions} />
+                            </Form.Item>
+                        </div>
+                    )}
+                    {selectedProductKind === "credits" && (
+                        <Form.Item label="购买资格" name="purchaseEligibility" rules={[{ required: true }]} extra="仅在购买时检查资格。已到账积分按各自的到期时间使用。">
+                            <Select options={[{ label: "仅有效会员", value: "member" }, { label: "所有用户", value: "all" }, ...groupOptions.map((g) => ({ label: "仅 " + g.label, value: "group:" + g.value }))]} />
+                        </Form.Item>
+                    )}
+                    {selectedProductKind !== "storage" && (
+                        <>
+                            {groups.error && <p role="alert">{groups.error.message}</p>}
+                            <Form.Item label={selectedProductKind === "membership" ? "每月额度有效期" : "到账积分有效期"} name="creditExpiry" extra="有效期与限时销售分开计算。改动仅影响新订单。">
+                                <ExpiryInput source={selectedProductKind} inherit defaultRule={policy.data?.policy.expiry?.[selectedProductKind]} previous={productDrawer?.creditExpiry} />
+                            </Form.Item>
+                        </>
+                    )}
+                    {selectedProductKind === "membership" && (
+                        <div className="mb-3 rounded-lg border p-3 text-sm">
+                            <strong>
+                                共 {months} 期，每月发放 {monthlyCredits} 积分
+                            </strong>
+                            <div>
+                                整单 {fullPrice} {selectedProductCurrency}，月均 {(fullPrice / months).toFixed(2)} {selectedProductCurrency}
+                            </div>
+                            {months >= 1 && months <= 120 && (
+                                <div>
+                                    若今天开通，末期从 {beijingTime(new Date(creditMonth(Date.now(), months - 1)).toISOString()).slice(0, 10)} 开始，至 {beijingTime(new Date(creditMonth(Date.now(), months)).toISOString()).slice(0, 10)} 结束。
+                                </div>
+                            )}
+                        </div>
+                    )}
+                    {selectedProductKind === "credits" &&
+                        productName?.match(/\d+\s*天/) &&
+                        !expiryLabel(chosenRule || policy.data?.policy.expiry?.credits)
+                            .replaceAll(" ", "")
+                            .includes(productName.match(/\d+\s*天/)![0].replaceAll(" ", "")) && <p className="mb-2 text-amber-600">商品名中的天数与实际有效期可能不一致，请核对。</p>}
                     <Form.Item name="currency" label="售价货币" rules={[{ required: true }]} extra="支付渠道需支持所选货币；国内支付渠道通常只接受人民币。">
                         <Select
                             options={[
@@ -1120,7 +1302,7 @@ export default function AdminPaymentsPage() {
                         ) : (
                             <Form.Item
                                 name="credits"
-                                label="到账积分"
+                                label={selectedProductKind === "membership" ? "每月发放积分" : "到账积分"}
                                 rules={[
                                     { required: true },
                                     {

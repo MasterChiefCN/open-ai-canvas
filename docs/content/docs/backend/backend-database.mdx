@@ -404,7 +404,11 @@ SQLite 写事务与 PostgreSQL 行锁串行化同一对话的修订检查；读�
 
 ## 用户分组与多币种计价（Schema 75）
 
-会员模块使用独立的 `yingce_schema_migrations` 第 5 项 `membership_cards`。新增 `topup_products.membership_days/membership_group`，会员商品类型为 `membership`；`payment_orders` 保存相同字段并在到账时写入 `membership_starts_at/membership_ends_at`。生效区间包含起点、不含终点。按用户行锁顺延时段，更新 `users.membership_until`（最后一个已购时段的终点），以 `membership_bonus` 记赠分，与支付终态同事务提交。历史用户的期限为空，`users.user_group` 始终保存基础组。开关使用 `system_settings.membership_sales`（键名，布尔 JSON 值）；缺省关闭。有关联卡、待发放订单或未到期时段的分组禁止删除。
+影策独立迁移第 5 项保留旧会员卡天数、分组、订单时段和用户最后到期时间。第 6 项 `credit_grants` 给商品和订单增加订阅月数、时效和购买资格，商品另有归档时间，兑换码批次增加积分时效。迁移会下架旧会员及充值商品，不修改旧余额及订单。上线前先备份，停写并执行迁移，再同步部署前后端。旧服务不认识批次账，不能与新服务混跑。
+
+- `subscription_periods` 按订单与期号唯一。到账锁用户排期，月末按北京时区原始日截到当月最后一天。首期与后续期使用同一发放逻辑。
+- `credit_grants` 保存来源、原始和当前到期时间、版本、可用、冻结及失效金额。个人账户行锁串行化发放、失效、调账和扣减。余额仍由原账户汇总，未分批的历史余额最后扣。
+- `billing_credit_allocations` 记录订单分摊，空批次代表历史余额。释放已逾期的冻结量在同一事务追加失效流水。定时任务扫到期和待发账期，读余额和扣费也会补处理。
 
 升级沿用标准数据库迁移，主线 Schema 编号不变。业务停用可关闭销售并继续履约。已售卡的数据库不能直接配旧版后端运行，旧版本不能识别会员商品；跨版本回滚需配套恢复升级前备份，并核对备份之后的支付订单。
 

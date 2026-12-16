@@ -16,6 +16,21 @@ import (
 )
 
 func (s *Service) startPaymentWorker(ctx context.Context) {
+	// A slow channel query must not block monthly grants or expiration.
+	s.runWorkerLoop(func(ctx context.Context) {
+		ticker := time.NewTicker(15 * time.Second)
+		defer ticker.Stop()
+		for {
+			if err := s.repo.RefreshDueCredits(nil); err != nil {
+				log.Printf("credit schedule: %v", err)
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+			}
+		}
+	})
 	s.runWorkerLoop(func(ctx context.Context) {
 		s.drainPaymentNotifications()
 		notificationTicker := time.NewTicker(15 * time.Second)

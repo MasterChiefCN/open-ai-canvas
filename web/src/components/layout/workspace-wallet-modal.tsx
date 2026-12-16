@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 
+import { CreditGrantsPanel } from "@/components/payment/credit-grants-panel";
 import { WalletTopupPanel, type TopupCategory } from "@/components/layout/workspace-wallet-topup";
 import { WalletHistoryRow } from "@/components/layout/workspace-wallet-history-row";
 import { usePaymentOrderFlow } from "@/components/payment/use-payment-order-flow";
@@ -23,7 +24,7 @@ import { openWorkspaceWallet, WORKSPACE_WALLET_OPEN_EVENT, type WorkspaceWalletO
 import { useAppearanceStore } from "@/stores/use-appearance-store";
 import { useUserStore } from "@/stores/use-user-store";
 
-type WalletModalTab = "topup" | "redeem" | "income" | "history" | "orders";
+type WalletModalTab = "grants" | "topup" | "redeem" | "income" | "history" | "orders";
 
 const storageGrantsQueryKey = ["account-storage-grants"] as const;
 
@@ -144,6 +145,21 @@ export function WorkspaceWalletModal({
         }
     };
 
+    // Refresh the open dialog at the server's next issuance or expiration boundary.
+    useEffect(() => {
+        const next = wallet?.policy.nextChange;
+        if (!open || !next || !creditsEnabled) return;
+        const delay = Date.parse(next) - Date.now() + 500;
+        if (!Number.isFinite(delay)) return;
+        const timer = window.setTimeout(
+            () => {
+                void reloadWallet();
+                void queryClient.invalidateQueries({ queryKey: ["credit-grants", "self", userId] });
+            },
+            Math.min(2_000_000_000, Math.max(5000, delay)),
+        );
+        return () => window.clearTimeout(timer);
+    }, [open, creditsEnabled, wallet?.policy.nextChange, page, historyType, queryClient, userId]);
     const openHistory = (nextTab: "income" | "history") => {
         setTab(nextTab);
         setPage(1);
@@ -189,7 +205,13 @@ export function WorkspaceWalletModal({
 
     const announceGranted = async (order: PaymentOrder) => {
         if (order.productKind === "membership") {
-            await Promise.all([announceWalletUpdated(), membership.refetch({ throwOnError: true }), refreshMembershipAccess(), queryClient.invalidateQueries({ queryKey: ["drama-models"] })]);
+            await Promise.all([
+                listTopupProducts().then(({ products }) => setProducts(products)),
+                announceWalletUpdated(),
+                membership.refetch({ throwOnError: true }),
+                refreshMembershipAccess(),
+                queryClient.invalidateQueries({ queryKey: ["drama-models"] }),
+            ]);
             return;
         }
         if (order.productKind === "storage") {
@@ -207,7 +229,7 @@ export function WorkspaceWalletModal({
 
     useEffect(() => {
         payment.resetIdempotency();
-    }, [selectedProductId, selectedOptionKey]);
+    }, [selectedProductId, selectedOptionKey, selectedProduct?.termsVersion]);
 
     // 换了套餐后，当前支付入口可能因币种无法换算而不可用，改选第一个可用入口。
     useEffect(() => {
@@ -251,7 +273,7 @@ export function WorkspaceWalletModal({
             message.error(t("account.wallet.productUnavailable"));
             return;
         }
-        await payment.start(selectedProduct.id, selectedOption.providerId, selectedOption.method, selectedProduct.kind === "membership" ? selectedProduct.updatedAt : undefined);
+        await payment.start(selectedProduct.id, selectedOption.providerId, selectedOption.method, selectedProduct.termsVersion);
     };
 
     // 定位到某类套餐：滚动到分组，并在当前选中项不属于该类时改选该类第一个可买套餐。
@@ -337,6 +359,10 @@ export function WorkspaceWalletModal({
                                     <TicketCheck />
                                     {t("account.wallet.tabRedeem")}
                                 </button>
+                                <button type="button" role="tab" aria-selected={activeTab === "grants"} onClick={() => setTab("grants")}>
+                                    <Coins />
+                                    {t("membership.grants")}
+                                </button>
                                 <button type="button" role="tab" aria-selected={activeTab === "income"} onClick={() => openHistory("income")}>
                                     <Coins />
                                     {t("account.wallet.tabIncome")}
@@ -349,7 +375,11 @@ export function WorkspaceWalletModal({
                         ) : null}
                     </div>
 
-                    {activeTab === "orders" ? (
+                    {activeTab === "grants" ? (
+                        <div className="workspace-wallet-content is-history">
+                            <div className="workspace-wallet-history-scroll">{open && <CreditGrantsPanel key={userId} ownerId={userId} />}</div>
+                        </div>
+                    ) : activeTab === "orders" ? (
                         <PaymentOrdersPanel onOpen={(id) => void payment.showOrder(id)} />
                     ) : activeTab === "topup" ? (
                         <WalletTopupPanel

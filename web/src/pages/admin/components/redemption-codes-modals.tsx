@@ -1,5 +1,7 @@
 // 兑换码批次的创建抽屉、生成结果与批次明细弹窗。
 
+import { ExpiryInput } from "./credit-expiry-input";
+import { expiryLabel } from "@/lib/credit-expiry";
 import { App, Button, Form, Input, InputNumber, Popconfirm, Segmented, Space, Switch } from "antd";
 import { AdminDrawer, AdminModal } from "@/pages/admin/ui/overlays";
 import { AdminFieldTag, AdminRecordCell, AdminRecordFacts, AdminRecordTime } from "../ui/record";
@@ -136,6 +138,9 @@ export function CreateRedeemBatchDrawer({
                         >
                             <Input type="datetime-local" aria-label="批次过期时间" />
                         </Form.Item>
+                        <Form.Item name="creditExpiry" label="兑换所得积分有效期" extra="按兑换到账时间开始计算。指定积分截止时间时，兑换截止不得晚于它。固定时刻使用北京时间。">
+                            <ExpiryInput source="redeem" inherit />
+                        </Form.Item>
                         <Form.Item name="allowedCapability" label="可用能力范围" extra="可选。限制本次卡密积分仅能用于图片或视频（充值渠道通用积分无限制，Agent 对话也不受限制）。">
                             <Segmented
                                 block
@@ -180,7 +185,7 @@ export function CreateRedeemBatchDrawer({
                                 <dd>{watchedOnePerUser ? "单账号限兑 1 次" : "不限次数"}</dd>
                             </div>
                             <div>
-                                <dt>有效期</dt>
+                                <dt>兑换期限</dt>
                                 <dd>{watchedExpiresAt ? watchedExpiresAt.replace("T", " ") : "永久有效"}</dd>
                             </div>
                         </dl>
@@ -220,7 +225,11 @@ export function CreateRedeemBatchDrawer({
                                 <dd className="is-positive">{formatCredits(pending.totalMicrocredits)}</dd>
                             </div>
                             <div>
-                                <dt>过期时间</dt>
+                                <dt>积分有效期</dt>
+                                <dd>{expiryLabel(pending.creditExpiry) || "生成时采用兑换码默认值"}</dd>
+                            </div>
+                            <div>
+                                <dt>兑换截止时间</dt>
                                 <dd>{pending.expiresAt ? formatTime(pending.expiresAt) : "永久有效"}</dd>
                             </div>
                             <div>
@@ -475,7 +484,8 @@ export function RedeemBatchCodesDrawer({ batch, onClose, onBatchChanged }: { bat
                                 ["批次编号", batchSummary.id],
                                 ["批次备注", batchSummary.note || "未备注"],
                                 ["创建时间", formatTime(batchSummary.createdAt)],
-                                ["过期时间", batchSummary.expiresAt ? formatTime(batchSummary.expiresAt) : <AdminFieldTag>永久有效</AdminFieldTag>],
+                                ["积分有效期", expiryLabel(batchSummary.creditExpiry) || "旧批次"],
+                                ["兑换截止", batchSummary.expiresAt ? formatTime(batchSummary.expiresAt) : <AdminFieldTag>永久有效</AdminFieldTag>],
                                 ["单码积分", formatCredits(batchSummary.amountMicrocredits)],
                                 ["兑换码总数", batchSummary.count],
                                 ["可用能力", redeemCapabilityLabel(batchSummary.allowedCapability)],

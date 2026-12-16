@@ -44,7 +44,7 @@ func (r *Repository) ActiveMembershipPeriod(userID string, now time.Time) (*mode
 
 // 以账号行串行化来自不同订单的发放。每张卡独占一段 [start,end)，按实际到账顺序衔接。
 func grantMembership(tx *gorm.DB, order *model.PaymentOrder, now time.Time) error {
-	if order.MembershipGroup == "" || order.MembershipDays <= 0 || order.MembershipDays > 365 || order.CreditsMicrocredits < 0 {
+	if order.MembershipGroup == "" || (order.MembershipMonths == 0 && (order.MembershipDays <= 0 || order.MembershipDays > 365)) || order.MembershipMonths < 0 || order.MembershipMonths > 120 || order.CreditsMicrocredits < 0 {
 		return ErrPaymentOrderStateConflict
 	}
 	var user model.User
@@ -56,6 +56,31 @@ func grantMembership(tx *gorm.DB, order *model.PaymentOrder, now time.Time) erro
 		start = user.MembershipUntil.UTC()
 	}
 	end := start.AddDate(0, 0, order.MembershipDays)
+	if order.MembershipMonths > 0 {
+		if order.CreditsMicrocredits <= 0 {
+			return ErrPaymentOrderStateConflict
+		}
+		end = model.CreditMonth(start, order.MembershipMonths)
+		periods := make([]model.SubscriptionPeriod, 0, order.MembershipMonths)
+		for i := 0; i < order.MembershipMonths; i++ {
+			from, to := model.CreditMonth(start, i), model.CreditMonth(start, i+1)
+			deadline, err := model.CreditDeadline(order.CreditExpiry, from, to)
+			if err != nil {
+				return err
+			}
+			periods = append(periods, model.SubscriptionPeriod{ID: newRepositoryID(), UserID: order.UserID, PaymentOrderID: order.ID, Sequence: i + 1, ProductName: order.ProductName, AmountMicrocredits: order.CreditsMicrocredits, StartsAt: from, EndsAt: to, ExpiresAt: deadline})
+		}
+		if err := tx.CreateInBatches(&periods, 50).Error; err != nil {
+			return err
+		}
+		account, err := lockPersonalAccount(tx, order.UserID)
+		if err != nil {
+			return err
+		}
+		if err := refreshLockedAccount(tx, &account, now); err != nil {
+			return err
+		}
+	}
 	if err := tx.Model(order).Updates(map[string]any{"membership_starts_at": start, "membership_ends_at": end}).Error; err != nil {
 		return err
 	}
@@ -64,7 +89,7 @@ func grantMembership(tx *gorm.DB, order *model.PaymentOrder, now time.Time) erro
 
 func membershipReferencesGroup(tx *gorm.DB, code string) (bool, error) {
 	var count int64
-	if err := tx.Model(&model.TopupProduct{}).Where("membership_group = ?", code).Count(&count).Error; err != nil || count > 0 {
+	if err := tx.Model(&model.TopupProduct{}).Where("archived_at IS NULL AND (membership_group = ? OR purchase_eligibility = ?)", code, "group:"+code).Count(&count).Error; err != nil || count > 0 {
 		return count > 0, err
 	}
 	// 渠道可能迟到补单，未发放订单仍需兑现下单时的分组。

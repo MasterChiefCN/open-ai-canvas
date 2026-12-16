@@ -12,12 +12,29 @@ import (
 	"yingce/backend/internal/model"
 )
 
-func (r *Repository) AdjustCredits(userID string, actorUserID string, amount int64, note string) (*model.CreditAccount, error) {
+func (r *Repository) AdjustCredits(userID string, actorUserID string, amount int64, note string, options ...string) (*model.CreditAccount, error) {
 	var account model.CreditAccount
 	err := r.db.Transaction(func(tx *gorm.DB) error {
 		account = model.CreditAccount{UserID: userID}
 		if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&account).Error; err != nil {
 			return err
+		}
+		locked, err := lockPersonalAccount(tx, userID)
+		if err != nil {
+			return err
+		}
+		if amount > 0 {
+			if err := refreshLockedAccount(tx, &locked, time.Now()); err != nil {
+				return err
+			}
+		}
+		entryID := newRepositoryID()
+		if amount < 0 {
+			if _, left, err := takeCredits(tx, &locked, model.BillingOrder{UserID: userID}, -amount, false); err != nil {
+				return err
+			} else if left > 0 {
+				return ErrInsufficientCredits
+			}
 		}
 		accountQuery := tx.Model(&model.CreditAccount{}).Where("user_id = ?", userID)
 		if amount < 0 {
@@ -41,9 +58,20 @@ func (r *Repository) AdjustCredits(userID string, actorUserID string, amount int
 		entryType := model.CreditLedgerAdminAdjust
 		if amount > 0 {
 			entryType = model.CreditLedgerAdminGrant
+			source, rule := "admin", ""
+			if len(options) == 2 {
+				source, rule = options[0], options[1]
+			}
+			label := "管理员发放"
+			if source == "activity" {
+				label = "活动赠送"
+			}
+			if err := grantFromRule(tx, userID, "admin:"+entryID, source, label, "", amount, rule, time.Now()); err != nil {
+				return err
+			}
 		}
 		return tx.Create(&model.CreditLedgerEntry{
-			ID:                         newRepositoryID(),
+			ID:                         entryID,
 			UserID:                     userID,
 			Type:                       entryType,
 			AmountMicrocredits:         amount,
@@ -144,6 +172,9 @@ func (r *Repository) RedeemCode(userID string, codeHash string, redeemedIP strin
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&account, "user_id = ?", userID).Error; err != nil {
 			return err
 		}
+		if err := refreshLockedAccount(tx, &account, time.Now()); err != nil {
+			return err
+		}
 		var code model.RedeemCode
 		if err := tx.First(&code, "code_hash = ?", codeHash).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -155,14 +186,16 @@ func (r *Repository) RedeemCode(userID string, codeHash string, redeemedIP strin
 		if code.Status != model.RedeemCodeUnused || (code.ExpiresAt != nil && !code.ExpiresAt.After(now)) {
 			return ErrRedeemCodeInvalid
 		}
+		expiry := ""
 		allowedCapability := model.RedeemCapabilityAll
 		if code.BatchID != "" {
 			var batch model.RedeemBatch
-			if err := tx.Select("id, one_per_user, allowed_capability").First(&batch, "id = ?", code.BatchID).Error; err != nil {
+			if err := tx.Select("id, one_per_user, allowed_capability, credit_expiry").First(&batch, "id = ?", code.BatchID).Error; err != nil {
 				if !errors.Is(err, gorm.ErrRecordNotFound) {
 					return err
 				}
 			} else {
+				expiry = batch.CreditExpiry
 				allowedCapability = strings.ToLower(strings.TrimSpace(batch.AllowedCapability))
 				if batch.OnePerUser {
 					var redeemedCount int64
@@ -210,6 +243,11 @@ func (r *Repository) RedeemCode(userID string, codeHash string, redeemedIP strin
 		}
 		if err := tx.First(&account, "user_id = ?", userID).Error; err != nil {
 			return err
+		}
+		if expiry != "" {
+			if err := grantFromRule(tx, userID, "redeem:"+code.ID, "redeem", "兑换码积分", allowedCapability, code.AmountMicrocredits, expiry, now); err != nil {
+				return ErrRedeemCodeInvalid
+			}
 		}
 		return tx.Create(&model.CreditLedgerEntry{
 			ID:                         newRepositoryID(),

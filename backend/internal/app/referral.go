@@ -372,11 +372,15 @@ func (s *Service) tryGrantReferralCommission(order *model.PaymentOrder) error {
 	if amount <= 0 {
 		return nil
 	}
+	policy, err := s.creditPolicy()
+	if err != nil {
+		return err
+	}
 	_, err = s.repo.GrantReferralCommission(&model.ReferralCommission{
 		ID: newID(), InviterUserID: inviter.ID, InviteeUserID: order.UserID, PaymentOrderID: order.ID,
 		OrderAmountFen: order.AmountFen, OrderCreditsMicrocredits: order.CreditsMicrocredits,
 		RateBasisPoints: setting.CommissionRateBasisPoints, CommissionMicrocredits: amount,
-	}, "推广返佣 · 邀请用户充值")
+	}, "推广返佣 · 邀请用户充值", policy.Expiry["referral"])
 	return err
 }
 

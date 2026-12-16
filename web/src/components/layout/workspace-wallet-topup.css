@@ -144,13 +144,13 @@
 .wallet-membership-card:only-child {
     max-width: 28rem;
 }
-.wallet-membership-card[data-plan="membership-week"] {
+.wallet-membership-card[data-plan="6"] {
     --pass-ink: var(--product-accent-cyan, var(--status-loading));
 }
-.wallet-membership-card[data-plan="membership-quarter"] {
+.wallet-membership-card[data-plan="3"] {
     --pass-ink: var(--product-accent-green, var(--status-success));
 }
-.wallet-membership-card[data-plan="membership-year"] {
+.wallet-membership-card[data-plan="12"] {
     --pass-ink: var(--product-accent-orange, var(--status-warning));
 }
 

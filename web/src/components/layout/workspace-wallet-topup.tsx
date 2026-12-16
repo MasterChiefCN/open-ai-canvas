@@ -2,6 +2,7 @@ import { Button, Skeleton } from "antd";
 import { Check, CircleAlert, Coins, Crown, FolderOpen, Gift, HardDrive, ShieldCheck } from "lucide-react";
 import { MembershipSchedule } from "@/components/payment/membership";
 import type { MembershipStatus } from "@/services/api/membership";
+import { expiryLabel } from "@/lib/credit-expiry";
 import { paymentOrderGrantLabel } from "@/lib/payment-order-grant";
 import { useEffect, useRef, type ReactNode } from "react";
 import { Trans, useTranslation } from "react-i18next";
@@ -42,10 +43,10 @@ function productAvailability(product: TopupProduct) {
 /** 选中商品的权益摘要，结算栏与卡片共用。 */
 export function topupProductValue(product: TopupProduct) {
     if (product.kind === "membership") {
-        if (product.creditsMicrocredits > 0) return paymentOrderGrantLabel({ ...product, productKind: product.kind });
+        if (product.creditsMicrocredits > 0) return paymentOrderGrantLabel({ ...product, productKind: product.kind, creditExpiry: product.effectiveExpiry });
         return [translate("membership.duration", { days: product.membershipDays }), translate("membership.access", { group: product.membershipGroup })].join(" · ");
     }
-    return product.kind === "storage" ? `+${formatStorageCapacity(product.storageBytes)}` : translate("account.wallet.topup.creditsValue", { amount: formatCredits(product.creditsMicrocredits, 6) });
+    return product.kind === "storage" ? `+${formatStorageCapacity(product.storageBytes)}` : paymentOrderGrantLabel({ ...product, productKind: product.kind, creditExpiry: product.effectiveExpiry });
 }
 
 function ProductCard({ product, selected, onSelect }: { product: TopupProduct; selected: boolean; onSelect: () => void }) {
@@ -85,7 +86,7 @@ function ProductCard({ product, selected, onSelect }: { product: TopupProduct; s
 function MembershipCard({ product, selected, onSelect }: { product: TopupProduct; selected: boolean; onSelect: () => void }) {
     const { t } = useTranslation();
     return (
-        <button type="button" className="wallet-membership-card" data-plan={product.id} aria-pressed={selected} disabled={!product.canPurchase} onClick={onSelect}>
+        <button type="button" className="wallet-membership-card" data-plan={product.membershipMonths} aria-pressed={selected} disabled={!product.canPurchase} onClick={onSelect}>
             <span className="wallet-membership-heading">
                 <span className="wallet-membership-emblem" aria-hidden="true">
                     <Crown />
@@ -97,7 +98,7 @@ function MembershipCard({ product, selected, onSelect }: { product: TopupProduct
             </span>
             <span className="wallet-membership-rate">
                 <b>{formatPaymentAmount(product.amountFen, product.currency)}</b>
-                <span>/ {t("membership.duration", { days: product.membershipDays })}</span>
+                <span>/ {t("membership.months", { n: product.membershipMonths })}</span>
             </span>
             <span className="wallet-membership-benefits">
                 <span>
@@ -107,9 +108,11 @@ function MembershipCard({ product, selected, onSelect }: { product: TopupProduct
                 {product.creditsMicrocredits > 0 && (
                     <span>
                         <Gift aria-hidden="true" />
-                        {t("membership.cardBonus", { credits: formatCredits(product.creditsMicrocredits, 6) })}
+                        {t("membership.monthly", { credits: formatCredits(product.creditsMicrocredits, 6) })}
                     </span>
                 )}
+                <span>{expiryLabel(product.effectiveExpiry)}</span>
+                {productAvailability(product) && <span>{productAvailability(product)}</span>}
             </span>
         </button>
     );
@@ -270,7 +273,7 @@ export function WalletTopupPanel({
     }
 
     const byKind: Record<TopupProductKind, TopupProduct[]> = {
-        membership: products.filter((item) => item.kind === "membership").sort((a, b) => (a.membershipDays ?? a.sortOrder) - (b.membershipDays ?? b.sortOrder)),
+        membership: products.filter((item) => item.kind === "membership"),
         credits: products.filter((item) => item.kind === "credits"),
         storage: products.filter((item) => item.kind === "storage"),
     };

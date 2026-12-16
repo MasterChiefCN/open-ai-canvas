@@ -25,13 +25,24 @@ var (
 )
 
 // 先抢占唯一业务键再更新账户，确保注册和签到奖励在多实例并发下只入账一次。
-func (r *Repository) GrantCreditsOnce(userID string, entryType model.CreditLedgerType, amount int64, referenceKey string, note string) (*model.CreditAccount, bool, error) {
+func (r *Repository) GrantCreditsOnce(userID string, entryType model.CreditLedgerType, amount int64, referenceKey string, note string, rules ...string) (*model.CreditAccount, bool, error) {
 	var account model.CreditAccount
 	granted := false
 	err := r.db.Transaction(func(tx *gorm.DB) error {
 		account = model.CreditAccount{UserID: userID}
 		if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&account).Error; err != nil {
 			return err
+		}
+		locked, err := lockPersonalAccount(tx, userID)
+		if err != nil {
+			return err
+		}
+		if err := refreshLockedAccount(tx, &locked, time.Now()); err != nil {
+			return err
+		}
+		now := time.Now().In(model.CreditZone)
+		if entryType == model.CreditLedgerCheckinBonus {
+			referenceKey = "checkin:" + userID + ":" + now.Format("2006-01-02")
 		}
 		entry := model.CreditLedgerEntry{ID: newRepositoryID(), UserID: userID, Type: entryType, AmountMicrocredits: amount, ReferenceKey: &referenceKey, Note: note}
 		created := tx.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "reference_key"}}, DoNothing: true}).Create(&entry)
@@ -41,6 +52,15 @@ func (r *Repository) GrantCreditsOnce(userID string, entryType model.CreditLedge
 		if created.RowsAffected == 0 {
 			return tx.First(&account, "user_id = ?", userID).Error
 		}
+		rule := ""
+		if len(rules) > 0 {
+			rule = rules[0]
+		}
+		source := "signup"
+		if entryType == model.CreditLedgerCheckinBonus {
+			source = "checkin"
+		}
+
 		granted = true
 		if err := tx.Model(&model.CreditAccount{}).Where("user_id = ?", userID).Updates(map[string]any{
 			"available_microcredits": gorm.Expr("available_microcredits + ?", amount),
@@ -50,6 +70,9 @@ func (r *Repository) GrantCreditsOnce(userID string, entryType model.CreditLedge
 			return err
 		}
 		if err := tx.First(&account, "user_id = ?", userID).Error; err != nil {
+			return err
+		}
+		if err := grantFromRule(tx, userID, referenceKey, source, note, "", amount, rule, now); err != nil {
 			return err
 		}
 		return tx.Model(&entry).Updates(map[string]any{
@@ -62,6 +85,9 @@ func (r *Repository) GrantCreditsOnce(userID string, entryType model.CreditLedge
 }
 
 func (r *Repository) CreditAccount(userID string) (*model.CreditAccount, error) {
+	if err := r.RefreshDueCredits([]string{userID}); err != nil {
+		return nil, err
+	}
 	var account model.CreditAccount
 	err := r.db.First(&account, "user_id = ?", userID).Error
 	if err == nil {
@@ -81,6 +107,9 @@ func (r *Repository) CreditAccounts(userIDs []string) ([]model.CreditAccount, er
 	if len(userIDs) == 0 {
 		return []model.CreditAccount{}, nil
 	}
+	if err := r.RefreshDueCredits(userIDs); err != nil {
+		return nil, err
+	}
 	var accounts []model.CreditAccount
 	err := r.db.Where("user_id IN ?", userIDs).Find(&accounts).Error
 	return accounts, err
@@ -92,7 +121,7 @@ func (r *Repository) CreditLedger(userID string, entryType string, limit int, of
 	query := r.db.Model(&model.CreditLedgerEntry{}).Where("account_id = ? AND type <> ?", model.PersonalCreditAccountID(userID), model.CreditLedgerReserve)
 	switch entryType {
 	case "income":
-		query = query.Where("type IN ?", []model.CreditLedgerType{model.CreditLedgerRedeem, model.CreditLedgerAdminGrant, model.CreditLedgerAdminAdjust, model.CreditLedgerSignupBonus, model.CreditLedgerCheckinBonus})
+		query = query.Where("type IN ?", []model.CreditLedgerType{model.CreditLedgerRedeem, model.CreditLedgerMembershipBonus, model.CreditLedgerPaymentTopup, model.CreditLedgerReferral, model.CreditLedgerAdminGrant, model.CreditLedgerAdminAdjust, model.CreditLedgerSignupBonus, model.CreditLedgerCheckinBonus})
 	case "consume":
 		query = query.Where("type = ?", model.CreditLedgerConsume)
 	case "refund":

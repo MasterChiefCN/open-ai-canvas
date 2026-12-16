@@ -28,6 +28,9 @@ type SpaceCreditOverview struct {
 }
 
 func (r *Repository) MySpaceCredits(userID string) (*SpaceCreditOverview, error) {
+	if err := r.RefreshDueCredits([]string{userID}); err != nil {
+		return nil, err
+	}
 	spaces := r.activeTeamMemberships(userID).Select("teams.id AS team_id, teams.name, teams.parent_id, company.name AS parent_name, team_memberships.role, team_memberships.id AS membership_id")
 	var rows []struct {
 		TeamSpaceCredit

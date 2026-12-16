@@ -32,9 +32,14 @@ type PaymentEvidence struct {
 	PaidAt          time.Time
 }
 
-func (r *Repository) TopupProducts(includeDisabled bool) ([]model.TopupProduct, error) {
+func (r *Repository) TopupProducts(includeDisabled bool, archived ...bool) ([]model.TopupProduct, error) {
 	var products []model.TopupProduct
 	query := r.db.Order("sort_order asc, amount_fen asc, created_at asc")
+	if includeDisabled && len(archived) > 0 && archived[0] {
+		query = query.Where("archived_at IS NOT NULL")
+	} else {
+		query = query.Where("archived_at IS NULL")
+	}
 	if !includeDisabled {
 		query = query.Where("enabled = ?", true)
 	}
@@ -44,11 +49,16 @@ func (r *Repository) TopupProducts(includeDisabled bool) ([]model.TopupProduct, 
 
 func (r *Repository) TopupProduct(id string) (*model.TopupProduct, error) {
 	var product model.TopupProduct
-	return &product, r.db.First(&product, "id = ?", strings.TrimSpace(id)).Error
+	return &product, r.db.First(&product, "id = ? AND archived_at IS NULL", strings.TrimSpace(id)).Error
 }
 
 func (r *Repository) CreateTopupProduct(product *model.TopupProduct) error {
-	return r.db.Create(product).Error
+	return r.db.Transaction(func(tx *gorm.DB) error {
+		if err := validateProductGroup(tx, product); err != nil {
+			return err
+		}
+		return tx.Create(product).Error
+	})
 }
 
 // UpdateTopupProduct locks the product row and derives the new values from the
@@ -58,14 +68,18 @@ func (r *Repository) CreateTopupProduct(product *model.TopupProduct) error {
 func (r *Repository) UpdateTopupProduct(id string, build func(existing *model.TopupProduct) (*model.TopupProduct, error)) error {
 	return r.db.Transaction(func(tx *gorm.DB) error {
 		var existing model.TopupProduct
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&existing, "id = ?", strings.TrimSpace(id)).Error; err != nil {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&existing, "id = ? AND archived_at IS NULL", strings.TrimSpace(id)).Error; err != nil {
 			return err
 		}
 		product, err := build(&existing)
 		if err != nil {
 			return err
 		}
+		if err := validateProductGroup(tx, product); err != nil {
+			return err
+		}
 		return tx.Model(&model.TopupProduct{}).Where("id = ?", existing.ID).Updates(map[string]any{
+			"membership_months": product.MembershipMonths, "membership_days": product.MembershipDays, "membership_group": product.MembershipGroup, "credit_expiry": product.CreditExpiry, "purchase_eligibility": product.PurchaseEligibility,
 			"name": product.Name, "description": product.Description, "amount_fen": product.AmountFen, "currency": product.Currency,
 			"kind": product.Kind, "storage_bytes": product.StorageBytes, "storage_duration_days": product.StorageDurationDays,
 			"credits_microcredits": product.CreditsMicrocredits, "enabled": product.Enabled,
@@ -128,8 +142,11 @@ func (r *Repository) CreatePaymentOrderWithProductReservation(order *model.Payme
 			return err
 		}
 		now := time.Now()
-		if !product.Enabled {
+		if !product.Enabled || product.ArchivedAt != nil {
 			return ErrTopupUnavailable
+		}
+		if err := verifyCheckoutTerms(tx, product, order, now); err != nil {
+			return err
 		}
 		if order.ProductKind == model.TopupProductKindMembership {
 			var sales model.SystemSetting
@@ -140,7 +157,7 @@ func (r *Repository) CreatePaymentOrderWithProductReservation(order *model.Payme
 			if err != nil {
 				return err
 			}
-			if sales.ValueJSON != "true" || product.MembershipTerms != order.MembershipTerms || product.AmountFen != order.AmountFen || product.Currency != order.Currency || product.CreditsMicrocredits != order.CreditsMicrocredits {
+			if sales.ValueJSON != "true" {
 				return ErrTopupUnavailable
 			}
 		}
@@ -359,9 +376,14 @@ func (r *Repository) CompletePaymentOrder(providerID, merchantOrderNo string, ev
 					return err
 				}
 			}
-			if order.CreditsMicrocredits > 0 {
+			if order.CreditsMicrocredits > 0 && order.MembershipMonths == 0 {
 				if err := creditPaymentTopup(tx, &order, referenceKey, now); err != nil {
 					return err
+				}
+				if !membershipOrder && order.CreditExpiry != "" {
+					if err := grantFromRule(tx, order.UserID, referenceKey, "credits", order.ProductName, "", order.CreditsMicrocredits, order.CreditExpiry, now); err != nil {
+						return err
+					}
 				}
 			}
 		}
@@ -424,7 +446,7 @@ func creditPaymentTopup(tx *gorm.DB, order *model.PaymentOrder, referenceKey str
 	}
 	if order.ProductKind == model.TopupProductKindMembership {
 		entry.Type = model.CreditLedgerMembershipBonus
-		entry.Note = order.ProductName + " · 购买会员赠送"
+		entry.Note = order.ProductName + " · 会员积分到账"
 	}
 	created := tx.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "reference_key"}}, DoNothing: true}).Create(&entry)
 	if created.Error != nil {

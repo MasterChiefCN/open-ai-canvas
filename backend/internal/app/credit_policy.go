@@ -14,21 +14,32 @@ import (
 
 const creditPolicySettingKey = "credit_policy"
 
+type CreditExpiryEdit struct {
+	ActorID   string    `json:"actorId"`
+	UpdatedAt time.Time `json:"updatedAt"`
+}
 type CreditPolicy struct {
-	SignupBonusMicrocredits  int64            `json:"signupBonusMicrocredits"`
-	CheckinBonusMicrocredits int64            `json:"checkinBonusMicrocredits"`
-	DefaultMultiplierBPS     int64            `json:"defaultMultiplierBasisPoints"`
-	ModelMultiplierBPS       map[string]int64 `json:"modelMultiplierBasisPoints"`
+	ExpiryEdits              map[string]CreditExpiryEdit `json:"expiryEdits,omitempty"`
+	ChangeReason             string                      `json:"changeReason,omitempty"`
+	Expiry                   map[string]string           `json:"expiry"`
+	SignupBonusMicrocredits  int64                       `json:"signupBonusMicrocredits"`
+	CheckinBonusMicrocredits int64                       `json:"checkinBonusMicrocredits"`
+	DefaultMultiplierBPS     int64                       `json:"defaultMultiplierBasisPoints"`
+	ModelMultiplierBPS       map[string]int64            `json:"modelMultiplierBasisPoints"`
 }
 
 type PublicCreditPolicy struct {
-	SignupBonusMicrocredits  int64 `json:"signupBonusMicrocredits"`
-	CheckinBonusMicrocredits int64 `json:"checkinBonusMicrocredits"`
-	CheckedInToday           bool  `json:"checkedInToday"`
+	CheckinExpiry            string     `json:"checkinExpiry"`
+	NextChange               *time.Time `json:"nextChange,omitempty"`
+	Expiring24               int64      `json:"expiring24"`
+	Expiring72               int64      `json:"expiring72"`
+	SignupBonusMicrocredits  int64      `json:"signupBonusMicrocredits"`
+	CheckinBonusMicrocredits int64      `json:"checkinBonusMicrocredits"`
+	CheckedInToday           bool       `json:"checkedInToday"`
 }
 
 func defaultCreditPolicy() CreditPolicy {
-	return CreditPolicy{SignupBonusMicrocredits: 0, CheckinBonusMicrocredits: 0, DefaultMultiplierBPS: 10_000, ModelMultiplierBPS: map[string]int64{}}
+	return CreditPolicy{Expiry: model.CreditDefaults(), SignupBonusMicrocredits: 0, CheckinBonusMicrocredits: 0, DefaultMultiplierBPS: 10_000, ModelMultiplierBPS: map[string]int64{}}
 }
 
 func validateCreditPolicy(policy CreditPolicy) error {
@@ -58,9 +69,12 @@ func (s *Service) creditPolicy() (CreditPolicy, error) {
 	if err != nil {
 		return CreditPolicy{}, err
 	}
-	var policy CreditPolicy
+	policy := CreditPolicy{Expiry: model.CreditDefaults()}
 	if json.Unmarshal([]byte(setting.ValueJSON), &policy) != nil {
 		return CreditPolicy{}, errors.New("积分策略配置格式无效")
+	}
+	if policy.Expiry == nil {
+		policy.Expiry = model.CreditDefaults()
 	}
 	if policy.ModelMultiplierBPS == nil {
 		policy.ModelMultiplierBPS = map[string]int64{}
@@ -88,6 +102,33 @@ func (s *Service) UpdateCreditPolicy(actor *model.User, policy CreditPolicy) (Cr
 	if err := validateCreditPolicy(policy); err != nil {
 		return CreditPolicy{}, err
 	}
+	prev, err := s.creditPolicy()
+	if err != nil {
+		return CreditPolicy{}, err
+	}
+	reason := truncateRunes(strings.TrimSpace(policy.ChangeReason), 500)
+	policy.ChangeReason = ""
+	policy.ExpiryEdits = prev.ExpiryEdits
+	if policy.ExpiryEdits == nil {
+		policy.ExpiryEdits = map[string]CreditExpiryEdit{}
+	}
+	originalExpiry := map[string]string{}
+	for k, v := range prev.Expiry {
+		originalExpiry[k] = v
+	}
+	for source, rule := range policy.Expiry {
+		if _, ok := model.CreditDefaults()[source]; !ok {
+			return CreditPolicy{}, BadAuthRequest("未知的积分来源")
+		}
+		if rule != prev.Expiry[source] {
+			policy.ExpiryEdits[source] = CreditExpiryEdit{ActorID: actor.ID, UpdatedAt: time.Now().UTC()}
+			if err := checkExpiry(source, rule, true); err != nil {
+				return CreditPolicy{}, err
+			}
+		}
+		prev.Expiry[source] = rule
+	}
+	policy.Expiry = prev.Expiry
 	encoded, err := json.Marshal(policy)
 	if err != nil {
 		return CreditPolicy{}, err
@@ -102,7 +143,7 @@ func (s *Service) UpdateCreditPolicy(actor *model.User, policy CreditPolicy) (Cr
 	if err := s.repo.SaveSystemSetting(&setting); err != nil {
 		return CreditPolicy{}, err
 	}
-	if err := s.appendAdminAudit(actor, "credit_policy.update", "system_setting", creditPolicySettingKey, "更新积分策略", policy); err != nil {
+	if err := s.appendAdminAudit(actor, "credit_policy.update", "system_setting", creditPolicySettingKey, "更新积分策略", map[string]any{"reason": reason, "beforeExpiry": originalExpiry, "after": policy}); err != nil {
 		return CreditPolicy{}, err
 	}
 	return policy, nil
@@ -117,7 +158,7 @@ func (s *Service) ensureSignupBonus(userID string) error {
 	if err != nil || policy.SignupBonusMicrocredits == 0 {
 		return err
 	}
-	_, _, err = s.repo.GrantCreditsOnce(userID, model.CreditLedgerSignupBonus, policy.SignupBonusMicrocredits, "signup:"+userID, "新用户默认积分")
+	_, _, err = s.repo.GrantCreditsOnce(userID, model.CreditLedgerSignupBonus, policy.SignupBonusMicrocredits, "signup:"+userID, "新用户默认积分", policy.Expiry["signup"])
 	return err
 }
 
@@ -135,8 +176,8 @@ func (s *Service) CheckinCredits(user *model.User) (*model.CreditAccount, bool, 
 	if policy.CheckinBonusMicrocredits == 0 {
 		return nil, false, BadAuthRequest("当前未开启签到奖励")
 	}
-	day := time.Now().UTC().Format("2006-01-02")
-	return s.repo.GrantCreditsOnce(user.ID, model.CreditLedgerCheckinBonus, policy.CheckinBonusMicrocredits, "checkin:"+user.ID+":"+day, "每日签到奖励")
+	day := time.Now().In(model.CreditZone).Format("2006-01-02")
+	return s.repo.GrantCreditsOnce(user.ID, model.CreditLedgerCheckinBonus, policy.CheckinBonusMicrocredits, "checkin:"+user.ID+":"+day, "每日签到奖励", policy.Expiry["checkin"])
 }
 
 func (s *Service) publicCreditPolicy(userID string) (PublicCreditPolicy, error) {
@@ -144,9 +185,13 @@ func (s *Service) publicCreditPolicy(userID string) (PublicCreditPolicy, error) 
 	if err != nil {
 		return PublicCreditPolicy{}, err
 	}
-	reference := "checkin:" + userID + ":" + time.Now().UTC().Format("2006-01-02")
+	reference := "checkin:" + userID + ":" + time.Now().In(model.CreditZone).Format("2006-01-02")
 	checked, err := s.repo.CreditLedgerReferenceExists(reference)
-	return PublicCreditPolicy{SignupBonusMicrocredits: policy.SignupBonusMicrocredits, CheckinBonusMicrocredits: policy.CheckinBonusMicrocredits, CheckedInToday: checked}, err
+	if err != nil {
+		return PublicCreditPolicy{}, err
+	}
+	next, one, three, err := s.repo.CreditOutlook(userID, time.Now().UTC())
+	return PublicCreditPolicy{CheckinExpiry: policy.Expiry["checkin"], NextChange: next, Expiring24: one, Expiring72: three, SignupBonusMicrocredits: policy.SignupBonusMicrocredits, CheckinBonusMicrocredits: policy.CheckinBonusMicrocredits, CheckedInToday: checked}, err
 }
 
 // 单价、数量和倍率全程使用整数并向上取整，避免浮点误差造成少扣积分。

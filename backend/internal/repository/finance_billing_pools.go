@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"slices"
 	"strings"
 	"time"
 
@@ -231,7 +230,10 @@ func reserveAccountForOrder(tx *gorm.DB, order *model.BillingOrder) (model.Credi
 	if err := billingAccountQuery(tx, *order).Clauses(clause.Locking{Strength: "UPDATE"}).First(&account).Error; err != nil {
 		return account, poolAllocation{}, err
 	}
-	alloc, rem := allocateFromPools(account, billingPoolOrder(*order), order.AmountMicrocredits)
+	alloc, rem, takeErr := takeCredits(tx, &account, *order, order.AmountMicrocredits, true)
+	if takeErr != nil {
+		return account, poolAllocation{}, takeErr
+	}
 	if rem > 0 {
 		totalAllPools := max(account.AvailableMicrocredits, int64(0)) + max(account.ImageAvailableMicrocredits, int64(0)) + max(account.VideoAvailableMicrocredits, int64(0))
 		if order.TeamID == "" && totalAllPools >= order.AmountMicrocredits && (account.ImageAvailableMicrocredits > 0 || account.VideoAvailableMicrocredits > 0) {
@@ -267,9 +269,11 @@ func adjustOrderReservation(tx *gorm.DB, order model.BillingOrder, oldReserved, 
 	if delta == 0 {
 		return account, poolAllocation{}, currentRes, nil
 	}
-	pools := billingPoolOrder(order)
 	if delta > 0 {
-		taken, rem := allocateFromPools(account, pools, delta)
+		taken, rem, takeErr := takeCredits(tx, &account, order, delta, true)
+		if takeErr != nil {
+			return account, poolAllocation{}, currentRes, takeErr
+		}
 		if rem > 0 {
 			return account, poolAllocation{}, currentRes, ErrInsufficientCredits
 		}
@@ -288,28 +292,14 @@ func adjustOrderReservation(tx *gorm.DB, order model.BillingOrder, oldReserved, 
 		}
 		return updatedAccount, taken, newRes, nil
 	}
-	release := -delta
-	var relAlloc poolAllocation
-	revPools := slices.Clone(pools)
-	slices.Reverse(revPools)
-	rem := release
-	for _, p := range revPools {
-		if rem <= 0 {
-			break
-		}
-		held := currentRes.get(p)
-		giveBack := min(rem, held)
-		if giveBack <= 0 {
-			continue
-		}
-		relAlloc.add(p, giveBack)
-		rem -= giveBack
+	retained, _, holdErr := resolveCreditHolds(tx, order, currentRes, newReserved, 0)
+	if holdErr != nil {
+		return account, poolAllocation{}, currentRes, holdErr
 	}
-	if rem > 0 {
-		return account, poolAllocation{}, currentRes, errors.New("reserved credit balance is inconsistent")
-	}
+	relAlloc := poolAllocation{General: currentRes.General - retained.General, Image: currentRes.Image - retained.Image, Video: currentRes.Video - retained.Video}
 	resDelta := poolAllocation{General: -relAlloc.General, Image: -relAlloc.Image, Video: -relAlloc.Video}
 	updatedAccount, err := applyAccountPoolDeltas(tx, order, relAlloc, resDelta, false, true)
+	updatedAccount, err = afterCreditRelease(tx, updatedAccount, err)
 	if errors.Is(err, ErrBillingStateConflict) {
 		return updatedAccount, poolAllocation{}, currentRes, errors.New("reserved credit balance is inconsistent")
 	}
@@ -343,18 +333,12 @@ func settleOrderPools(tx *gorm.DB, order model.BillingOrder, reservedTotal int64
 	}
 	orderRes := orderReservedAllocation(order, reservedTotal)
 	result.OrderReserved = orderRes
-	pools := billingPoolOrder(order)
-	remActual := actualTotal
-	var actualAlloc poolAllocation
-	for _, p := range pools {
-		held := orderRes.get(p)
-		if held <= 0 || remActual <= 0 {
-			continue
-		}
-		used := min(remActual, held)
-		actualAlloc.add(p, used)
-		remActual -= used
+	heldCharge := min(orderRes.total(), actualTotal)
+	_, actualAlloc, holdErr := resolveCreditHolds(tx, order, orderRes, 0, heldCharge)
+	if holdErr != nil {
+		return result, holdErr
 	}
+	remActual := actualTotal - heldCharge
 	refundAlloc := poolAllocation{
 		General: orderRes.General - actualAlloc.General,
 		Image:   orderRes.Image - actualAlloc.Image,
@@ -362,7 +346,10 @@ func settleOrderPools(tx *gorm.DB, order model.BillingOrder, reservedTotal int64
 	}
 	var supplementAlloc poolAllocation
 	if remActual > 0 {
-		takenExtra, leftover := allocateFromPools(account, pools, remActual)
+		takenExtra, leftover, takeErr := takeCredits(tx, &account, order, remActual, false)
+		if takeErr != nil {
+			return result, takeErr
+		}
 		supplementAlloc = takenExtra
 		actualAlloc.General += takenExtra.General
 		actualAlloc.Image += takenExtra.Image
@@ -387,6 +374,9 @@ func settleOrderPools(tx *gorm.DB, order model.BillingOrder, reservedTotal int64
 		Video:   -orderRes.Video,
 	}
 	updatedAccount, err := applyAccountPoolDeltas(tx, order, availDelta, resDelta, false, true)
+	if refundAlloc.total() > 0 {
+		updatedAccount, err = afterCreditRelease(tx, updatedAccount, err)
+	}
 	if errors.Is(err, ErrBillingStateConflict) {
 		return result, fmt.Errorf("%w: %s", errPoolReservedInconsistent, inconsistentErrMsg)
 	}
@@ -408,8 +398,12 @@ func refundReservedOrderPools(tx *gorm.DB, order model.BillingOrder) (model.Cred
 		return account, poolAllocation{}, err
 	}
 	orderRes := orderReservedAllocation(order, 0)
+	if _, _, err := resolveCreditHolds(tx, order, orderRes, 0, 0); err != nil {
+		return account, poolAllocation{}, err
+	}
 	resDelta := poolAllocation{General: -orderRes.General, Image: -orderRes.Image, Video: -orderRes.Video}
 	updatedAccount, err := applyAccountPoolDeltas(tx, order, orderRes, resDelta, false, true)
+	updatedAccount, err = afterCreditRelease(tx, updatedAccount, err)
 	if errors.Is(err, ErrBillingStateConflict) {
 		return updatedAccount, poolAllocation{}, errors.New("reserved credit balance is inconsistent")
 	}
@@ -424,7 +418,10 @@ func chargeRestoredOrderPools(tx *gorm.DB, order model.BillingOrder, actualTotal
 		}
 		return account, poolAllocation{}, err
 	}
-	taken, rem := allocateFromPools(account, billingPoolOrder(order), actualTotal)
+	taken, rem, takeErr := takeCredits(tx, &account, order, actualTotal, false)
+	if takeErr != nil {
+		return account, poolAllocation{}, takeErr
+	}
 	if rem > 0 {
 		// 恢复扣款时若可用不足，剩余额从通用余额记账扣减，绝不让专享池变负。
 		taken.General += rem

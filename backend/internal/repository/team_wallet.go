@@ -198,10 +198,16 @@ func (r *Repository) transferTeamCredits(transfer model.CreditTransfer) (*TeamCr
 			return nil, err
 		}
 	}
+	var timed int64
+	if transfer.SourceAccountID == model.PersonalCreditAccountID(transfer.ActorUserID) {
+		if err := r.db.Model(&model.CreditGrant{}).Where("user_id = ? AND (capability = ? OR capability = ?)", transfer.ActorUserID, "", model.RedeemCapabilityAll).Select("COALESCE(SUM(available_microcredits),0)").Scan(&timed).Error; err != nil {
+			return nil, err
+		}
+	}
 	if err := r.db.Create(&transfer).Error; err != nil {
 		return nil, err
 	}
-	updated := r.db.Model(&model.CreditAccount{}).Where("id = ? AND available_microcredits >= ?", transfer.SourceAccountID, transfer.AmountMicrocredits).
+	updated := r.db.Model(&model.CreditAccount{}).Where("id = ? AND available_microcredits - ? >= ?", transfer.SourceAccountID, timed, transfer.AmountMicrocredits).
 		Updates(map[string]any{"available_microcredits": gorm.Expr("available_microcredits - ?", transfer.AmountMicrocredits), "version": gorm.Expr("version + 1"), "updated_at": time.Now()})
 	if updated.Error != nil {
 		return nil, updated.Error

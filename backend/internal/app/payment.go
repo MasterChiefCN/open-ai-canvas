@@ -63,10 +63,12 @@ type UpdatePaymentProviderConfigRequest struct {
 }
 
 type TopupProductRequest struct {
-	Name        string                 `json:"name"`
-	Description string                 `json:"description"`
-	Kind        model.TopupProductKind `json:"kind"`
-	AmountFen   int64                  `json:"amountFen"`
+	model.CreditTerms
+	MembershipGroup string                 `json:"membershipGroup"`
+	Name            string                 `json:"name"`
+	Description     string                 `json:"description"`
+	Kind            model.TopupProductKind `json:"kind"`
+	AmountFen       int64                  `json:"amountFen"`
 	// Currency 为空时使用后台默认充值货币。
 	Currency            string                  `json:"currency"`
 	CreditsMicrocredits int64                   `json:"creditsMicrocredits"`
@@ -99,6 +101,7 @@ type PaymentCheckoutView struct {
 }
 
 type PaymentOrderView struct {
+	model.CreditTerms
 	model.MembershipTerms
 	MembershipStartsAt  *time.Time               `json:"membershipStartsAt,omitempty"`
 	MembershipEndsAt    *time.Time               `json:"membershipEndsAt,omitempty"`
@@ -185,10 +188,22 @@ func (s *Service) CreatePaymentOrder(ctx context.Context, actor *model.User, req
 		return nil, BadAuthRequest("充值商品不存在或已停用")
 	}
 	// 积分功能关闭时积分商品不可购买；存储空间商品不依赖积分功能。
-	if product.Kind == model.TopupProductKindMembership {
-		if request.MembershipVersion != product.UpdatedAt.Format(time.RFC3339Nano) {
-			return nil, BadAuthRequest("会员卡配置已变更，请重新打开钱包查看后购买")
+	if product.Kind != model.TopupProductKindStorage {
+		policy, err := s.creditPolicy()
+		if err != nil {
+			return nil, err
 		}
+		resolveProductTerms(product, policy)
+		if request.MembershipVersion != product.TermsVersion {
+			return nil, BadAuthRequest("商品已变更，请刷新后重新确认")
+		}
+		if product.Kind == model.TopupProductKindMembership && product.MembershipMonths == 0 {
+			return nil, BadAuthRequest("此会员卡已停售")
+		}
+		if err := checkExpiry(string(product.Kind), product.EffectiveExpiry, false); err != nil {
+			return nil, err
+		}
+		product.CreditExpiry = product.EffectiveExpiry
 	}
 	if topupProductKind(product.Kind) == model.TopupProductKindCredits || (product.Kind == model.TopupProductKindMembership && product.CreditsMicrocredits > 0) {
 		if err := s.RequireFeature(FeatureCredits); err != nil {
@@ -239,8 +254,8 @@ func (s *Service) CreatePaymentOrder(ctx context.Context, actor *model.User, req
 	}
 	now := time.Now()
 	order := &model.PaymentOrder{
-		MembershipTerms: product.MembershipTerms,
-		ID:              newID(), UserID: actor.ID, IdempotencyKey: idempotencyKey, MerchantOrderNo: newID(),
+		CreditTerms: product.CreditTerms, MembershipTerms: product.MembershipTerms,
+		ID: newID(), UserID: actor.ID, IdempotencyKey: idempotencyKey, MerchantOrderNo: newID(),
 		ProductID: product.ID, ProductName: product.Name, ProductKind: topupProductKind(product.Kind),
 		StorageBytes: product.StorageBytes, StorageDurationDays: product.StorageDurationDays, ProviderID: provider.Descriptor().ID,
 		PluginID: provider.Descriptor().PluginID, PluginVersion: provider.Descriptor().PluginVersion, ProviderConfigID: config.ID, ProviderConfigVersion: config.Version,
@@ -672,7 +687,7 @@ func paymentOrderView(order model.PaymentOrder) PaymentOrderView {
 		}
 	}
 	return PaymentOrderView{
-		MembershipTerms: order.MembershipTerms, MembershipStartsAt: order.MembershipStartsAt, MembershipEndsAt: order.MembershipEndsAt,
+		CreditTerms: order.CreditTerms, MembershipTerms: order.MembershipTerms, MembershipStartsAt: order.MembershipStartsAt, MembershipEndsAt: order.MembershipEndsAt,
 		ID: order.ID, UserID: order.UserID, MerchantOrderNo: order.MerchantOrderNo, ProductID: order.ProductID, ProductName: order.ProductName,
 		ProductKind: topupProductKind(order.ProductKind), StorageBytes: order.StorageBytes, StorageDurationDays: order.StorageDurationDays,
 		ProviderID: order.ProviderID, PaymentMethod: order.PaymentMethod, AmountFen: order.AmountFen, Currency: order.Currency,

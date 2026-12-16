@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import type { WalletCreditEntry, WalletHistoryEntry } from "@/services/api/wallet";
 
 const ledgerTitleKeys = {
+    expired: "membership.expired",
     consume: "account.wallet.ledger.consume",
     refund: "account.wallet.ledger.refund",
     payment_topup: "account.wallet.ledger.paymentTopup",

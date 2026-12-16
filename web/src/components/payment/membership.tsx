@@ -1,3 +1,4 @@
+import { creditMonth } from "@/lib/credit-expiry";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { CalendarDays } from "lucide-react";
@@ -56,6 +57,7 @@ export function MembershipSchedule({ state, selected }: { state: MembershipStatu
     const now = Date.now();
     const periods = state.periods.filter((p) => Date.parse(p.endsAt) > now);
     const start = Math.max(now, Date.parse(periods.at(-1)?.endsAt ?? "") || now);
+    const end = creditMonth(start, selected?.membershipMonths || 0);
     if (!periods.length && selected?.kind !== "membership") return null;
     const formatter = new Intl.DateTimeFormat(currentLocale(), { dateStyle: "medium", timeStyle: "short" });
     const date = (value: number | string) => formatter.format(new Date(value));
@@ -72,7 +74,7 @@ export function MembershipSchedule({ state, selected }: { state: MembershipStatu
                     </div>
                 ))}
                 {periods.length > 0 && <div>{t("membership.restore", { group: state.baseGroup })}</div>}
-                {selected?.kind === "membership" && <div>{t("membership.preview", { start: date(start), end: date(start + (selected.membershipDays ?? 0) * 86_400_000) })}</div>}
+                {selected?.kind === "membership" && <div>{t("membership.preview", { start: date(start), end: date(end) })}</div>}
             </div>
         </div>
     );

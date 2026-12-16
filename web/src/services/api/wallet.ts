@@ -30,7 +30,7 @@ export function totalReservedMicrocredits(account?: Pick<CreditAccount, "reserve
 export type CreditLedgerEntry = {
     id: string;
     userId: string;
-    type: "redeem" | "payment_topup" | "membership_bonus" | "admin_grant" | "consume" | "refund" | "admin_adjustment" | "signup_bonus" | "checkin_bonus" | "referral_commission" | "team_transfer";
+    type: "expired" | "redeem" | "payment_topup" | "membership_bonus" | "admin_grant" | "consume" | "refund" | "admin_adjustment" | "signup_bonus" | "checkin_bonus" | "referral_commission" | "team_transfer";
     amountMicrocredits: number;
     availableAfterMicrocredits: number;
     reservedAfterMicrocredits: number;
@@ -74,11 +74,18 @@ export type WalletSummary = {
     policy: {
         signupBonusMicrocredits: number;
         checkinBonusMicrocredits: number;
+        checkinExpiry?: string;
+        nextChange?: string;
+        expiring24?: number;
+        expiring72?: number;
         checkedInToday: boolean;
     };
 };
 
 export type CreditPolicy = {
+    expiryEdits?: Record<string, { actorId: string; updatedAt: string }>;
+    changeReason?: string;
+    expiry?: Record<string, string>;
     signupBonusMicrocredits: number;
     checkinBonusMicrocredits: number;
     defaultMultiplierBasisPoints: number;
@@ -282,6 +289,7 @@ export function redeemCapabilityLabel(capability?: RedeemAllowedCapability | str
 }
 
 export type RedeemBatch = {
+    creditExpiry?: string;
     id: string;
     amountMicrocredits: number;
     count: number;
@@ -374,6 +382,27 @@ export function redeemCredits(code: string) {
 
 export function checkinCredits() {
     return http.post<{ account: CreditAccount; granted: boolean }>("/wallet/checkin");
+}
+
+export type CreditGrant = {
+    id: string;
+    source: string;
+    label: string;
+    capability: string;
+    amountMicrocredits: number;
+    availableMicrocredits: number;
+    reservedMicrocredits: number;
+    expiresAt: string;
+    originalExpiresAt: string;
+    startsAt: string;
+    version: number;
+};
+export function listCreditGrants(page: number, userId?: string) {
+    const prefix = userId ? "/admin/users/" + encodeURIComponent(userId) + "/credits" : "/wallet";
+    return http.get<{ grants: CreditGrant[]; total: number; next?: { startsAt: string; productName: string; amountMicrocredits: number } }>(prefix + "/grants", { params: { page, pageSize: 6 } });
+}
+export function changeCreditExpiry(userId: string, grant: CreditGrant, expiresAt: string, reason: string) {
+    return http.patch<{ ok: boolean }>("/admin/users/" + encodeURIComponent(userId) + "/credits/grants/" + encodeURIComponent(grant.id), { version: grant.version, expiresAt, reason });
 }
 
 export function getAdminCreditPolicy() {
@@ -618,7 +647,7 @@ export function listAdminRedeemBatches(params: AdminFinanceListParams = {}) {
     return http.get<{ batches: RedeemBatch[]; total: number; page: number; pageSize: number }>("/admin/redeem-batches", { params });
 }
 
-export function createAdminRedeemBatch(input: { amountMicrocredits: number; count: number; note?: string; onePerUser?: boolean; allowedCapability?: RedeemAllowedCapability; expiresAt?: string }) {
+export function createAdminRedeemBatch(input: { creditExpiry?: string; amountMicrocredits: number; count: number; note?: string; onePerUser?: boolean; allowedCapability?: RedeemAllowedCapability; expiresAt?: string }) {
     return http.post<{ batch: RedeemBatch; codes: string[] }>("/admin/redeem-batches", input, { timeout: 30_000 });
 }
 
@@ -634,7 +663,7 @@ export function disableAdminRedeemCode(batchId: string, codeId: string) {
     return http.post<{ ok: boolean }>(`/admin/redeem-batches/${encodeURIComponent(batchId)}/codes/${encodeURIComponent(codeId)}/disable`);
 }
 
-export function adjustAdminUserCredits(userId: string, input: { amountMicrocredits: number; note: string }) {
+export function adjustAdminUserCredits(userId: string, input: { source?: string; creditExpiry?: string; amountMicrocredits: number; note: string }) {
     return http.post<{ account: CreditAccount }>(`/admin/users/${encodeURIComponent(userId)}/credits/adjust`, input);
 }
 

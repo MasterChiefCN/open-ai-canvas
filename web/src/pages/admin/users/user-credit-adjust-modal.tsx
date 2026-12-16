@@ -1,3 +1,6 @@
+import { GrantFields, sources } from "../components/credit-expiry-input";
+import { CreditGrantsPanel } from "@/components/payment/credit-grants-panel";
+import { expiryLabel } from "@/lib/credit-expiry";
 import { App, Button, Form, Input, InputNumber } from "antd";
 import { useEffect, useState } from "react";
 
@@ -6,7 +9,7 @@ import type { AdminUser } from "@/services/api/auth";
 import { adjustAdminUserCredits } from "@/services/api/wallet";
 import { AdminModal } from "@/pages/admin/ui/overlays";
 
-type AdjustValues = { amount: number; note: string };
+type AdjustValues = { source?: string; creditExpiry?: string; amount: number; note: string };
 
 function toMicrocredits(value: number) {
     const result = Math.round(Number(value) * 1_000_000);
@@ -21,6 +24,8 @@ function toMicrocredits(value: number) {
 export function UserCreditAdjustModal({ user, onClose, onAdjusted }: { user: AdminUser | null; onClose: () => void; onAdjusted: (patch: Pick<AdminUser, "id" | "availableMicrocredits" | "reservedMicrocredits">) => void }) {
     const { message } = App.useApp();
     const [form] = Form.useForm<AdjustValues>();
+    const source = Form.useWatch("source", form);
+    const delta = Form.useWatch("amount", form);
     const [pending, setPending] = useState<AdjustValues | null>(null);
     const [saving, setSaving] = useState(false);
 
@@ -42,14 +47,14 @@ export function UserCreditAdjustModal({ user, onClose, onAdjusted }: { user: Adm
             message.error("扣减后可用积分不能低于 0");
             return;
         }
-        setPending({ amount, note: values.note.trim() });
+        setPending({ ...values, amount, note: values.note.trim() });
     };
 
     const apply = async () => {
         if (!user || !pending) return;
         setSaving(true);
         try {
-            const result = await adjustAdminUserCredits(user.id, { amountMicrocredits: toMicrocredits(pending.amount), note: pending.note });
+            const result = await adjustAdminUserCredits(user.id, { amountMicrocredits: toMicrocredits(pending.amount), note: pending.note, source: pending.source, creditExpiry: pending.creditExpiry });
             onAdjusted({ id: user.id, availableMicrocredits: result.account.availableMicrocredits, reservedMicrocredits: result.account.reservedMicrocredits });
             window.dispatchEvent(new CustomEvent("wallet:updated"));
             message.success(`已调整，当前可用积分 ${formatCredits(result.account.availableMicrocredits)}`);
@@ -68,7 +73,7 @@ export function UserCreditAdjustModal({ user, onClose, onAdjusted }: { user: Adm
         <AdminModal
             title={user ? `调整积分 · ${user.displayName || user.username}` : "调整积分"}
             open={Boolean(user)}
-            width={480}
+            width={600}
             onCancel={() => !saving && onClose()}
             mask={{ closable: !saving }}
             closable={!saving}
@@ -121,17 +126,26 @@ export function UserCreditAdjustModal({ user, onClose, onAdjusted }: { user: Adm
                         ) : null}
                     </dl>
                     {pending ? (
-                        <p className="admin-user-credit-note">依据：{pending.note}</p>
+                        <div>
+                            <p className="admin-user-credit-note">依据：{pending.note}</p>
+                            {!negative && (
+                                <p>
+                                    {sources[pending.source || "admin"]} · {expiryLabel(pending.creditExpiry) || "跟随来源默认值"}
+                                </p>
+                            )}
+                        </div>
                     ) : (
                         <Form form={form} layout="vertical" requiredMark={false}>
                             <Form.Item name="amount" label="积分变化" extra="正数为增加，负数为扣减。" rules={[{ required: true, message: "请填写积分变化" }]}>
                                 <InputNumber className="w-full" precision={6} placeholder="例如 100 或 -20" autoFocus />
                             </Form.Item>
+                            {Number(delta) > 0 && <GrantFields source={source} />}
                             <Form.Item name="note" label="调整原因" rules={[{ required: true, whitespace: true, message: "请填写工单号或处理依据" }]}>
                                 <Input.TextArea autoSize={{ minRows: 2, maxRows: 4 }} maxLength={200} showCount placeholder="例如：工单 #1234 补偿失败任务" />
                             </Form.Item>
                         </Form>
                     )}
+                    {!pending && <CreditGrantsPanel key={user.id} adminUserId={user.id} />}
                 </div>
             ) : null}
         </AdminModal>

@@ -13,13 +13,14 @@ import { Select } from "@/components/ui/base/select";
 import { AdminFieldTag, AdminRecordCell, AdminRecordTime } from "../ui/record";
 import { BatchStatusDistribution, CreateRedeemBatchDrawer, GeneratedCodesModal, RedeemBatchCodesDrawer } from "./redemption-codes-modals";
 
-export type RedeemFormValues = { amount?: number | null; count?: number | null; note?: string; onePerUser?: boolean; allowedCapability?: RedeemAllowedCapability; expiresAt?: string };
+export type RedeemFormValues = { creditExpiry?: string; amount?: number | null; count?: number | null; note?: string; onePerUser?: boolean; allowedCapability?: RedeemAllowedCapability; expiresAt?: string };
 export type PendingRedeemBatch = {
     amountMicrocredits: number;
     count: number;
     totalMicrocredits: number;
     note?: string;
     onePerUser: boolean;
+    creditExpiry?: string;
     allowedCapability: RedeemAllowedCapability;
     expiresAt?: string;
 };
@@ -145,6 +146,7 @@ export default function RedemptionCodesPanel({ createOpen, onCreateOpenChange, o
             totalMicrocredits,
             note: values.note?.trim() || undefined,
             onePerUser: Boolean(values.onePerUser),
+            creditExpiry: values.creditExpiry,
             allowedCapability: values.allowedCapability || "",
             expiresAt,
         });
@@ -160,6 +162,7 @@ export default function RedemptionCodesPanel({ createOpen, onCreateOpenChange, o
                 count: pendingCreate.count,
                 note: pendingCreate.note,
                 onePerUser: pendingCreate.onePerUser,
+                creditExpiry: pendingCreate.creditExpiry,
                 allowedCapability: pendingCreate.allowedCapability,
                 expiresAt: pendingCreate.expiresAt,
             });
@@ -239,7 +242,7 @@ export default function RedemptionCodesPanel({ createOpen, onCreateOpenChange, o
         { title: "单码积分", dataIndex: "amountMicrocredits", width: 105, align: "right", render: (value) => <span className="font-medium tabular-nums">{formatCredits(value)}</span> },
         { title: "总数", dataIndex: "count", width: 72, align: "right", render: (value) => <span className="tabular-nums">{value}</span> },
         { title: "状态分布", width: 300, align: "center", render: (_, batch) => <BatchStatusDistribution batch={batch} /> },
-        { title: "过期时间", dataIndex: "expiresAt", width: 125, render: (value?: string) => (value ? <AdminRecordTime value={value} /> : <AdminFieldTag>永久有效</AdminFieldTag>) },
+        { title: "兑换截止", dataIndex: "expiresAt", width: 125, render: (value?: string) => (value ? <AdminRecordTime value={value} /> : <AdminFieldTag>永久有效</AdminFieldTag>) },
         {
             title: "操作",
             width: 220,

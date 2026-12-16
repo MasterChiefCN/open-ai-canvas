@@ -53,6 +53,10 @@ const (
 // TopupProduct is the server-owned price and credit snapshot source. Clients
 // select a product ID and can never submit their own payable amount or credits.
 type TopupProduct struct {
+	CreditTerms
+	ArchivedAt      *time.Time `json:"archivedAt,omitempty" gorm:"index"`
+	EffectiveExpiry string     `json:"effectiveExpiry,omitempty" gorm:"-"`
+	TermsVersion    string     `json:"termsVersion,omitempty" gorm:"-"`
 	MembershipTerms
 	ID          string           `json:"id" gorm:"primaryKey;size:36"`
 	Name        string           `json:"name" gorm:"size:120"`
@@ -101,6 +105,7 @@ type PaymentProviderConfig struct {
 }
 
 type PaymentOrder struct {
+	CreditTerms
 	MembershipTerms
 	MembershipStartsAt    *time.Time       `json:"membershipStartsAt,omitempty"`
 	MembershipEndsAt      *time.Time       `json:"membershipEndsAt,omitempty" gorm:"index"`

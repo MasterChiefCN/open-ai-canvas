@@ -133,6 +133,7 @@ const (
 )
 
 type RedeemBatch struct {
+	CreditExpiry       string     `json:"creditExpiry" gorm:"size:80;not null;default:''"`
 	ID                 string     `json:"id" gorm:"primaryKey;size:36"`
 	AmountMicrocredits int64      `json:"amountMicrocredits"`
 	Count              int        `json:"count"`

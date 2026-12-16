@@ -12,6 +12,47 @@ import (
 
 func RegisterFinanceRoutes(r *gin.RouterGroup, svc *service.Service) {
 	registerChannelModelBatchRoutes(r, svc)
+	grants := func(c *gin.Context) {
+		user, err := currentUser(c, svc)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		page, size, err := parsePaginationQuery(c, 30)
+		if err != nil {
+			fail(c, http.StatusBadRequest, err)
+			return
+		}
+		out, err := svc.CreditGrants(user, c.Param("id"), page, size)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		ok(c, out)
+	}
+	r.GET("/wallet/grants", grants)
+	r.GET("/admin/users/:id/credits/grants", grants)
+	r.PATCH("/admin/users/:id/credits/grants/:grant", func(c *gin.Context) {
+		user, err := currentUser(c, svc)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		var in struct {
+			ExpiresAt time.Time `json:"expiresAt"`
+			Reason    string    `json:"reason"`
+			Version   *int64    `json:"version" binding:"required"`
+		}
+		if err := c.ShouldBindJSON(&in); err != nil {
+			fail(c, http.StatusBadRequest, err)
+			return
+		}
+		if err := svc.ChangeGrantExpiry(user, c.Param("id"), c.Param("grant"), in.Reason, *in.Version, in.ExpiresAt); err != nil {
+			failService(c, err)
+			return
+		}
+		ok(c, gin.H{"ok": true})
+	})
 	r.GET("/wallet", func(c *gin.Context) {
 		user, err := currentUser(c, svc)
 		if err != nil {

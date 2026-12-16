@@ -1,3 +1,4 @@
+import { CreditGrantsPanel } from "@/components/payment/credit-grants-panel";
 import { useEffect, useState } from "react";
 import { App, Button, Progress, Skeleton, Tabs } from "antd";
 import { AdminDrawer } from "@/pages/admin/ui/overlays";
@@ -199,6 +200,11 @@ export function AdminUserDetailDrawer({ userId, onClose, previousUserId, nextUse
                             key: "storage",
                             label: "存储空间",
                             children: <AdminUserStoragePanel userId={detail.user.id} />,
+                        },
+                        {
+                            key: "credit-grants",
+                            label: "积分有效期",
+                            children: userId === detail.user.id ? <CreditGrantsPanel key={detail.user.id} adminUserId={detail.user.id} /> : null,
                         },
                         {
                             key: "ledger",

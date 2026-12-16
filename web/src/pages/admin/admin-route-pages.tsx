@@ -81,12 +81,12 @@ export function CreditOperationsPage() {
     return (
         <AdminPageFrame
             title="积分运营"
-            description="异常计费核对、注册与签到赠送管理及人工调账"
+            description="管理积分有效期、注册与签到赠送、计费倍率、人工调账和异常计费"
             actions={
                 <>
                     <BillingAutoRefundToggle />
                     <Button icon={<Settings2 className="size-4" />} onClick={() => setActiveOperation("policy")}>
-                        注册与签到赠送
+                        积分策略与有效期
                     </Button>
                     <Button type="primary" icon={<UserRoundCog className="size-4" />} onClick={() => setActiveOperation("adjustment")}>
                         人工调账

@@ -154,7 +154,7 @@ func (r *Repository) ReferralCommissions(inviterID string, limit, offset int) ([
 
 // GrantReferralCommission 在同一事务里写返佣记录、积分流水并加余额。
 // 订单已返佣时返回 false 且不改动余额，供支付回调和对账重复调用。
-func (r *Repository) GrantReferralCommission(commission *model.ReferralCommission, note string) (bool, error) {
+func (r *Repository) GrantReferralCommission(commission *model.ReferralCommission, note string, rules ...string) (bool, error) {
 	if commission.CommissionMicrocredits <= 0 {
 		return false, nil
 	}
@@ -200,6 +200,13 @@ func (r *Repository) GrantReferralCommission(commission *model.ReferralCommissio
 			return ErrPaymentCreditOverflow
 		}
 		if err := tx.First(&account, "user_id = ?", commission.InviterUserID).Error; err != nil {
+			return err
+		}
+		rule := ""
+		if len(rules) > 0 {
+			rule = rules[0]
+		}
+		if err := grantFromRule(tx, commission.InviterUserID, referenceKey, "referral", note, "", commission.CommissionMicrocredits, rule, now); err != nil {
 			return err
 		}
 		if err := tx.Model(&entry).Updates(map[string]any{

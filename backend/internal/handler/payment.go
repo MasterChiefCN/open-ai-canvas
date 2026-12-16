@@ -279,13 +279,45 @@ func RegisterPaymentRoutes(r *gin.RouterGroup, svc *service.Service) {
 		}
 		ok(c, gin.H{"provider": provider})
 	})
+	admin.PATCH("/products/:id/enabled", func(c *gin.Context) {
+		user, err := currentUser(c, svc)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		var in struct {
+			Enabled *bool `json:"enabled" binding:"required"`
+		}
+		if err := c.ShouldBindJSON(&in); err != nil {
+			fail(c, http.StatusBadRequest, err)
+			return
+		}
+		if err := svc.SetProductEnabled(user, c.Param("id"), *in.Enabled); err != nil {
+			failService(c, err)
+			return
+		}
+		ok(c, gin.H{"enabled": *in.Enabled})
+	})
+	admin.DELETE("/products/:id", func(c *gin.Context) {
+		user, err := currentUser(c, svc)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		archived, err := svc.DeleteProduct(user, c.Param("id"))
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		ok(c, gin.H{"archived": archived})
+	})
 	admin.GET("/products", func(c *gin.Context) {
 		user, err := currentUser(c, svc)
 		if err != nil {
 			failService(c, err)
 			return
 		}
-		products, err := svc.AdminTopupProducts(user)
+		products, err := svc.AdminTopupProducts(user, c.Query("archived") == "true")
 		if err != nil {
 			failService(c, err)
 			return

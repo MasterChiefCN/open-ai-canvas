@@ -311,28 +311,153 @@ paths:
       responses:
         "200": { description: 已保存销售开关 }
         "403": { $ref: "#/components/responses/Error" }
-  /admin/payments/membership/cards/{term}:
-    put:
+  /payments/products:
+    get:
+      summary: 当前用户可见的商品和实际时效
+      responses:
+        "200": { description: 商品包含 effectiveExpiry 和 termsVersion }
+  /admin/payments/products:
+    get:
       tags: [admin]
-      summary: 配置单张会员卡
+      summary: 列出商品
       parameters:
-        - { in: path, name: term, required: true, schema: { type: string, enum: [week, month, quarter, year] } }
+        - { in: query, name: archived, schema: { type: boolean } }
+      responses:
+        "200": { description: 商品列表 }
+    post:
+      tags: [admin]
+      summary: 新建会员、加量包或存储商品
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [amountFen, currency, membershipGroup, creditsMicrocredits, enabled]
+              required: [name, kind, amountFen, currency, enabled]
               properties:
-                amountFen: { type: integer, minimum: 1, maximum: 100000000 }
+                name: { type: string }
+                kind: { type: string, enum: [membership, credits, storage] }
+                membershipMonths: { type: integer, minimum: 1, maximum: 120 }
+                membershipGroup: { type: string }
+                creditExpiry: { type: string, description: 空字符串跟随来源默认规则 }
+                purchaseEligibility: { type: string, description: "member、all 或 group:分组编码" }
+                amountFen: { type: integer, minimum: 1 }
                 currency: { type: string, enum: [CNY, USD] }
-                membershipGroup: { type: string, minLength: 1 }
-                creditsMicrocredits: { type: integer, format: int64, minimum: 0 }
+                creditsMicrocredits: { type: integer, format: int64, description: 会员每月额度或加量包单笔金额 }
                 enabled: { type: boolean }
       responses:
-        "200": { description: 已保存会员卡 }
-        "403": { $ref: "#/components/responses/Error" }
+        "200": { description: 商品已创建 }
+  /admin/payments/products/{id}:
+    parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+    put:
+      tags: [admin]
+      summary: 编辑商品
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, kind, amountFen, currency, enabled]
+              properties:
+                name: { type: string }
+                kind: { type: string, enum: [membership, credits, storage] }
+                membershipMonths: { type: integer, minimum: 1, maximum: 120 }
+                membershipGroup: { type: string }
+                creditExpiry: { type: string, description: 空字符串跟随来源默认规则 }
+                purchaseEligibility: { type: string, description: "member、all 或 group:分组编码" }
+                amountFen: { type: integer, minimum: 1 }
+                currency: { type: string, enum: [CNY, USD] }
+                creditsMicrocredits: { type: integer, format: int64, description: 会员每月额度或加量包单笔金额 }
+                enabled: { type: boolean }
+      responses:
+        "200": { description: 商品已更新 }
+    delete:
+      tags: [admin]
+      summary: 删除商品，有历史订单时归档
+      responses:
+        "200": { description: 返回 archived }
+  /admin/payments/products/{id}/enabled:
+    patch:
+      tags: [admin]
+      summary: 上下架商品
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [enabled]
+              properties:
+                enabled: { type: boolean }
+      responses:
+        "200": { description: 已更新 }
+  /admin/settings/credits:
+    get:
+      tags: [admin]
+      summary: 查询积分策略及有效期
+      responses:
+        "200": { description: policy 包含来源时效映射 expiry }
+    patch:
+      tags: [admin]
+      summary: 修改积分策略及来源默认有效期
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [signupBonusMicrocredits, checkinBonusMicrocredits, defaultMultiplierBasisPoints, modelMultiplierBasisPoints]
+              properties:
+                expiry: { type: object, additionalProperties: { type: string } }
+                signupBonusMicrocredits: { type: integer, format: int64 }
+                checkinBonusMicrocredits: { type: integer, format: int64 }
+                defaultMultiplierBasisPoints: { type: integer, format: int64 }
+                modelMultiplierBasisPoints: { type: object, additionalProperties: { type: integer, format: int64 } }
+      responses:
+        "200": { description: 已更新 }
+  /wallet/grants:
+    get:
+      summary: 查询本人的积分批次与下次发放
+      parameters:
+        - { in: query, name: page, schema: { type: integer, minimum: 1 } }
+        - { in: query, name: pageSize, schema: { type: integer, minimum: 1 } }
+      responses:
+        "200": { description: 返回 grants、total 和可选的 next }
+  /admin/users/{id}/credits/grants:
+    get:
+      tags: [admin]
+      summary: 查询指定用户的积分批次
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+        - { in: query, name: page, schema: { type: integer, minimum: 1 } }
+        - { in: query, name: pageSize, schema: { type: integer, minimum: 1 } }
+      responses:
+        "200": { description: 返回 grants、total 和可选的 next }
+  /admin/users/{id}/credits/grants/{grant}:
+    patch:
+      tags: [admin]
+      summary: 调整单批积分到期时间并记录原因
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+        - { in: path, name: grant, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version, expiresAt, reason]
+              properties:
+                version: { type: integer, format: int64 }
+                expiresAt: { type: string, format: date-time }
+                reason: { type: string, maxLength: 500 }
+      responses:
+        "200": { description: 已调整 }
+        "400": { $ref: "#/components/responses/Error" }
   /payments/orders:
     post:
       summary: 创建当前用户的支付订单
@@ -348,7 +473,7 @@ paths:
                 providerId: { type: string }
                 idempotencyKey: { type: string }
                 method: { type: string }
-                membershipVersion: { type: string, description: 会员卡必填，使用商品 updatedAt 的原值 }
+                membershipVersion: { type: string, description: 会员与加量包必填，使用商品 termsVersion 的原值 }
       responses:
         "200": { description: 支付订单与收银台 }
         "400": { $ref: "#/components/responses/Error" }

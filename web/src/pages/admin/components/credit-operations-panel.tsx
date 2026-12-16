@@ -1,3 +1,7 @@
+import { useQuery } from "@tanstack/react-query";
+import { listAdminTopupProducts } from "@/services/api/payments";
+import { beijingTime, expiryLabel } from "@/lib/credit-expiry";
+import { ExpiryInput, GrantFields, sources } from "./credit-expiry-input";
 import { useEffect, useRef, useState } from "react";
 import { App, Button, Form, Input, InputNumber } from "antd";
 import { AdminDrawer, AdminModal } from "@/pages/admin/ui/overlays";
@@ -16,10 +20,10 @@ import { Select } from "@/components/ui/base/select";
 
 export type CreditOperation = "policy" | "adjustment" | null;
 
-type AdjustmentFormValues = { userId: string; amount: number; note: string };
+type AdjustmentFormValues = { source?: string; creditExpiry?: string; userId: string; amount: number; note: string };
 type ResolutionFormValues = { note: string };
 type PolicyMultiplierRow = { model?: string; multiplier?: number };
-type PolicyFormValues = { signupBonus: number; checkinBonus: number; defaultMultiplier: number; modelMultipliers: PolicyMultiplierRow[] };
+type PolicyFormValues = { changeReason?: string; expiry?: Record<string, string>; signupBonus: number; checkinBonus: number; defaultMultiplier: number; modelMultipliers: PolicyMultiplierRow[] };
 type BillingResolutionAction = "settle" | "refund";
 type AdjustmentUser = AdminReferenceData["users"][number] & Partial<Pick<AdminUser, "email" | "availableMicrocredits" | "reservedMicrocredits">>;
 type BillingResolutionTarget = { kind: "single"; order: BillingOrder; action: BillingResolutionAction } | { kind: "batch"; orders: BillingOrder[]; action: BillingResolutionAction };
@@ -65,6 +69,9 @@ export default function CreditOperationsPanel({ users, activeOperation, onOperat
     const ordersRequestRef = useRef(0);
     const userSearchRequestRef = useRef(0);
     const policyLoadedRef = useRef(false);
+    const adjustmentAmount = Form.useWatch("amount", adjustmentForm);
+    const adjustmentSource = Form.useWatch("source", adjustmentForm);
+    const goods = useQuery({ queryKey: ["admin-expiry-goods"], queryFn: listAdminTopupProducts, enabled: activeOperation === "policy", staleTime: 0 });
     const selectedAdjustmentUserId = Form.useWatch("userId", adjustmentForm);
 
     const selectedAdjustmentUser = adjustmentUsers.find((user) => user.id === selectedAdjustmentUserId);
@@ -180,6 +187,8 @@ export default function CreditOperationsPanel({ users, activeOperation, onOperat
         setSavingPolicy(true);
         try {
             const result = await updateAdminCreditPolicy({
+                expiry: values.expiry,
+                changeReason: values.changeReason,
                 signupBonusMicrocredits: toMicrocredits(values.signupBonus),
                 checkinBonusMicrocredits: toMicrocredits(values.checkinBonus),
                 defaultMultiplierBasisPoints: Math.round(values.defaultMultiplier * 10_000),
@@ -206,7 +215,7 @@ export default function CreditOperationsPanel({ users, activeOperation, onOperat
             message.error("积分策略尚未成功读取，未保存任何变更");
             return;
         }
-        if (values.signupBonus > 0 || values.checkinBonus > 0) {
+        if (values.signupBonus > 0 || values.checkinBonus > 0 || Object.entries(values.expiry ?? {}).some(([k, v]) => policy?.expiry?.[k] !== v)) {
             setPendingPolicy(values);
             return;
         }
@@ -282,6 +291,8 @@ export default function CreditOperationsPanel({ users, activeOperation, onOperat
             const result = await adjustAdminUserCredits(pendingAdjustment.userId, {
                 amountMicrocredits: toMicrocredits(pendingAdjustment.amount),
                 note: pendingAdjustment.note,
+                source: pendingAdjustment.source,
+                creditExpiry: pendingAdjustment.creditExpiry,
             });
             setAdjustmentUsers((current) =>
                 current.map((user) =>
@@ -586,9 +597,9 @@ export default function CreditOperationsPanel({ users, activeOperation, onOperat
             </section>
 
             <AdminModal
-                title="确认注册与签到赠送额度"
+                title="确认积分策略变更"
                 open={Boolean(pendingPolicy)}
-                okText="确认并保存赠送策略"
+                okText="确认保存"
                 cancelText="返回修改"
                 onCancel={() => {
                     if (!savingPolicy) setPendingPolicy(null);
@@ -604,7 +615,15 @@ export default function CreditOperationsPanel({ users, activeOperation, onOperat
             >
                 {pendingPolicy ? (
                     <div className="space-y-3">
-                        <p className="text-sm leading-6 text-foreground/70">本次保存包含正数赠送，以下按 1000 个新注册账号与 1000 次签到展示对应发放量；实际发放会随注册和签到持续累积。</p>
+                        {Object.entries(pendingPolicy.expiry ?? {})
+                            .filter(([key, value]) => policy?.expiry?.[key] !== value)
+                            .map(([key, value]) => (
+                                <p key={key}>
+                                    <strong>{sources[key]}</strong> · {expiryLabel(policy?.expiry?.[key])} → {expiryLabel(value)}
+                                </p>
+                            ))}
+                        {pendingPolicy.changeReason && <p>调整原因 · {pendingPolicy.changeReason}</p>}
+                        <p className="text-sm leading-6 text-foreground/70">以下按 1000 个新注册账号与 1000 次签到估算发放量。</p>
                         <dl className="grid grid-cols-2 gap-2 border-y border-border/60 py-3 text-sm">
                             <dt className="text-foreground/60">1000 个新账号</dt>
                             <dd className="text-right tabular-nums">{formatCredits(signupGrantForecast)} 积分</dd>
@@ -613,13 +632,13 @@ export default function CreditOperationsPanel({ users, activeOperation, onOperat
                             <dt className="font-semibold">对应发放总额</dt>
                             <dd className="text-right font-semibold tabular-nums">{formatCredits(totalGrantForecast)} 积分</dd>
                         </dl>
-                        <p className="text-xs leading-5 text-foreground/55">设为 0 可关闭对应赠送；策略只影响后续注册和签到，不会修改或收回历史积分。此处为积分发放额，不等同于现金成本，现金支出取决于积分后续使用的模型及成本。</p>
+                        <p className="text-xs leading-5 text-foreground/55">设为 0 可关闭对应赠送。新期限仅影响新发放及采用默认规则的新订单和新兑换码。历史积分和已购账期保持原约定。</p>
                     </div>
                 ) : null}
             </AdminModal>
 
             <AdminDrawer
-                title="积分策略"
+                title="积分策略与有效期"
                 open={activeOperation === "policy"}
                 size="min(700px, 100vw)"
                 onClose={() => {
@@ -641,7 +660,7 @@ export default function CreditOperationsPanel({ users, activeOperation, onOperat
                 }
             >
                 <div className="admin-credit-drawer-intro">
-                    <strong>注册与签到赠送、积分计费倍率</strong>
+                    <strong>积分有效期、注册与签到赠送、计费倍率</strong>
                     <p>赠送值只影响后续注册与签到发放，倍率只影响后续计费；不会调整或收回任何历史积分或订单。</p>
                 </div>
                 {loadingPolicy ? (
@@ -650,6 +669,50 @@ export default function CreditOperationsPanel({ users, activeOperation, onOperat
                     </div>
                 ) : (
                     <Form form={policyForm} layout="vertical" requiredMark={false} initialValues={{ modelMultipliers: [] }} onFinish={submitPolicy}>
+                        <section className="admin-credit-drawer-section">
+                            <div className="admin-credit-drawer-section-heading">
+                                <h3>积分有效期</h3>
+                                <p>按北京时间计算。默认规则仅影响新发放、新生成的兑换码和跟随默认值的新订单。已有订单的未发账期保持原约定。</p>
+                            </div>
+                            {Object.entries(sources).map(([source, label]) => {
+                                const lastEdit = policy?.expiryEdits?.[source];
+                                const independent = goods.data?.products.filter((x) => x.kind === source && x.creditExpiry).map((x) => x.name);
+                                const affected = goods.data?.products.filter((x) => x.kind === source && !x.creditExpiry).map((x) => x.name);
+                                return (
+                                    <Form.Item
+                                        key={source}
+                                        name={["expiry", source]}
+                                        label={
+                                            lastEdit ? (
+                                                <span>
+                                                    {label}{" "}
+                                                    <small className="text-foreground/55">
+                                                        {" "}
+                                                        · {beijingTime(lastEdit.updatedAt)} · {lastEdit.actorId}
+                                                    </small>
+                                                </span>
+                                            ) : (
+                                                label
+                                            )
+                                        }
+                                        extra={
+                                            source === "membership" || source === "credits"
+                                                ? goods.error
+                                                    ? "无法读取关联商品"
+                                                    : goods.data
+                                                      ? "跟随此规则 · " + (affected?.join("、") || "无") + " ｜ 独立设置 · " + (independent?.join("、") || "无")
+                                                      : "读取商品中…"
+                                                : undefined
+                                        }
+                                    >
+                                        <ExpiryInput source={source} previous={policy?.expiry?.[source]} />
+                                    </Form.Item>
+                                );
+                            })}
+                            <Form.Item name="changeReason" label="调整原因（选填）">
+                                <Input maxLength={500} placeholder="记录到管理员操作日志" />
+                            </Form.Item>
+                        </section>
                         <section className="admin-credit-drawer-section">
                             <div className="admin-credit-drawer-section-heading">
                                 <h3>基础规则</h3>
@@ -795,6 +858,7 @@ export default function CreditOperationsPanel({ users, activeOperation, onOperat
                         >
                             <InputNumber className="w-full" precision={6} prefix={<Coins className="size-3.5 text-foreground/45" />} placeholder="例如 10 或 -2" />
                         </Form.Item>
+                        {Number(adjustmentAmount) > 0 && <GrantFields source={adjustmentSource} defaults={policy?.expiry} />}
                         <Form.Item name="note" label="调整原因" rules={[{ required: true, whitespace: true, message: "请填写工单号或处理依据" }]}>
                             <Input.TextArea rows={4} maxLength={500} showCount placeholder="例如：工单 YC-20260828，补偿失败任务费用" />
                         </Form.Item>
@@ -848,6 +912,12 @@ export default function CreditOperationsPanel({ users, activeOperation, onOperat
                                 <dt>处理依据</dt>
                                 <dd>{pendingAdjustment.note}</dd>
                             </div>
+                            {pendingAdjustment.amount > 0 && (
+                                <div>
+                                    <dt>{sources[pendingAdjustment.source || "admin"]}</dt>
+                                    <dd>{expiryLabel(pendingAdjustment.creditExpiry || policy?.expiry?.[pendingAdjustment.source || "admin"]) || "跟随来源默认值"}</dd>
+                                </div>
+                            )}
                         </dl>
                     </div>
                 ) : null}
@@ -960,6 +1030,8 @@ function toMicrocredits(value: number) {
 
 function toPolicyFormValues(policy: CreditPolicy): PolicyFormValues {
     return {
+        expiry: policy.expiry,
+        changeReason: "",
         signupBonus: policy.signupBonusMicrocredits / 1_000_000,
         checkinBonus: policy.checkinBonusMicrocredits / 1_000_000,
         defaultMultiplier: policy.defaultMultiplierBasisPoints / 10_000,
