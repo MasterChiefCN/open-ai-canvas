@@ -69,7 +69,7 @@ func generationMediaAssetTitle(task model.Task, kind string, index, count int) s
 		title = context.AssetTitle
 	}
 	if title == "" {
-		title = strings.Join(strings.Fields(task.Prompt), " ")
+		title = strings.Join(strings.Fields(taskDisplayPrompt(&task)), " ")
 		if runes := []rune(title); len(runes) > 48 {
 			title = string(runes[:48]) + "…"
 		}

@@ -43,7 +43,8 @@ export function VideoEnhanceControls({
     const [settingsOpen, setSettingsOpen] = useState(false);
 
     const versionLabel = version === "pro" ? "专业版" : "标准版";
-    const summaryText = `${resolution.toUpperCase()} · ${sceneLabel(scene)} · ${fps ? `${fps}fps` : "无"}`;
+    const resolutionLabel = resolution.toUpperCase() || (shortEdge > 0 ? "无更高分辨率" : "待选择");
+    const summaryText = `${resolutionLabel} · ${sceneLabel(scene)} · ${fps ? `${fps}fps` : "无"}`;
 
     const versionPopoverContent = (
         <div className="vp-popover-body" role="radiogroup" aria-label="增强版本">
@@ -87,12 +88,12 @@ export function VideoEnhanceControls({
             <div className="vp-popover-section" role="radiogroup" aria-label="分辨率">
                 <div className="vp-popover-head">
                     <span>分辨率</span>
-                    <small>{hasSource && shortEdge > 0 ? `原片短边 ${shortEdge}px · 已锁定不低于原片规格` : "上传视频后解锁可选规格"}</small>
+                    <small>{hasSource && shortEdge > 0 ? `原片短边 ${shortEdge}px · 仅可选择更高分辨率` : "上传视频后解锁可选规格"}</small>
                 </div>
                 <div className="vp-opt-grid-4">
                     {resolutions.map((res, index) => {
                         const resDisabled = isResolutionDisabled(index, shortEdge, hasSource);
-                        const active = resolution === res;
+                        const active = !resDisabled && resolution === res;
                         return (
                             <button key={res} type="button" role="radio" aria-checked={active} disabled={resDisabled} className={cn("vp-opt-card", active && "is-active")} onClick={() => onResolutionChange(res)}>
                                 <span>{res.toUpperCase()}</span>

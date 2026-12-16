@@ -94,7 +94,7 @@ func (s *Service) prepareVideoProcessingTask(userID string, input map[string]any
 			return nil, BadAuthRequest("请从视频工具入口提交对应操作")
 		}
 		metadata[videoProcessingMetadataKey] = true
-		return &videoProcessingAdmission{Prompt: metadataInfo.Name}, nil
+		return &videoProcessingAdmission{Prompt: model.VideoToolAssetTitle(op)}, nil
 	}
 	durationMs := resource.DurationMs
 	if durationMs <= 0 {

@@ -97,7 +97,7 @@ function VideoWorkspace({ operation, tool, userId }: { operation: VideoToolOpera
     const [activeBox, setActiveBox] = useState(0);
     const [version, setVersion] = useState<"standard" | "pro">(tool.defaultVersion || "standard");
     const [scene, setScene] = useState("aigc");
-    const [resolution, setResolution] = useState("1080p");
+    const [resolution, setResolution] = useState("");
     const [fps, setFPS] = useState(0);
     const [picker, setPicker] = useState(false);
     const [busy, setBusy] = useState("");
@@ -126,7 +126,7 @@ function VideoWorkspace({ operation, tool, userId }: { operation: VideoToolOpera
 
     const shortEdge = Math.min(spec.w, spec.h);
     const overLimit = spec.seconds > tool.maxSeconds;
-    const blocked = !source || !shortEdge || (!enhance && !boxes.length);
+    const blocked = !source || !shortEdge || (enhance ? !resolution : !boxes.length);
 
     useEffect(() => {
         if (!confirmation) return;
@@ -262,7 +262,7 @@ function VideoWorkspace({ operation, tool, userId }: { operation: VideoToolOpera
         setVersion(tool.defaultVersion || "standard");
         setScene("aigc");
         setFPS(0);
-        setResolution("1080p");
+        setResolution("");
         restoreResolution.current = "";
     }
 
@@ -466,7 +466,7 @@ function VideoWorkspace({ operation, tool, userId }: { operation: VideoToolOpera
                         const width = source?.width || w;
                         const height = source?.height || h;
                         setSpec({ w: width, h: height, seconds });
-                        setResolution(restoreResolution.current || defaultResolution(tool, Math.min(width, height)));
+                        setResolution(defaultResolution(tool, Math.min(width, height), restoreResolution.current));
                         restoreResolution.current = "";
                     }}
                     onVersionChange={setVersion}
@@ -499,7 +499,7 @@ function VideoWorkspace({ operation, tool, userId }: { operation: VideoToolOpera
                     onSaveAsset={() => {
                         if (!output?.id || !current) return;
                         void perform("正在保存", async () => {
-                            await saveAsset(await getResource(output.id!), `${title} · ${current.id.slice(0, 8)}`);
+                            await saveAsset(await getResource(output.id!), `${title}成片`);
                             message.success("已保存至我的资产");
                         });
                     }}

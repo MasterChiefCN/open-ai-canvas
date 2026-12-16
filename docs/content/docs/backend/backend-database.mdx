@@ -5,6 +5,10 @@ description: 影策后端核心持久化表与状态边界
 
 # 后端数据库
 
+## 视频工具成片名称（Schema 128）
+
+版本 128 `video_tool_asset_titles` 按同一用户的工作台原任务回填成片名称，同步更新 `assets.title`、素材文档的标题和更新时间。仅处理仍使用旧插件默认名的生成视频。保留用户改名、上传原片和无法确认任务归属的记录。视频文件与原始任务记录保持不变。
+
 ## 可续跑的支付对账（Schema 125）
 
 版本 125 `payment_reconciliation_bill_import` 将对账明细表的商户订单号、渠道交易号和币种改为文本，保留渠道原值。新增 `provider_paid_at` 和 `checked_at`，用于从已导入明细继续核对。

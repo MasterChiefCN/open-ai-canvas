@@ -164,8 +164,8 @@ func (s *Service) RunVideoTool(ctx context.Context, userID string, r VideoToolRe
 		if len(in.Regions) != 0 || (!pro && in.Version != "standard") || !slices.Contains([]string{"aigc", "short_series", "ugc", "old_film"}, in.Scene) {
 			return nil, BadAuthRequest("增强版本、场景或选区参数无效")
 		}
-		if map[string]int{"720p": 720, "1080p": 1080, "2k": 1440, "4k": 2160}[in.Resolution] < short {
-			return nil, BadAuthRequest("请选择不低于源视频的目标分辨率")
+		if map[string]int{"720p": 720, "1080p": 1080, "2k": 1440, "4k": 2160}[in.Resolution] <= short {
+			return nil, BadAuthRequest("目标分辨率必须高于源视频分辨率")
 		}
 		fps := info.FPS
 		if in.FPS != 0 {

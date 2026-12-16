@@ -12,7 +12,7 @@ description: 信封、错误码与 OpenAPI
 | 方法和路径 | 合同 |
 | --- | --- |
 | `GET /workbench/video-tools` | 返回已登录用户可使用的操作、版本和限制，排除渠道和模型 ID |
-| `POST /workbench/video-tools/quote` | 提交 `{input}`，包含 `operation`、`resourceId`。擦除传 `regions`，增强传 `version`、`resolution`、`scene`、`fps`。返回报价、余额、实际规格和有效期 |
+| `POST /workbench/video-tools/quote` | 提交 `{input}`，包含 `operation`、`resourceId`。擦除传 `regions`，增强传 `version`、`resolution`、`scene`、`fps`。报价和建单均要求增强目标短边大于原片短边。返回报价、余额、实际规格和有效期 |
 | `POST /workbench/video-tools/tasks` | 提交相同的 `input` 和报价返回的 `quoteId`、`expires`、`signature`、`maxChargeMicrocredits`，返回任务 |
 | `GET /workbench/tasks?kind=video&operation=subtitle_erase` | 按用户和操作筛选历史，也支持 `watermark_remove` 和 `enhance`。省略操作时仅返回普通生成作品 |
 | `GET /admin/workbench/video-tools` | 管理员读取工具配置和可绑定模型 |

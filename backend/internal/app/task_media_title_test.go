@@ -29,3 +29,20 @@ func TestGenerationMediaAssetTitles(t *testing.T) {
 		t.Fatalf("missing asset title: %+v", context)
 	}
 }
+
+func TestVideoToolAssetTitles(t *testing.T) {
+	for op, want := range map[string]string{subtitleOp: "去字幕成片", watermarkOp: "去水印成片", VideoProcessingOperationEnhance: "画质增强成片"} {
+		task := model.Task{Type: "canvas_video", WorkbenchKind: WorkbenchKindVideo, Operation: op, Prompt: "火山 MediaKit 视频处理工具"}
+		if taskForOutput(task).Prompt != want || taskSummaryForOutput(task).Prompt != want || generationMediaAssetTitle(task, "video", 0, 1) != want {
+			t.Errorf("inconsistent title for %s, want %q", op, want)
+		}
+		task.InputJSON = `{"metadata":{"assetTitle":"自定义片名"}}`
+		if got := generationMediaAssetTitle(task, "video", 0, 1); got != "自定义片名" {
+			t.Errorf("changed explicit title to %q", got)
+		}
+		task.WorkbenchKind = ""
+		if got := taskForOutput(task).Prompt; got != task.Prompt {
+			t.Errorf("changed non-workbench prompt to %q", got)
+		}
+	}
+}

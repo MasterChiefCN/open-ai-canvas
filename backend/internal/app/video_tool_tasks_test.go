@@ -110,6 +110,28 @@ func TestVideoToolsAdminAndQuote(t *testing.T) {
 		if _, err = s.repo.AdjustCredits(userID, actor.ID, 100000000, "test"); err != nil {
 			t.Fatal(err)
 		}
+		t.Run("rejectSameResolution", func(t *testing.T) {
+			path := filepath.Join(dir, "portrait.mp4")
+			if out, err := exec.Command("ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i", "color=s=720x1280:r=24:d=1", "-c:v", "libx264", path).CombinedOutput(); err != nil {
+				t.Fatalf("fixture: %v %s", err, out)
+			}
+			stat, err := os.Stat(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			portrait := model.Resource{ID: newID(), UserID: userID, Kind: "video", Status: "ready", MimeType: "video/mp4", ObjectKey: "portrait.mp4", Provider: "local", Size: stat.Size()}
+			if err := db.Create(&portrait).Error; err != nil {
+				t.Fatal(err)
+			}
+			req := VideoToolRequest{Input: VideoToolInput{ResourceID: portrait.ID, Operation: "enhance", Version: "standard", Scene: "aigc", Resolution: "720p"}}
+			if _, err := s.RunVideoTool(context.Background(), userID, req, true, "", ""); err == nil || !strings.Contains(err.Error(), "目标分辨率必须高于") {
+				t.Fatalf("expected rejection of same-size enhancement, got %v", err)
+			}
+			req.Input.Resolution = "1080p"
+			if _, err := s.RunVideoTool(context.Background(), userID, req, true, "", ""); err != nil {
+				t.Fatalf("720p to 1080p: %v", err)
+			}
+		})
 		for _, tc := range []struct {
 			op, version string
 			fps         int
@@ -152,6 +174,9 @@ func TestVideoToolsAdminAndQuote(t *testing.T) {
 				t.Fatalf("idempotency: %v", e)
 			}
 			task := first.(*model.Task)
+			if title := model.VideoToolAssetTitle(tc.op); title == "" || task.Prompt != title || generationMediaAssetTitle(*task, "video", 0, 1) != title {
+				t.Fatalf("%s: unexpected task or asset title %q", tc.op, task.Prompt)
+			}
 			if task.AuthorizedChargeMicrocredits != tc.want || task.BillingOrderID == "" {
 				t.Fatal("invalid charge authorization")
 			}

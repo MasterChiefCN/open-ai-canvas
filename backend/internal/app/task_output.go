@@ -121,6 +121,16 @@ func taskBillingTaskIDs(tasks []model.Task) []string {
 	return ids
 }
 
+// 升级前排队的任务仍保存着插件名，浏览器和服务端补登记素材时使用同一个成片名。
+func taskDisplayPrompt(task *model.Task) string {
+	if task.WorkbenchKind == model.WorkbenchKindVideo && task.Type == "canvas_video" && task.Prompt == "火山 MediaKit 视频处理工具" {
+		if title := model.VideoToolAssetTitle(task.Operation); title != "" {
+			return title
+		}
+	}
+	return task.Prompt
+}
+
 func taskSummaryForOutput(task model.Task) TaskSummary {
 	errorText := ""
 	if task.Status == model.TaskStatusFailed && strings.TrimSpace(task.Error) != "" {
@@ -140,7 +150,7 @@ func taskSummaryForOutput(task model.Task) TaskSummary {
 		MediaStage:                task.MediaStage,
 		CanRecoverMedia:           task.MediaRecoveryJSON != "" && task.Status == model.TaskStatusFailed,
 		Progress:                  task.Progress,
-		Prompt:                    truncateRunes(task.Prompt, 500),
+		Prompt:                    truncateRunes(taskDisplayPrompt(&task), 500),
 		Operation:                 task.Operation,
 		Provider:                  task.Provider,
 		Model:                     task.Model,
@@ -334,6 +344,7 @@ func truncateRunes(value string, limit int) string {
 }
 
 func taskForOutput(task model.Task) *model.Task {
+	task.Prompt = taskDisplayPrompt(&task)
 	task.CanRecoverMedia = task.MediaRecoveryJSON != "" && task.Status == model.TaskStatusFailed
 	task.Diagnostic = taskExecutionDiagnostic(&task)
 	task.InputJSON = publicTaskInputJSON(task.InputJSON)

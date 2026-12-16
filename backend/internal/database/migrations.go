@@ -13,7 +13,7 @@ import (
 	"gorm.io/gorm"
 )
 
-const CurrentSchemaVersion int64 = 127
+const CurrentSchemaVersion int64 = 128
 
 const workbenchHistoryMigrationName = "workbench_history_deletion"
 const workbenchHistoryMigrationChecksum = "sha256:workbench-history-deletion-v122"
@@ -479,6 +479,7 @@ var schemaMigrations = []migration{
 		return tx.AutoMigrate(&model.DatabaseBackup{})
 	}},
 	{version: 127, name: workbenchHistoryMigrationName, checksum: workbenchHistoryMigrationChecksum, apply: migrateWorkbenchHistoryDeletion},
+	{version: 128, name: "video_tool_asset_titles", checksum: "sha256:video-tool-asset-titles-v128", apply: migrateVideoToolAssetTitles},
 }
 
 func migrateWorkbenchHistoryDeletion(tx *gorm.DB) error {

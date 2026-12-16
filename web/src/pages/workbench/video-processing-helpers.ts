@@ -161,17 +161,17 @@ export function nextWatermarkBox(existingCount: number): Region {
     return makeBox(Math.max(0.08, 0.74 - step * 0.05), 0.06 + step * 0.05, 0.2, 0.1);
 }
 
-export function defaultResolution(tool: ToolSetting, shortEdge: number) {
-    const requested = resolutions.indexOf(tool.defaultResolution || "");
-    if (requested >= 0 && resolutionHeights[requested] >= shortEdge) return resolutions[requested];
-    const index = resolutionHeights.findIndex((height) => height > shortEdge);
-    return resolutions[index < 0 ? resolutions.length - 1 : index];
+export function defaultResolution(tool: ToolSetting, shortEdge: number, restored = "") {
+    const available = resolutions.filter((_, index) => !isResolutionDisabled(index, shortEdge, true));
+    if (available.includes(restored)) return restored;
+    if (tool.defaultResolution && available.includes(tool.defaultResolution)) return tool.defaultResolution;
+    return available[0] || "";
 }
 
 export function isResolutionDisabled(resIndex: number, shortEdge: number, hasSource: boolean) {
     if (!hasSource || shortEdge <= 0) return true;
     const height = resolutionHeights[resIndex];
-    return typeof height !== "number" || height < shortEdge;
+    return typeof height !== "number" || height <= shortEdge;
 }
 
 export function isFpsDisabled(targetFps: number, sourceFps?: number) {

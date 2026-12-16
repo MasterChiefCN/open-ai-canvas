@@ -4,7 +4,18 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router";
 
 import { VideoProcessingEditor } from "../src/pages/workbench/video-processing-editor";
-import { formatAspectRatio, formatCredits, formatRegionCoords, initialBoxes, isFpsDisabled, isResolutionDisabled, shouldConfirmBeforeSubmit, videoToolInputKey, videoToolPricingKey } from "../src/pages/workbench/video-processing-helpers";
+import {
+    defaultResolution,
+    formatAspectRatio,
+    formatCredits,
+    formatRegionCoords,
+    initialBoxes,
+    isFpsDisabled,
+    isResolutionDisabled,
+    shouldConfirmBeforeSubmit,
+    videoToolInputKey,
+    videoToolPricingKey,
+} from "../src/pages/workbench/video-processing-helpers";
 import { VideoProcessingQueue } from "../src/pages/workbench/video-processing-queue";
 import { VideoProcessingStage } from "../src/pages/workbench/video-processing-stage";
 import type { GenerationTask } from "../src/services/api/task-center";
@@ -61,12 +72,26 @@ describe("video-processing-helpers", () => {
 
     test("resolution and fps gating enforce source short-edge and frame rate limits", () => {
         expect(isResolutionDisabled(0, 720, false)).toBe(true);
-        expect(isResolutionDisabled(0, 720, true)).toBe(false);
+        expect(isResolutionDisabled(0, 540, true)).toBe(false);
+        expect(isResolutionDisabled(0, 720, true)).toBe(true);
+        expect(isResolutionDisabled(1, 720, true)).toBe(false);
         expect(isResolutionDisabled(0, 1080, true)).toBe(true);
-        expect(isResolutionDisabled(1, 1080, true)).toBe(false);
+        expect(isResolutionDisabled(1, 1080, true)).toBe(true);
+        expect(isResolutionDisabled(2, 1440, true)).toBe(true);
         expect(isFpsDisabled(0, 60)).toBe(false);
         expect(isFpsDisabled(30, 60)).toBe(true);
         expect(isFpsDisabled(60, 60)).toBe(false);
+    });
+
+    test("增强只选更高的分辨率，复用旧参数时重新校验，最高档没有可选值", () => {
+        const auto = { ...baseTool, defaultResolution: "auto" };
+        expect(defaultResolution(auto, 540)).toBe("720p");
+        expect(defaultResolution({ ...baseTool, defaultResolution: "720p" }, 720)).toBe("1080p");
+        expect(defaultResolution(auto, 720, "720p")).toBe("1080p");
+        expect(defaultResolution(baseTool, 1080, "720p")).toBe("2k");
+        expect(defaultResolution(baseTool, 1440, "2k")).toBe("4k");
+        expect(defaultResolution(auto, 720, "4k")).toBe("4k");
+        expect(defaultResolution(baseTool, 2160)).toBe("");
     });
 
     test("formatting helpers produce BoostMax-style readouts", () => {

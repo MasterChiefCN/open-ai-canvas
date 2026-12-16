@@ -7,6 +7,19 @@ const (
 	WorkbenchKindVideo = "video"
 )
 
+// VideoToolAssetTitle 只用于工作台视频工具，普通生成任务仍按节点名或提示词命名。
+func VideoToolAssetTitle(operation string) string {
+	switch operation {
+	case "subtitle_erase":
+		return "去字幕成片"
+	case "watermark_remove":
+		return "去水印成片"
+	case "enhance":
+		return "画质增强成片"
+	}
+	return ""
+}
+
 // WorkbenchTool is an administrator-managed public generation entry.
 type WorkbenchTool struct {
 	ID              string    `json:"id" gorm:"primaryKey;size:36"`
