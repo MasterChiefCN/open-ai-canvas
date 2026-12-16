@@ -126,9 +126,9 @@ export const jaJP: DeepStringRecord<typeof zhCN> = {
         studios: {
             canvasLabel: "無限キャンバス",
             enter: "開く",
-            canvas: { title: "カットをつないで流れを確認", description: "素材と絵コンテを並べて、カットの順番をプレビューできます。" },
-            image: { title: "アイデアを一枚の絵に", description: "説明文や参考画像から、イラストやポスター、商品画像を作れます。" },
-            video: { title: "静止画に動きをつける", description: "文章や参考画像から、被写体の動きやカメラワークを指定して短い動画を作れます。" },
+            canvas: "素材と絵コンテをつなぎ、カットの流れを確認。",
+            image: "説明文や参考画像からイラストやポスターを作成。",
+            video: "動きやカメラワークを指定して映像を作成。",
         },
         frameNeon: "ショット01 · 雨夜のネオン",
         frameAlley: "ショット02 · 路地裏の追跡",

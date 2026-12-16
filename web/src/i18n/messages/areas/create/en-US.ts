@@ -127,9 +127,9 @@ export const enUS: DeepStringRecord<typeof zhCN> = {
         studios: {
             canvasLabel: "Infinite canvas",
             enter: "Open",
-            canvas: { title: "Connect shots and plan a sequence", description: "Arrange assets and storyboard frames to preview your shot sequence." },
-            image: { title: "Turn an idea into an image", description: "Use a prompt or reference to make illustrations, posters and product photos." },
-            video: { title: "Bring a scene to life", description: "Create a clip from text or a reference image and direct the action and camera." },
+            canvas: "Connect storyboard frames and preview your shots.",
+            image: "Create images from text or a reference.",
+            video: "Direct the action and camera movement.",
         },
         frameNeon: "Shot 01 · Neon in the rain",
         frameAlley: "Shot 02 · Alley chase",

@@ -102,9 +102,9 @@ export const creationEmptySuggestions: Array<{ mode: CreationMode; icon: typeof 
 ];
 
 const studioCards = [
-    { id: "canvas", to: "/canvas", cover: "/short-drama-styles/cyberpunk-neon.jpg", feature: null, label: "create.empty.studios.canvasLabel" },
-    { id: "image", to: "/toolbox/image", cover: "/short-drama-styles/watercolor.jpg", feature: "imageWorkbenchEnabled", label: "nav.sidebar.toolboxImage" },
-    { id: "video", to: "/toolbox/video", cover: "/short-drama-styles/retro-film.jpg", feature: "videoWorkbenchEnabled", label: "nav.sidebar.toolboxVideo" },
+    { id: "canvas", to: "/canvas", feature: null, label: "create.empty.studios.canvasLabel" },
+    { id: "image", to: "/toolbox/image", feature: "imageWorkbenchEnabled", label: "nav.sidebar.toolboxImage" },
+    { id: "video", to: "/toolbox/video", feature: "videoWorkbenchEnabled", label: "nav.sidebar.toolboxVideo" },
 ] as const;
 
 export function CreationStudioNav() {
@@ -115,16 +115,17 @@ export function CreationStudioNav() {
     return (
         <nav className="creation-studio-nav" aria-label={t("create.empty.suggestLabel")}>
             {visibleCards.map((card) => (
-                <Link key={card.id} to={workspacePath(card.to)} className="creation-studio-card" aria-label={t(card.label)}>
-                    <img className="creation-studio-card-cover" src={card.cover} alt="" />
+                <Link key={card.id} to={workspacePath(card.to)} className="creation-studio-card" data-studio={card.id} aria-label={t(card.label)}>
                     <div className="creation-studio-card-copy">
-                        <span className="creation-studio-card-label">{t(card.label)}</span>
-                        <h2>{t(`create.empty.studios.${card.id}.title`)}</h2>
-                        <p>{t(`create.empty.studios.${card.id}.description`)}</p>
+                        <h2>{t(card.label)}</h2>
+                        <p>{t(`create.empty.studios.${card.id}`)}</p>
+                        <span className="creation-studio-card-cta" aria-hidden="true">
+                            {t("create.empty.studios.enter")}
+                            <ArrowRight />
+                        </span>
                     </div>
-                    <span className="creation-studio-card-cta" aria-hidden="true">
-                        {t("create.empty.studios.enter")}
-                        <ArrowRight />
+                    <span className="creation-studio-art" aria-hidden="true">
+                        <img src={`/images/create/${card.id}.webp`} width={480} height={480} alt="" />
                     </span>
                 </Link>
             ))}
