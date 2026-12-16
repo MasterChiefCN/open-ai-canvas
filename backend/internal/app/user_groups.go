@@ -190,6 +190,28 @@ func (s *Service) userGroupSnapshot() (*userGroupSnapshot, error) {
 	return snapshot, nil
 }
 
+func (s *Service) userGroupNameMap() map[string]string {
+	snapshot, err := s.userGroupSnapshot()
+	if err != nil || snapshot == nil {
+		return nil
+	}
+	names := make(map[string]string, len(snapshot.byCode))
+	for code, group := range snapshot.byCode {
+		if group != nil && strings.TrimSpace(group.Name) != "" {
+			names[code] = group.Name
+		}
+	}
+	return names
+}
+
+func lookupUserGroupName(names map[string]string, code string) string {
+	key := strings.ToLower(strings.TrimSpace(code))
+	if key == "" {
+		return ""
+	}
+	return names[key]
+}
+
 func decodeUserGroupOverrides(raw string) ([]model.UserGroupModelOverride, error) {
 	if strings.TrimSpace(raw) == "" {
 		return []model.UserGroupModelOverride{}, nil

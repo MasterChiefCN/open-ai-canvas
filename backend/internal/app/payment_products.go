@@ -75,7 +75,9 @@ func (s *Service) TopupProducts(actor *model.User) ([]model.TopupProduct, error)
 		return nil, err
 	}
 	sortTopupProductsByCurrency(visible, settings.DefaultCurrency)
-	return decorateTopupProducts(visible, time.Now()), nil
+	decorated := decorateTopupProducts(visible, time.Now())
+	s.fillTopupProductGroupNames(decorated)
+	return decorated, nil
 }
 
 func (s *Service) AdminTopupProducts(actor *model.User, archived ...bool) ([]model.TopupProduct, error) {
@@ -93,7 +95,26 @@ func (s *Service) AdminTopupProducts(actor *model.User, archived ...bool) ([]mod
 	for i := range products {
 		resolveProductTerms(&products[i], policy)
 	}
-	return decorateTopupProducts(products, time.Now()), nil
+	decorated := decorateTopupProducts(products, time.Now())
+	s.fillTopupProductGroupNames(decorated)
+	return decorated, nil
+}
+
+func (s *Service) fillTopupProductGroupNames(products []model.TopupProduct) {
+	hasGroup := false
+	for i := range products {
+		if strings.TrimSpace(products[i].MembershipGroup) != "" {
+			hasGroup = true
+			break
+		}
+	}
+	if !hasGroup {
+		return
+	}
+	names := s.userGroupNameMap()
+	for i := range products {
+		products[i].MembershipGroupName = lookupUserGroupName(names, products[i].MembershipGroup)
+	}
 }
 
 func decorateTopupProducts(products []model.TopupProduct, now time.Time) []model.TopupProduct {
@@ -148,6 +169,9 @@ func (s *Service) CreateTopupProduct(actor *model.User, request TopupProductRequ
 	if err := s.appendAdminAudit(actor, "topup_product.create", "topup_product", product.ID, "创建充值商品", map[string]any{"terms": product.CreditTerms, "membershipGroup": product.MembershipGroup, "kind": product.Kind, "amountFen": product.AmountFen, "currency": product.Currency, "creditsMicrocredits": product.CreditsMicrocredits, "storageBytes": product.StorageBytes, "storageDurationDays": product.StorageDurationDays, "saleStrategy": product.SaleStrategy}); err != nil {
 		return nil, err
 	}
+	if strings.TrimSpace(product.MembershipGroup) != "" {
+		product.MembershipGroupName = lookupUserGroupName(s.userGroupNameMap(), product.MembershipGroup)
+	}
 	return product, nil
 }
 
@@ -188,7 +212,14 @@ func (s *Service) UpdateTopupProduct(actor *model.User, id string, request Topup
 	if err := s.appendAdminAudit(actor, "topup_product.update", "topup_product", product.ID, "更新充值商品", map[string]any{"before": previous, "after": product}); err != nil {
 		return nil, err
 	}
-	return s.repo.TopupProduct(product.ID)
+	updated, err := s.repo.TopupProduct(product.ID)
+	if err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(updated.MembershipGroup) != "" {
+		updated.MembershipGroupName = lookupUserGroupName(s.userGroupNameMap(), updated.MembershipGroup)
+	}
+	return updated, nil
 }
 
 func topupProductFromRequest(id, actorID string, request TopupProductRequest, stockArgs ...int64) (*model.TopupProduct, error) {
@@ -309,6 +340,7 @@ func resolveProductTerms(p *model.TopupProduct, policy CreditPolicy) {
 	snapshot.StockRemaining = 0
 	snapshot.UpdatedAt = time.Time{}
 	snapshot.TermsVersion = ""
+	snapshot.MembershipGroupName = ""
 	data, _ := json.Marshal(snapshot)
 	p.TermsVersion = fmt.Sprintf("%x", sha256.Sum256(data))
 }

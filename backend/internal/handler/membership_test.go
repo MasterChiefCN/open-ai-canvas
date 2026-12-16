@@ -80,7 +80,10 @@ func TestMembershipRoutesRequireOwnerAndExplicitSettings(t *testing.T) {
 	productID := created.Data.Product.ID
 	call("PUT", "admin/payments/membership/sales", "user", `{"enabled":true}`, 403)
 	call("PUT", "admin/payments/membership/sales", "admin", `{"enabled":true}`, 200)
-	if got := call("GET", "payments/products", "user", "", 200); !strings.Contains(got, productID) {
+	if got := call("GET", "payments/products", "user", "", 200); !strings.Contains(got, productID) || !strings.Contains(got, `"membershipGroupName":"默认分组"`) {
+		t.Fatal(got)
+	}
+	if got := call("GET", "payments/membership", "user", "", 200); !strings.Contains(got, `"baseGroupName":"默认分组"`) {
 		t.Fatal(got)
 	}
 	call("PUT", "admin/payments/membership/sales", "admin", `{"enabled":false}`, 200)

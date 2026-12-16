@@ -44,7 +44,7 @@ function productAvailability(product: TopupProduct) {
 export function topupProductValue(product: TopupProduct) {
     if (product.kind === "membership") {
         if (product.creditsMicrocredits > 0) return paymentOrderGrantLabel({ ...product, productKind: product.kind, creditExpiry: product.effectiveExpiry });
-        return [translate("membership.duration", { days: product.membershipDays }), translate("membership.access", { group: product.membershipGroup })].join(" · ");
+        return [translate("membership.duration", { days: product.membershipDays }), translate("membership.access", { group: product.membershipGroupName || product.membershipGroup })].join(" · ");
     }
     return product.kind === "storage" ? `+${formatStorageCapacity(product.storageBytes)}` : paymentOrderGrantLabel({ ...product, productKind: product.kind, creditExpiry: product.effectiveExpiry });
 }
@@ -103,7 +103,7 @@ function MembershipCard({ product, selected, onSelect }: { product: TopupProduct
             <span className="wallet-membership-benefits">
                 <span>
                     <ShieldCheck aria-hidden="true" />
-                    {t("membership.access", { group: product.membershipGroup })}
+                    {t("membership.access", { group: product.membershipGroupName || product.membershipGroup })}
                 </span>
                 {product.creditsMicrocredits > 0 && (
                     <span>

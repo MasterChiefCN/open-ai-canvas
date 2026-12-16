@@ -22,8 +22,8 @@ func TestMembershipPaidLifecycle(t *testing.T) {
 	if err := s.EnsureDefaultUserGroup(); err != nil {
 		t.Fatal(err)
 	}
-	for _, code := range []string{"vip", "studio"} {
-		if _, err := s.CreateUserGroup(admin, UserGroupRequest{Code: code, Name: code, RatioBasisPoints: 8000, AllChannels: true}); err != nil {
+	for _, group := range []struct{ code, name string }{{"vip", "VIP 会员"}, {"studio", "工作室版"}} {
+		if _, err := s.CreateUserGroup(admin, UserGroupRequest{Code: group.code, Name: group.name, RatioBasisPoints: 8000, AllChannels: true}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -63,6 +63,9 @@ func TestMembershipPaidLifecycle(t *testing.T) {
 	cards, err := s.TopupProducts(user)
 	if err != nil || len(cards) != 3 {
 		t.Fatalf("available cards: %v %v", cards, err)
+	}
+	if cards[0].MembershipGroupName != "VIP 会员" {
+		t.Fatalf("expected group display name on product, got %+v", cards[0])
 	}
 
 	// 使用真实易支付适配器生成收银台并查单，隔离的本地网关返回支付凭据。
@@ -145,7 +148,7 @@ func TestMembershipPaidLifecycle(t *testing.T) {
 		t.Fatal("sale after shutdown")
 	}
 	change = pay(change)
-	if !change.MembershipStartsAt.Equal(*renew.MembershipEndsAt) || change.MembershipGroup != "studio" || change.CreditsMicrocredits != 200*CreditScale || change.MembershipMonths != 12 || !change.MembershipEndsAt.Equal(model.CreditMonth(*change.MembershipStartsAt, 12)) {
+	if !change.MembershipStartsAt.Equal(*renew.MembershipEndsAt) || change.MembershipGroup != "studio" || change.MembershipGroupName != "工作室版" || change.CreditsMicrocredits != 200*CreditScale || change.MembershipMonths != 12 || !change.MembershipEndsAt.Equal(model.CreditMonth(*change.MembershipStartsAt, 12)) {
 		t.Fatalf("change snapshot: %+v", change)
 	}
 	// 重复确认从与通知、对账相同的完成入口进入。
@@ -162,6 +165,9 @@ func TestMembershipPaidLifecycle(t *testing.T) {
 	status, err := s.MembershipStatus(actor)
 	if err != nil || status.SalesEnabled || len(status.Periods) != 3 {
 		t.Fatalf("schedule: %+v %v", status, err)
+	}
+	if status.BaseGroupName != "默认分组" || status.Periods[0].MembershipGroupName != "VIP 会员" || status.Periods[2].MembershipGroupName != "工作室版" {
+		t.Fatalf("expected group display names on membership status: %+v", status)
 	}
 	if g := s.PublicUserGroupFor(actor); g == nil || g.Code != "vip" {
 		t.Fatalf("session: %+v", g)

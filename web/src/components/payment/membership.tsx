@@ -68,12 +68,12 @@ export function MembershipSchedule({ state, selected }: { state: MembershipStatu
                 {periods.map((p) => (
                     <div key={p.startsAt}>
                         <strong>
-                            {p.productName} · {p.membershipGroup}
+                            {p.productName} · {p.membershipGroupName || p.membershipGroup}
                         </strong>
                         　{date(p.startsAt)} – {date(p.endsAt)}
                     </div>
                 ))}
-                {periods.length > 0 && <div>{t("membership.restore", { group: state.baseGroup })}</div>}
+                {periods.length > 0 && <div>{t("membership.restore", { group: state.baseGroupName || state.baseGroup })}</div>}
                 {selected?.kind === "membership" && <div>{t("membership.preview", { start: date(start), end: date(end) })}</div>}
             </div>
         </div>

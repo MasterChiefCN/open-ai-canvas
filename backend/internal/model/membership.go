@@ -8,15 +8,17 @@ const MembershipSalesKey = "membership_sales"
 
 // MembershipTerms 作为商品和订单快照保存。天数以连续的 24 小时计算。
 type MembershipTerms struct {
-	MembershipDays  int    `json:"membershipDays,omitempty" gorm:"not null;default:0"`
-	MembershipGroup string `json:"membershipGroup,omitempty" gorm:"size:40;not null;default:''"`
+	MembershipDays      int    `json:"membershipDays,omitempty" gorm:"not null;default:0"`
+	MembershipGroup     string `json:"membershipGroup,omitempty" gorm:"size:40;not null;default:''"`
+	MembershipGroupName string `json:"membershipGroupName,omitempty" gorm:"-"`
 }
 
 type MembershipPeriod struct {
-	ProductName        string    `json:"productName"`
-	MembershipGroup    string    `json:"membershipGroup"`
-	MembershipStartsAt time.Time `json:"startsAt"`
-	MembershipEndsAt   time.Time `json:"endsAt"`
+	ProductName         string    `json:"productName"`
+	MembershipGroup     string    `json:"membershipGroup"`
+	MembershipGroupName string    `json:"membershipGroupName,omitempty" gorm:"-"`
+	MembershipStartsAt  time.Time `json:"startsAt"`
+	MembershipEndsAt    time.Time `json:"endsAt"`
 }
 
 type MembershipCardInput struct {

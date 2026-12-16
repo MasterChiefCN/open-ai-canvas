@@ -178,7 +178,7 @@ func (s *Service) CreatePaymentOrder(ctx context.Context, actor *model.User, req
 		if existing.ProductID != productID || existing.ProviderID != providerID || (requestedMethod != "" && existing.PaymentMethod != requestedMethod) {
 			return nil, NewAppError(http.StatusConflict, "支付幂等标识已用于不同的商品或支付渠道")
 		}
-		result := paymentOrderView(*existing)
+		result := s.paymentOrderView(*existing)
 		return &result, nil
 	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, err
@@ -272,7 +272,7 @@ func (s *Service) CreatePaymentOrder(ctx context.Context, actor *model.User, req
 		return nil, err
 	}
 	if !created {
-		view := paymentOrderView(*order)
+		view := s.paymentOrderView(*order)
 		return &view, nil
 	}
 	checkout, err := provider.CreateOrder(ctx, values, paymentCreateRequest(order, product.Name, values, config.ID))
@@ -288,7 +288,7 @@ func (s *Service) CreatePaymentOrder(ctx context.Context, actor *model.User, req
 	if err != nil {
 		return nil, err
 	}
-	result := paymentOrderView(*order)
+	result := s.paymentOrderView(*order)
 	return &result, nil
 }
 
@@ -337,7 +337,7 @@ func (s *Service) PaymentOrder(actor *model.User, id string) (*PaymentOrderView,
 	if err != nil {
 		return nil, err
 	}
-	view := paymentOrderView(*order)
+	view := s.paymentOrderView(*order)
 	return &view, nil
 }
 
@@ -350,9 +350,10 @@ func (s *Service) PaymentOrders(actor *model.User, page, limit int) (*PaymentOrd
 	if err != nil {
 		return nil, err
 	}
+	names := s.paymentOrderGroupNames(orders)
 	views := make([]PaymentOrderView, 0, len(orders))
 	for _, order := range orders {
-		views = append(views, paymentOrderView(order))
+		views = append(views, paymentOrderViewWithGroups(order, names))
 	}
 	return &PaymentOrderPage{Orders: views, Total: total, Page: page, Limit: limit}, nil
 }
@@ -400,7 +401,7 @@ func (s *Service) RefreshPaymentCheckout(ctx context.Context, actor *model.User,
 			return nil, applyErr
 		}
 		if providerResult.Paid || providerResult.Closed {
-			view := paymentOrderView(*updated)
+			view := s.paymentOrderView(*updated)
 			return &view, nil
 		}
 	} else if !errors.Is(queryErr, payment.ErrOrderNotFound) {
@@ -417,7 +418,7 @@ func (s *Service) RefreshPaymentCheckout(ctx context.Context, actor *model.User,
 	if err != nil {
 		return nil, err
 	}
-	view := paymentOrderView(*order)
+	view := s.paymentOrderView(*order)
 	return &view, nil
 }
 
@@ -430,11 +431,11 @@ func (s *Service) QueryPaymentOrder(ctx context.Context, actor *model.User, id s
 		return nil, err
 	}
 	if order.Status == model.PaymentOrderCredited || order.Status == model.PaymentOrderClosed {
-		view := paymentOrderView(*order)
+		view := s.paymentOrderView(*order)
 		return &view, nil
 	}
 	if order.LastQueriedAt != nil && time.Since(*order.LastQueriedAt) < 2*time.Second {
-		view := paymentOrderView(*order)
+		view := s.paymentOrderView(*order)
 		return &view, nil
 	}
 	if err := s.queryPaymentOrder(ctx, order); err != nil {
@@ -444,7 +445,7 @@ func (s *Service) QueryPaymentOrder(ctx context.Context, actor *model.User, id s
 	if err != nil {
 		return nil, err
 	}
-	view := paymentOrderView(*order)
+	view := s.paymentOrderView(*order)
 	return &view, nil
 }
 
@@ -457,7 +458,7 @@ func (s *Service) ClosePaymentOrder(ctx context.Context, actor *model.User, id s
 		return nil, err
 	}
 	if order.Status == model.PaymentOrderCredited || order.Status == model.PaymentOrderClosed {
-		view := paymentOrderView(*order)
+		view := s.paymentOrderView(*order)
 		return &view, nil
 	}
 	if err := s.closePaymentOrder(ctx, order); err != nil {
@@ -467,7 +468,7 @@ func (s *Service) ClosePaymentOrder(ctx context.Context, actor *model.User, id s
 	if err != nil {
 		return nil, err
 	}
-	view := paymentOrderView(*order)
+	view := s.paymentOrderView(*order)
 	return &view, nil
 }
 
@@ -673,6 +674,29 @@ func topupProductKind(kind model.TopupProductKind) model.TopupProductKind {
 	return model.TopupProductKindCredits
 }
 
+func (s *Service) paymentOrderView(order model.PaymentOrder) PaymentOrderView {
+	var names map[string]string
+	if strings.TrimSpace(order.MembershipGroup) != "" {
+		names = s.userGroupNameMap()
+	}
+	return paymentOrderViewWithGroups(order, names)
+}
+
+func (s *Service) paymentOrderGroupNames(orders []model.PaymentOrder) map[string]string {
+	for i := range orders {
+		if strings.TrimSpace(orders[i].MembershipGroup) != "" {
+			return s.userGroupNameMap()
+		}
+	}
+	return nil
+}
+
+func paymentOrderViewWithGroups(order model.PaymentOrder, names map[string]string) PaymentOrderView {
+	view := paymentOrderView(order)
+	view.MembershipGroupName = lookupUserGroupName(names, order.MembershipGroup)
+	return view
+}
+
 func paymentOrderView(order model.PaymentOrder) PaymentOrderView {
 	providerTradeNo := ""
 	if order.ProviderTradeNo != nil {
@@ -720,9 +744,10 @@ func (s *Service) AdminPaymentOrderPage(actor *model.User, query PaymentOrderQue
 	if err != nil {
 		return nil, err
 	}
+	names := s.paymentOrderGroupNames(orders)
 	views := make([]AdminPaymentOrderView, 0, len(orders))
 	for _, order := range orders {
-		view := AdminPaymentOrderView{PaymentOrderView: paymentOrderView(order)}
+		view := AdminPaymentOrderView{PaymentOrderView: paymentOrderViewWithGroups(order, names)}
 		if user, ok := users[order.UserID]; ok {
 			view.User = &AdminPaymentOrderUser{ID: user.ID, Username: user.Username, DisplayName: user.DisplayName, Email: user.Email}
 		}
@@ -740,7 +765,7 @@ func (s *Service) AdminQueryPaymentOrder(ctx context.Context, actor *model.User,
 		return nil, err
 	}
 	if order.Status == model.PaymentOrderCredited || order.Status == model.PaymentOrderClosed {
-		view := paymentOrderView(*order)
+		view := s.paymentOrderView(*order)
 		return &view, nil
 	}
 	if err := s.queryPaymentOrder(ctx, order); err != nil {
@@ -750,7 +775,7 @@ func (s *Service) AdminQueryPaymentOrder(ctx context.Context, actor *model.User,
 	if err != nil {
 		return nil, err
 	}
-	view := paymentOrderView(*order)
+	view := s.paymentOrderView(*order)
 	return &view, nil
 }
 
@@ -763,7 +788,7 @@ func (s *Service) AdminClosePaymentOrder(ctx context.Context, actor *model.User,
 		return nil, err
 	}
 	if order.Status == model.PaymentOrderCredited || order.Status == model.PaymentOrderClosed {
-		view := paymentOrderView(*order)
+		view := s.paymentOrderView(*order)
 		return &view, nil
 	}
 	if err := s.closePaymentOrder(ctx, order); err != nil {
@@ -773,6 +798,6 @@ func (s *Service) AdminClosePaymentOrder(ctx context.Context, actor *model.User,
 	if err != nil {
 		return nil, err
 	}
-	view := paymentOrderView(*order)
+	view := s.paymentOrderView(*order)
 	return &view, nil
 }

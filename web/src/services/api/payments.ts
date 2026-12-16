@@ -33,6 +33,7 @@ export type TopupProduct = {
     effectiveExpiry?: string;
     termsVersion?: string;
     membershipGroup?: string;
+    membershipGroupName?: string;
     membershipDays?: number;
     membershipMonths?: number;
     creditExpiry?: string;
@@ -68,6 +69,7 @@ export type PaymentOrderStatus = "created" | "pending" | "closing" | "closed" | 
 
 export type PaymentOrder = {
     membershipGroup?: string;
+    membershipGroupName?: string;
     membershipDays?: number;
     membershipMonths?: number;
     creditExpiry?: string;

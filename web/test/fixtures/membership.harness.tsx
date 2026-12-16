@@ -37,6 +37,7 @@ const product = {
     membershipDays: 30,
     membershipMonths: 1,
     membershipGroup: "vip",
+    membershipGroupName: "VIP",
     effectiveExpiry: "period",
     termsVersion: "terms-month-v1",
     amountFen: 1990,
@@ -118,7 +119,8 @@ async function renderWallet() {
                 return response({
                     salesEnabled: true,
                     baseGroup: "partner",
-                    periods: [{ productName: "周卡", membershipGroup: "basic", startsAt: new Date(Date.now() - 86_400_000).toISOString(), endsAt: new Date(Date.now() + 86_400_000).toISOString() }],
+                    baseGroupName: "合作伙伴",
+                    periods: [{ productName: "周卡", membershipGroup: "basic", membershipGroupName: "基础会员", startsAt: new Date(Date.now() - 86_400_000).toISOString(), endsAt: new Date(Date.now() + 86_400_000).toISOString() }],
                 });
             case "/payments/orders":
                 orders.push(JSON.parse(request.data));
@@ -128,6 +130,7 @@ async function renderWallet() {
                         productName: "月卡",
                         productKind: "membership",
                         membershipGroup: "vip",
+                        membershipGroupName: "VIP",
                         membershipDays: 30,
                         membershipMonths: 1,
                         creditExpiry: "period",
@@ -195,6 +198,9 @@ test("wallet shows the queued switch and sends the displayed membership offer to
         const month = document.querySelector<HTMLButtonElement>('[data-plan="1"]')!;
         const quarter = document.querySelector<HTMLButtonElement>('[data-plan="3"]')!;
         expect(document.querySelector(".wallet-membership-card")).toBe(month);
+        expect(month.textContent).toContain("VIP 权益");
+        expect(month.textContent).not.toContain("vip");
+        expect(month.textContent).not.toContain("组权益");
         expect(month.textContent).toContain("每月 500 积分");
         expect(month.textContent).toContain("¥19.90");
         expect(month.textContent).toContain("本期结束清零");
@@ -205,7 +211,9 @@ test("wallet shows the queued switch and sends the displayed membership offer to
         expect(quarter.getAttribute("aria-pressed")).toBe("true");
         await act(async () => month.click());
         expect(month.getAttribute("aria-pressed")).toBe("true");
-        expect(document.body.textContent).toContain("全部会员时段结束后恢复分组 partner");
+        expect(document.body.textContent).toContain("周卡 · 基础会员");
+        expect(document.body.textContent).toContain("全部会员时段结束后恢复分组 合作伙伴");
+        expect(document.body.textContent).toContain("1 个月 · VIP 权益 · 每月 500 积分 · 本期结束清零");
         expect(document.body.textContent).toContain("预计生效");
         await clickButton("立即支付");
         expect(modal.orders).toHaveLength(1);

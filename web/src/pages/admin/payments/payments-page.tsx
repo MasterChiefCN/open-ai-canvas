@@ -143,9 +143,10 @@ export default function AdminPaymentsPage() {
     const [providerForm] = Form.useForm<ProviderFormValues>();
 
     const [productDrawer, setProductDrawer] = useState<TopupProduct | null | undefined>();
-    const groups = useQuery({ queryKey: ["admin-membership-groups"], queryFn: listAdminUserGroups, enabled: productDrawer !== undefined });
+    const groups = useQuery({ queryKey: ["admin-membership-groups"], queryFn: listAdminUserGroups, enabled: activeTab === "products" || productDrawer !== undefined });
     const policy = useQuery({ queryKey: ["admin-product-credit-policy"], queryFn: getAdminCreditPolicy, enabled: productDrawer !== undefined });
     const groupOptions = (groups.data?.groups ?? []).map((g) => ({ label: g.name, value: g.code }));
+    const groupNamesByCode = useMemo(() => Object.fromEntries((groups.data?.groups ?? []).map((g) => [g.code, g.name])), [groups.data?.groups]);
     const [productSaving, setProductSaving] = useState(false);
     const [productForm] = Form.useForm<ProductFormValues>();
     const months = Form.useWatch("membershipMonths", productForm) || 1;
@@ -584,10 +585,11 @@ export default function AdminPaymentsPage() {
                     secondary={[
                         product.kind === "membership"
                             ? product.membershipMonths
-                                ? product.membershipMonths + " 个月 · " + product.membershipGroup
+                                ? product.membershipMonths + " 个月 · " + (product.membershipGroupName || groupNamesByCode[product.membershipGroup || ""] || product.membershipGroup)
                                 : "旧卡停售，请重新配置"
                             : product.kind === "credits"
-                              ? "加量包 · " + (product.purchaseEligibility === "all" ? "所有人" : product.purchaseEligibility?.startsWith("group:") ? "分组 " + product.purchaseEligibility.slice(6) : "仅会员")
+                              ? "加量包 · " +
+                                (product.purchaseEligibility === "all" ? "所有人" : product.purchaseEligibility?.startsWith("group:") ? "分组 " + (groupNamesByCode[product.purchaseEligibility.slice(6)] || product.purchaseEligibility.slice(6)) : "仅会员")
                               : null,
                         product.description,
                     ]
