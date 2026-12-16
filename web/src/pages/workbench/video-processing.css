@@ -31,7 +31,7 @@
 /* ---------- 左侧视频输入 / 选框舞台卡片 ---------- */
 .vp-media-card {
     display: flex;
-    flex: 1 0 248px;
+    flex: 1 0 auto;
     flex-direction: column;
     min-height: 248px;
     overflow: hidden;
@@ -163,12 +163,18 @@
 .vp-ambient-stage {
     position: relative;
     display: grid;
-    flex: 1 1 auto;
+    flex: 1 0 auto;
+    container-type: size;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     place-items: center;
     min-height: 240px;
     overflow: hidden;
     background: var(--vp-stage-dark);
     user-select: none;
+}
+
+.vp-ambient-stage.is-portrait {
+    min-height: clamp(240px, 46dvh, 480px);
 }
 
 .vp-ambient-bg {
@@ -185,12 +191,13 @@
 .vp-video-frame {
     position: relative;
     z-index: 1;
-    max-width: 100%;
-    max-height: 360px;
-    overflow: hidden;
+    min-width: 0;
+    min-height: 0;
 }
 
 .vp-video-element {
+    position: absolute;
+    inset: 0;
     display: block;
     width: 100%;
     height: 100%;
@@ -351,6 +358,7 @@
 /* ---------- 去水印多区域横向 Chip 条 ---------- */
 .vp-watermark-bar {
     display: flex;
+    flex: 0 0 auto;
     align-items: stretch;
     gap: var(--space-2);
     overflow-x: auto;
@@ -755,6 +763,10 @@
     padding: var(--space-4);
 }
 
+.vp-stage-body .wb-stage-detail {
+    overflow-y: auto;
+}
+
 .vp-stage-empty {
     display: flex;
     flex: 1 1 auto;
@@ -793,9 +805,11 @@
 .vp-stage-video-wrap {
     position: relative;
     display: grid;
-    flex: 1 1 auto;
+    flex: 1 1 0;
+    container-type: size;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     place-items: center;
-    min-height: 280px;
+    min-height: 144px;
     padding: var(--space-3);
     overflow: hidden;
     border-radius: var(--r-xl);
@@ -803,6 +817,10 @@
 }
 
 .vp-stage-video-wrap video {
+    display: block;
+    height: auto;
+    min-width: 0;
+    min-height: 0;
     max-width: 100%;
     max-height: 100%;
     border-radius: var(--r-md);

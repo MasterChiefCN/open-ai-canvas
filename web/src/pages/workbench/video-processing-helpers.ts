@@ -93,6 +93,12 @@ function gcd(a: number, b: number): number {
     return x || 1;
 }
 
+export function videoFrameStyle(ratio?: number) {
+    if (!ratio) return { width: "100%", height: "100%" };
+    // 100cqh 是预览区的可用高度，选框和播放器共用等比缩放后的画面边界。
+    return { aspectRatio: ratio, width: `min(100%, ${100 * ratio}cqh)` };
+}
+
 export function formatAspectRatio(width: number, height: number) {
     if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return "";
     const ratio = width / height;

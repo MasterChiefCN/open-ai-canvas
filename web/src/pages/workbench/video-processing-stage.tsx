@@ -1,9 +1,10 @@
 import { Button } from "antd";
 import { CircleAlert, Download, FolderPlus, LoaderCircle, RefreshCw, SquarePen, Video } from "lucide-react";
+import { useState } from "react";
 import { RelativeTime } from "@/components/ui/product/relative-time";
 import type { GenerationTask } from "@/services/api/task-center";
 import type { VideoToolInput, VideoToolOperation } from "@/services/api/video-tools";
-import { VIDEO_TOOL_META, sceneLabel } from "./video-processing-helpers";
+import { VIDEO_TOOL_META, sceneLabel, videoFrameStyle } from "./video-processing-helpers";
 import { isActiveWorkbenchTask, parseWorkbenchInput, workbenchTaskStateLabel } from "./workbench-batches";
 
 export type VideoOutputMedia = {
@@ -56,6 +57,8 @@ export function VideoProcessingStage({
     const meta = VIDEO_TOOL_META[operation];
     const isActive = Boolean(current && isActiveWorkbenchTask(current));
     const tags = current ? taskTags(current, operation) : [];
+    const [playback, setPlayback] = useState<{ url: string; ratio: number }>();
+    const outputRatio = output?.width && output.height ? output.width / output.height : undefined;
 
     return (
         <section className="wb-stage vp-stage" aria-label="处理结果预览">
@@ -85,11 +88,13 @@ export function VideoProcessingStage({
                             <video
                                 key={output.url}
                                 src={output.url}
+                                style={videoFrameStyle(playback?.url === output.url ? playback.ratio : outputRatio)}
                                 controls
                                 playsInline
                                 onError={() => onOutputError("暂时无法播放，可下载原文件或稍后重新打开记录。")}
                                 onLoadedMetadata={(e) => {
                                     const el = e.currentTarget;
+                                    if (el.videoWidth && el.videoHeight) setPlayback({ url: output.url, ratio: el.videoWidth / el.videoHeight });
                                     const w = output.width || el.videoWidth;
                                     const h = output.height || el.videoHeight;
                                     const sizeParts = [w && h ? `${w} × ${h}` : "", Number.isFinite(el.duration) && el.duration > 0 ? `${el.duration.toFixed(2)} s` : ""].filter(Boolean);

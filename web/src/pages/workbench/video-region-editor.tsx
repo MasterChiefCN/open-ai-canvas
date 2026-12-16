@@ -1,7 +1,7 @@
 import { Pause, Play } from "lucide-react";
 import { useRef, useState, type PointerEvent } from "react";
 import type { Region } from "@/services/api/video-tools";
-import { formatTimecode } from "./video-processing-helpers";
+import { formatTimecode, videoFrameStyle } from "./video-processing-helpers";
 
 const clamp = (value: number, max = 1) => Math.min(max, Math.max(0, value));
 type Handle = "draw" | "move" | "nw" | "ne" | "sw" | "se";
@@ -27,7 +27,7 @@ export function VideoRegionEditor({
     onCommit?: () => void;
     onSize: (w: number, h: number, duration: number) => void;
 }) {
-    const [size, setSize] = useState([16, 9]);
+    const [ratio, setRatio] = useState<number>();
     const [playing, setPlaying] = useState(false);
     const [time, setTime] = useState(0);
     const [duration, setDuration] = useState(0);
@@ -45,6 +45,11 @@ export function VideoRegionEditor({
         } else {
             void el.play().catch(() => {});
         }
+    }
+
+    function handlePause() {
+        setPlaying(false);
+        ambientVideo.current?.pause();
     }
 
     function syncAmbientTime(nextTime: number) {
@@ -120,12 +125,10 @@ export function VideoRegionEditor({
         );
     }
 
-    const ratio = size[0] > 0 && size[1] > 0 ? size[0] / size[1] : 16 / 9;
-
     return (
-        <div className="vp-ambient-stage">
+        <div className={ratio && ratio < 1 ? "vp-ambient-stage is-portrait" : "vp-ambient-stage"}>
             <video ref={ambientVideo} className="vp-ambient-bg" src={url} muted playsInline preload="metadata" aria-hidden="true" />
-            <div className="vp-video-frame" style={{ aspectRatio: `${size[0]}/${size[1]}`, width: `min(100%, ${Math.round(350 * ratio)}px)` }}>
+            <div className="vp-video-frame" style={videoFrameStyle(ratio)}>
                 <video
                     className="vp-video-element"
                     playsInline
@@ -136,9 +139,7 @@ export function VideoRegionEditor({
                     onError={() => setError(true)}
                     onLoadedMetadata={(e) => {
                         const el = e.currentTarget;
-                        const vw = el.videoWidth || 16;
-                        const vh = el.videoHeight || 9;
-                        setSize([vw, vh]);
+                        if (el.videoWidth && el.videoHeight) setRatio(el.videoWidth / el.videoHeight);
                         setDuration(el.duration || 0);
                         onSize(el.videoWidth, el.videoHeight, el.duration || 0);
                     }}
@@ -155,12 +156,10 @@ export function VideoRegionEditor({
                             void ambientVideo.current.play().catch(() => {});
                         }
                     }}
-                    onPause={() => {
-                        setPlaying(false);
-                        ambientVideo.current?.pause();
-                    }}
+                    onPause={handlePause}
+                    onEnded={handlePause}
                 />
-                {limit > 0 && (
+                {ratio && limit > 0 && (
                     <div
                         ref={layer}
                         className="vp-region-layer"
@@ -215,35 +214,35 @@ export function VideoRegionEditor({
                 )}
             </div>
 
-            {!playing && (
+            {playing ? (
+                <div className="vp-player-bar" onPointerDown={(e) => e.stopPropagation()}>
+                    <button type="button" className="vp-player-toggle" aria-label="暂停" onClick={togglePlay}>
+                        <Pause />
+                    </button>
+                    <input
+                        type="range"
+                        aria-label="视频时间轴"
+                        className="vp-player-range"
+                        min={0}
+                        max={duration || 1}
+                        step={0.05}
+                        value={time}
+                        onChange={(e) => {
+                            const nextTime = Number(e.target.value);
+                            if (video.current) video.current.currentTime = nextTime;
+                            syncAmbientTime(nextTime);
+                            setTime(nextTime);
+                        }}
+                    />
+                    <span className="vp-player-time">
+                        {formatTimecode(time)} / {formatTimecode(duration)}
+                    </span>
+                </div>
+            ) : (
                 <button type="button" aria-label="播放视频" className="vp-center-play" onPointerDown={(e) => e.stopPropagation()} onClick={togglePlay}>
                     <Play />
                 </button>
             )}
-
-            <div className="vp-player-bar" onPointerDown={(e) => e.stopPropagation()}>
-                <button type="button" className="vp-player-toggle" aria-label={playing ? "暂停" : "播放"} onClick={togglePlay}>
-                    {playing ? <Pause /> : <Play />}
-                </button>
-                <input
-                    type="range"
-                    aria-label="视频时间轴"
-                    className="vp-player-range"
-                    min={0}
-                    max={duration || 1}
-                    step={0.05}
-                    value={time}
-                    onChange={(e) => {
-                        const nextTime = Number(e.target.value);
-                        if (video.current) video.current.currentTime = nextTime;
-                        syncAmbientTime(nextTime);
-                        setTime(nextTime);
-                    }}
-                />
-                <span className="vp-player-time">
-                    {formatTimecode(time)} / {formatTimecode(duration)}
-                </span>
-            </div>
         </div>
     );
 }
