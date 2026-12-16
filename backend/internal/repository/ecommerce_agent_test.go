@@ -18,7 +18,7 @@ func ecommerceAgentTestRepository(t *testing.T) *Repository {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = db.AutoMigrate(&model.CreditAccount{}, &model.CreditLedgerEntry{}, &model.BillingOrder{}, &model.EcommerceProject{}, &model.EcommerceAgentRun{}, &model.EcommerceAgentPage{}, &model.EcommerceAgentCanvasVersion{}); err != nil {
+	if err = db.AutoMigrate(&model.CreditAccount{}, &model.CreditLedgerEntry{}, &model.CreditGrant{}, &model.SubscriptionPeriod{}, &model.BillingCreditAllocation{}, &model.BillingOrder{}, &model.EcommerceProject{}, &model.EcommerceAgentRun{}, &model.EcommerceAgentPage{}, &model.EcommerceAgentCanvasVersion{}); err != nil {
 		t.Fatal(err)
 	}
 	if err = db.Create(&model.CreditAccount{UserID: "owner", AvailableMicrocredits: 1_000_000}).Error; err != nil {

@@ -176,7 +176,7 @@ func newVideoTokenQuoteFixture(t *testing.T) (*Service, *gorm.DB, model.ModelCha
 	if err := db.Model(&model.ChannelModel{}).Where("id = ?", channelModel.ID).Update("provider_model_key", providerModel).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&model.SystemSetting{}, &model.CreditAccount{}, &model.CreditLedgerEntry{}, &model.BillingOrder{}, &model.User{}, &model.UserGroup{}, &model.UserGroupChannel{}); err != nil {
+	if err := db.AutoMigrate(&model.SystemSetting{}, &model.CreditAccount{}, &model.CreditLedgerEntry{}, &model.CreditGrant{}, &model.SubscriptionPeriod{}, &model.BillingCreditAllocation{}, &model.BillingOrder{}, &model.User{}, &model.UserGroup{}, &model.UserGroupChannel{}); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Create(&model.User{ID: "quote-user", Username: "quote-user", Role: model.UserRoleUser, Status: model.UserStatusActive}).Error; err != nil {

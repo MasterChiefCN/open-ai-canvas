@@ -35,7 +35,10 @@ const product = {
     name: "月卡",
     kind: "membership",
     membershipDays: 30,
+    membershipMonths: 1,
     membershipGroup: "vip",
+    effectiveExpiry: "period",
+    termsVersion: "terms-month-v1",
     amountFen: 1990,
     currency: "CNY",
     creditsMicrocredits: 500_000_000,
@@ -51,7 +54,7 @@ const product = {
     updatedAt: createdAt,
 } as const;
 
-test("membership admin can save a single card and switch off sales independently", async () => {
+test("membership admin can switch off sales independently", async () => {
     let sales = true;
     const writes: { url: string | undefined; body: unknown }[] = [];
     apiClient.defaults.adapter = async (request) => {
@@ -62,7 +65,6 @@ test("membership admin can save a single card and switch off sales independently
             if (request.url?.endsWith("/sales")) sales = body.enabled;
             payload = { ok: true };
         } else if (request.url === "/payments/membership") payload = { salesEnabled: sales, baseGroup: "default", periods: [] };
-        else if (request.url === "/admin/user-groups") payload = { groups: [{ code: "vip", name: "创作会员" }] };
         else throw new Error("unexpected admin request " + request.url);
         return { status: 200, statusText: "OK", config: request, headers: {}, data: { code: 0, data: payload } };
     };
@@ -75,7 +77,7 @@ test("membership admin can save a single card and switch off sales independently
             root.render(
                 <QueryClientProvider client={queryClient}>
                     <App>
-                        <MembershipCardsPanel products={[product]} defaultCurrency="CNY" loading={false} reload={async () => {}} />
+                        <MembershipCardsPanel />
                     </App>
                 </QueryClientProvider>,
             ),
@@ -83,15 +85,15 @@ test("membership admin can save a single card and switch off sales independently
         await act(async () => {
             await new Promise((resolve) => setTimeout(resolve, 20));
         });
-        expect(host.querySelectorAll("form")).toHaveLength(4);
-        await clickButton("保存月卡");
+        const toggle = host.querySelector<HTMLButtonElement>('button[role="switch"]')!;
+        expect(toggle).toBeDefined();
+        expect(toggle.getAttribute("aria-checked")).toBe("true");
+        await act(async () => toggle.click());
         await act(async () => {
             await new Promise((resolve) => setTimeout(resolve, 20));
         });
-        expect(writes).toEqual([{ url: "/admin/payments/membership/cards/month", body: { enabled: true, amountFen: 1990, currency: "CNY", membershipGroup: "vip", creditsMicrocredits: 500_000_000 } }]);
-        const toggle = host.querySelector<HTMLButtonElement>('button[role="switch"]')!;
-        await act(async () => toggle.click());
         expect(writes.at(-1)).toMatchObject({ url: "/admin/payments/membership/sales", body: { enabled: false } });
+        expect(toggle.getAttribute("aria-checked")).toBe("false");
     } finally {
         await act(async () => root.unmount());
         queryClient.clear();
@@ -105,7 +107,13 @@ async function renderWallet() {
         const response = (data: unknown) => ({ status: 200, statusText: "OK", headers: {}, config: request, data: { code: 0, data } });
         switch (request.url) {
             case "/payments/products":
-                return response({ products: [product, { ...product, id: "credits", kind: "credits", name: "积分补充" }, { ...product, id: "membership-week", name: "周卡", membershipDays: 7, creditsMicrocredits: 0 }] });
+                return response({
+                    products: [
+                        product,
+                        { ...product, id: "credits", kind: "credits", name: "积分补充", membershipMonths: 0, effectiveExpiry: "days:30", termsVersion: "terms-credits-v1" },
+                        { ...product, id: "membership-quarter", name: "季卡", membershipMonths: 3, amountFen: 4990, creditsMicrocredits: 600_000_000, effectiveExpiry: "days:15", termsVersion: "terms-quarter-v1" },
+                    ],
+                });
             case "/payments/membership":
                 return response({
                     salesEnabled: true,
@@ -121,6 +129,8 @@ async function renderWallet() {
                         productKind: "membership",
                         membershipGroup: "vip",
                         membershipDays: 30,
+                        membershipMonths: 1,
+                        creditExpiry: "period",
                         creditsMicrocredits: 500_000_000,
                         status: "pending",
                         checkout: { mode: "" },
@@ -130,7 +140,7 @@ async function renderWallet() {
                     },
                 });
             case "/wallet":
-                return response({ account: { availableMicrocredits: 0, reservedMicrocredits: 0 }, items: [], total: 0 });
+                return response({ account: { availableMicrocredits: 0, reservedMicrocredits: 0 }, items: [], total: 0, policy: {} });
             case "/payments/providers":
                 return response({ providers: [{ id: "provider", name: "测试渠道", enabled: true, pluginEnabled: true, configured: true, settlementCurrency: "CNY" }] });
             case "/payments/settings":
@@ -182,22 +192,24 @@ test("wallet shows the queued switch and sends the displayed membership offer to
             await new Promise((resolve) => setTimeout(resolve, 20));
         });
         expect([...document.querySelectorAll("[data-topup-kind] h3")].map((heading) => heading.textContent)).toEqual(["会员卡", "加油包套餐", "存储空间套餐"]);
-        const month = document.querySelector<HTMLButtonElement>('[data-plan="membership-month"]')!;
-        const week = document.querySelector<HTMLButtonElement>('[data-plan="membership-week"]')!;
-        expect(document.querySelector(".wallet-membership-card")).toBe(week);
-        expect(month.textContent).toContain("赠 500 积分");
+        const month = document.querySelector<HTMLButtonElement>('[data-plan="1"]')!;
+        const quarter = document.querySelector<HTMLButtonElement>('[data-plan="3"]')!;
+        expect(document.querySelector(".wallet-membership-card")).toBe(month);
+        expect(month.textContent).toContain("每月 500 积分");
         expect(month.textContent).toContain("¥19.90");
-        expect(week.textContent).not.toContain("赠");
-        await act(async () => week.click());
-        expect(week.getAttribute("aria-pressed")).toBe("true");
-        expect(document.querySelector(".wallet-topup-checkout-summary")?.textContent).not.toContain("赠 0");
+        expect(month.textContent).toContain("本期结束清零");
+        expect(quarter.textContent).toContain("3 个月");
+        expect(quarter.textContent).toContain("每月 600 积分");
+        expect(quarter.textContent).toContain("有效期 15 天");
+        await act(async () => quarter.click());
+        expect(quarter.getAttribute("aria-pressed")).toBe("true");
         await act(async () => month.click());
         expect(month.getAttribute("aria-pressed")).toBe("true");
         expect(document.body.textContent).toContain("全部会员时段结束后恢复分组 partner");
         expect(document.body.textContent).toContain("预计生效");
         await clickButton("立即支付");
         expect(modal.orders).toHaveLength(1);
-        expect(modal.orders[0]).toMatchObject({ productId: "membership-month", providerId: "provider", membershipVersion: createdAt });
+        expect(modal.orders[0]).toMatchObject({ productId: "membership-month", providerId: "provider", membershipVersion: "terms-month-v1" });
     } finally {
         await modal.close();
     }

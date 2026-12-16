@@ -414,7 +414,8 @@ func openPaymentTestDB(t *testing.T) *gorm.DB {
 		t.Fatal(err)
 	}
 	if err := db.AutoMigrate(
-		&model.CreditAccount{}, &model.CreditLedgerEntry{}, &model.TopupProduct{},
+		&model.CreditAccount{}, &model.CreditLedgerEntry{}, &model.CreditGrant{}, &model.SubscriptionPeriod{}, &model.BillingCreditAllocation{},
+		&model.SystemSetting{}, &model.TopupProduct{},
 		&model.PaymentProviderConfig{}, &model.PaymentOrder{}, &model.PaymentNotification{},
 	); err != nil {
 		t.Fatal(err)

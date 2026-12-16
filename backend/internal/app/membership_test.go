@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
-	"time"
 
 	"yingce/backend/internal/model"
 	"yingce/backend/internal/payment"
@@ -28,14 +27,31 @@ func TestMembershipPaidLifecycle(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	in := model.MembershipCardInput{Enabled: true, MembershipGroup: "vip", Currency: "CNY", AmountFen: 100, CreditsMicrocredits: 500 * CreditScale}
-	if err := s.SaveMembershipCard(user, "month", in); err == nil {
-		t.Fatal("non-admin changed card")
-	}
-	for _, term := range []string{"week", "month", "quarter", "year"} {
-		if err := s.SaveMembershipCard(admin, term, in); err != nil {
-			t.Fatal(err)
+	planReq := func(name string, months int, group string, credits int64) TopupProductRequest {
+		return TopupProductRequest{
+			CreditTerms:         model.CreditTerms{MembershipMonths: months},
+			MembershipGroup:     group,
+			Name:                name,
+			Kind:                model.TopupProductKindMembership,
+			AmountFen:           100,
+			Currency:            "CNY",
+			CreditsMicrocredits: credits,
+			Enabled:             true,
 		}
+	}
+	if _, err := s.CreateTopupProduct(user, planReq("月卡", 1, "vip", 500*CreditScale)); err == nil {
+		t.Fatal("non-admin created membership product")
+	}
+	monthPlan, err := s.CreateTopupProduct(admin, planReq("月卡", 1, "vip", 500*CreditScale))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateTopupProduct(admin, planReq("季卡", 3, "vip", 500*CreditScale)); err != nil {
+		t.Fatal(err)
+	}
+	yearPlan, err := s.CreateTopupProduct(admin, planReq("年卡", 12, "vip", 500*CreditScale))
+	if err != nil {
+		t.Fatal(err)
 	}
 	private, err := s.TopupProducts(user)
 	if err != nil || len(private) != 0 {
@@ -45,7 +61,7 @@ func TestMembershipPaidLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	cards, err := s.TopupProducts(user)
-	if err != nil || len(cards) != 4 {
+	if err != nil || len(cards) != 3 {
 		t.Fatalf("available cards: %v %v", cards, err)
 	}
 
@@ -80,12 +96,17 @@ func TestMembershipPaidLifecycle(t *testing.T) {
 	if err := db.Create(&model.PluginPlatformState{PluginID: desc.PluginID, Available: true}).Error; err != nil {
 		t.Fatal(err)
 	}
-	buy := func(term string) (*PaymentOrderView, error) {
-		p, err := s.repo.TopupProduct("membership-" + term)
+	buy := func(productID string) (*PaymentOrderView, error) {
+		p, err := s.repo.TopupProduct(productID)
 		if err != nil {
 			return nil, err
 		}
-		return s.CreatePaymentOrder(t.Context(), user, CreatePaymentOrderRequest{ProductID: p.ID, ProviderID: desc.ID, IdempotencyKey: newID(), MembershipVersion: p.UpdatedAt.Format(time.RFC3339Nano)})
+		policy, err := s.creditPolicy()
+		if err != nil {
+			return nil, err
+		}
+		resolveProductTerms(p, policy)
+		return s.CreatePaymentOrder(t.Context(), user, CreatePaymentOrderRequest{ProductID: p.ID, ProviderID: desc.ID, IdempotencyKey: newID(), MembershipVersion: p.TermsVersion})
 	}
 	pay := func(order *PaymentOrderView) *PaymentOrderView {
 		paid, err := s.QueryPaymentOrder(t.Context(), user, order.ID)
@@ -94,41 +115,37 @@ func TestMembershipPaidLifecycle(t *testing.T) {
 		}
 		return paid
 	}
-	first, err := buy("month")
+	first, err := buy(monthPlan.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	first = pay(first)
-	renew, err := buy("month")
+	renew, err := buy(monthPlan.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	renew = pay(renew)
-	if !renew.MembershipStartsAt.Equal(*first.MembershipEndsAt) || renew.MembershipEndsAt.Sub(*renew.MembershipStartsAt) != 30*24*time.Hour {
-		t.Fatal("renewal did not append 30 days")
+	if !renew.MembershipStartsAt.Equal(*first.MembershipEndsAt) || !renew.MembershipEndsAt.Equal(model.CreditMonth(*renew.MembershipStartsAt, 1)) {
+		t.Fatalf("renewal did not append 1 month: %+v", renew)
 	}
-	in.MembershipGroup = "studio"
-	in.CreditsMicrocredits = 0
-	if err := s.SaveMembershipCard(admin, "year", in); err != nil {
+	if _, err := s.UpdateTopupProduct(admin, yearPlan.ID, planReq("年卡", 12, "studio", 200*CreditScale)); err != nil {
 		t.Fatal(err)
 	}
-	change, err := buy("year")
+	change, err := buy(yearPlan.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	in.MembershipGroup = "vip"
-	in.CreditsMicrocredits = 3 * CreditScale
-	if err := s.SaveMembershipCard(admin, "year", in); err != nil {
+	if _, err := s.UpdateTopupProduct(admin, yearPlan.ID, planReq("年卡", 12, "vip", 300*CreditScale)); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.SetMembershipSales(admin, false); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := buy("month"); err == nil {
+	if _, err := buy(monthPlan.ID); err == nil {
 		t.Fatal("sale after shutdown")
 	}
 	change = pay(change)
-	if !change.MembershipStartsAt.Equal(*renew.MembershipEndsAt) || change.MembershipGroup != "studio" || change.CreditsMicrocredits != 0 || change.MembershipEndsAt.Sub(*change.MembershipStartsAt) != 365*24*time.Hour {
+	if !change.MembershipStartsAt.Equal(*renew.MembershipEndsAt) || change.MembershipGroup != "studio" || change.CreditsMicrocredits != 200*CreditScale || change.MembershipMonths != 12 || !change.MembershipEndsAt.Equal(model.CreditMonth(*change.MembershipStartsAt, 12)) {
 		t.Fatalf("change snapshot: %+v", change)
 	}
 	// 重复确认从与通知、对账相同的完成入口进入。
@@ -171,25 +188,35 @@ func TestMembershipPaidLifecycle(t *testing.T) {
 		t.Fatalf("restore: %+v %v", expired, err)
 	}
 	var bonuses []model.CreditLedgerEntry
-	if err := db.Where("type = ?", model.CreditLedgerMembershipBonus).Find(&bonuses).Error; err != nil || len(bonuses) != 2 {
+	if err := db.Where("type = ?", model.CreditLedgerMembershipBonus).Find(&bonuses).Error; err != nil || len(bonuses) != 1 {
 		t.Fatalf("bonuses: %v %v", len(bonuses), err)
 	}
+	var totalPeriods, grantedPeriods, pendingPeriods int64
+	if err := db.Model(&model.SubscriptionPeriod{}).Count(&totalPeriods).Error; err != nil || totalPeriods != 14 {
+		t.Fatalf("total periods: %d %v", totalPeriods, err)
+	}
+	if err := db.Model(&model.SubscriptionPeriod{}).Where("granted_at IS NOT NULL").Count(&grantedPeriods).Error; err != nil || grantedPeriods != 1 {
+		t.Fatalf("granted periods: %d %v", grantedPeriods, err)
+	}
+	if err := db.Model(&model.SubscriptionPeriod{}).Where("granted_at IS NULL").Count(&pendingPeriods).Error; err != nil || pendingPeriods != 13 {
+		t.Fatalf("pending periods: %d %v", pendingPeriods, err)
+	}
 	var account model.CreditAccount
-	if err := db.First(&account, "user_id = ?", "user").Error; err != nil || account.AvailableMicrocredits != 10000+1000*CreditScale {
+	if err := db.First(&account, "user_id = ?", "user").Error; err != nil || account.AvailableMicrocredits != 10000+500*CreditScale {
 		t.Fatalf("wallet: %+v %v", account, err)
 	}
 	if _, err := s.CreateTopupProduct(admin, TopupProductRequest{Name: "积分包", Kind: model.TopupProductKindCredits, Currency: "CNY", AmountFen: 100, CreditsMicrocredits: CreditScale, Enabled: true}); err != nil {
 		t.Fatal(err)
 	}
-	products, err := s.TopupProducts(user)
+	products, err := s.TopupProducts(actor)
 	if err != nil || len(products) != 1 || products[0].Kind != model.TopupProductKindCredits {
 		t.Fatalf("independent packs: %v %v", products, err)
 	}
-	pack, err := s.CreatePaymentOrder(t.Context(), user, CreatePaymentOrderRequest{ProductID: products[0].ID, ProviderID: desc.ID, IdempotencyKey: newID()})
+	pack, err := s.CreatePaymentOrder(t.Context(), actor, CreatePaymentOrderRequest{ProductID: products[0].ID, ProviderID: desc.ID, IdempotencyKey: newID(), MembershipVersion: products[0].TermsVersion})
 	if err != nil {
 		t.Fatal(err)
 	}
-	settled, err := s.QueryPaymentOrder(t.Context(), user, pack.ID)
+	settled, err := s.QueryPaymentOrder(t.Context(), actor, pack.ID)
 	if err != nil || settled.Status != model.PaymentOrderCredited || settled.MembershipEndsAt != nil {
 		t.Fatalf("pack: %+v %v", settled, err)
 	}

@@ -178,7 +178,7 @@ func verifyTeamSessionRoutes(t *testing.T, db *gorm.DB, dir string) {
 		t.Fatal(spaces)
 	}
 	call(member, "POST", base+"/invitations", gin.H{"inviteeUserId": other}, 403, nil)
-	if _, err := repository.New(db).AdjustCredits(owner, owner, 10_000_000, "测试团队转入"); err != nil {
+	if err := db.Create(&model.CreditAccount{UserID: owner, AvailableMicrocredits: 10_000_000}).Error; err != nil {
 		t.Fatal(err)
 	}
 	fund := gin.H{"amountMicrocredits": 8_000_000, "idempotencyKey": "team-fund"}

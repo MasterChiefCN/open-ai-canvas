@@ -29,7 +29,7 @@ func TestBillingAutoRefundDefaultsDisabled(t *testing.T) {
 
 func TestBillingAutoRefundWorkerKeepsLiveTasksAndCountsChanges(t *testing.T) {
 	db := newSQLiteTestDB(t)
-	if err := db.AutoMigrate(&model.SystemSetting{}, &model.Task{}, &model.BillingOrder{}, &model.CreditAccount{}, &model.CreditLedgerEntry{}); err != nil {
+	if err := db.AutoMigrate(&model.SystemSetting{}, &model.Task{}, &model.BillingOrder{}, &model.CreditAccount{}, &model.CreditLedgerEntry{}, &model.CreditGrant{}, &model.SubscriptionPeriod{}, &model.BillingCreditAllocation{}); err != nil {
 		t.Fatal(err)
 	}
 	svc := &Service{repo: repository.New(db)}
@@ -80,7 +80,7 @@ func TestBillingAutoRefundRequiresAdmin(t *testing.T) {
 
 func TestBillingAutoRefundScanAdvancesPastFailuresAndBacksOff(t *testing.T) {
 	db := newSQLiteTestDB(t)
-	if err := db.AutoMigrate(&model.SystemSetting{}, &model.Task{}, &model.BillingOrder{}, &model.CreditAccount{}, &model.CreditLedgerEntry{}); err != nil {
+	if err := db.AutoMigrate(&model.SystemSetting{}, &model.Task{}, &model.BillingOrder{}, &model.CreditAccount{}, &model.CreditLedgerEntry{}, &model.CreditGrant{}, &model.SubscriptionPeriod{}, &model.BillingCreditAllocation{}); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Create(&model.SystemSetting{Key: billingAutoRefundSettingKey, ValueJSON: `{"enabled":true}`}).Error; err != nil {

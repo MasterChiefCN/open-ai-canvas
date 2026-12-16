@@ -147,7 +147,7 @@ export function WorkspaceWalletModal({
 
     // Refresh the open dialog at the server's next issuance or expiration boundary.
     useEffect(() => {
-        const next = wallet?.policy.nextChange;
+        const next = wallet?.policy?.nextChange;
         if (!open || !next || !creditsEnabled) return;
         const delay = Date.parse(next) - Date.now() + 500;
         if (!Number.isFinite(delay)) return;
@@ -159,7 +159,7 @@ export function WorkspaceWalletModal({
             Math.min(2_000_000_000, Math.max(5000, delay)),
         );
         return () => window.clearTimeout(timer);
-    }, [open, creditsEnabled, wallet?.policy.nextChange, page, historyType, queryClient, userId]);
+    }, [open, creditsEnabled, wallet?.policy?.nextChange, page, historyType, queryClient, userId]);
     const openHistory = (nextTab: "income" | "history") => {
         setTab(nextTab);
         setPage(1);

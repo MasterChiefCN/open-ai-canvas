@@ -13,7 +13,7 @@ func createPreMembershipTables(t *testing.T, db *gorm.DB) {
 	t.Helper()
 	for _, sql := range []string{
 		"CREATE TABLE users (id text PRIMARY KEY,user_group text)",
-		"CREATE TABLE topup_products (id text PRIMARY KEY,kind text)",
+		"CREATE TABLE topup_products (id text PRIMARY KEY,kind text,enabled boolean DEFAULT false)",
 		"CREATE TABLE payment_orders (id text PRIMARY KEY,product_kind text,credits_microcredits bigint)",
 	} {
 		if err := db.Exec(sql).Error; err != nil {
@@ -35,7 +35,7 @@ func TestMembershipMigrationPreservesExistingPurchases(t *testing.T) {
 	createPreMembershipTables(t, db)
 	for _, sql := range []string{
 		"INSERT INTO users VALUES ('partner','studio')",
-		"INSERT INTO topup_products VALUES ('space','storage')",
+		"INSERT INTO topup_products (id,kind) VALUES ('space','storage')",
 		"INSERT INTO payment_orders VALUES ('paid','credits',25000000)",
 	} {
 		if err := db.Exec(sql).Error; err != nil {

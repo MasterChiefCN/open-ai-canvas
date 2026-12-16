@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -59,20 +60,31 @@ func TestMembershipRoutesRequireOwnerAndExplicitSettings(t *testing.T) {
 		}
 		return w.Body.String()
 	}
-	const card = "admin/payments/membership/cards/week"
-	const valid = `{"enabled":true,"creditsMicrocredits":0,"currency":"CNY","amountFen":199,"membershipGroup":"default"}`
+	const productsEndpoint = "admin/payments/products"
+	const valid = `{"name":"月度会员","kind":"membership","membershipMonths":1,"membershipGroup":"default","creditsMicrocredits":500000000,"currency":"CNY","amountFen":199,"enabled":true}`
 	call("GET", "payments/membership", "", "", 401)
-	call("PUT", card, "user", valid, 403)
-	call("PUT", card, "admin", `{"currency":"CNY","amountFen":199,"membershipGroup":"default"}`, 400)
-	call("PUT", card, "admin", strings.Replace(valid, "default", "missing", 1), 400)
-	call("PUT", card, "admin", valid, 200)
+	call("POST", productsEndpoint, "user", valid, 403)
+	call("POST", productsEndpoint, "admin", `{"name":"月度会员","kind":"membership","membershipGroup":"default","creditsMicrocredits":500000000,"currency":"CNY","amountFen":199,"enabled":true}`, 400)
+	call("POST", productsEndpoint, "admin", strings.Replace(valid, `"default"`, `"missing"`, 1), 400)
+	createdRaw := call("POST", productsEndpoint, "admin", valid, 200)
+	var created struct {
+		Data struct {
+			Product struct {
+				ID string `json:"id"`
+			} `json:"product"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(createdRaw), &created); err != nil || created.Data.Product.ID == "" {
+		t.Fatalf("unmarshal created product: %s %v", createdRaw, err)
+	}
+	productID := created.Data.Product.ID
 	call("PUT", "admin/payments/membership/sales", "user", `{"enabled":true}`, 403)
 	call("PUT", "admin/payments/membership/sales", "admin", `{"enabled":true}`, 200)
-	if got := call("GET", "payments/products", "user", "", 200); !strings.Contains(got, "membership-week") {
+	if got := call("GET", "payments/products", "user", "", 200); !strings.Contains(got, productID) {
 		t.Fatal(got)
 	}
 	call("PUT", "admin/payments/membership/sales", "admin", `{"enabled":false}`, 200)
-	if got := call("GET", "payments/products", "user", "", 200); strings.Contains(got, "membership-week") {
+	if got := call("GET", "payments/products", "user", "", 200); strings.Contains(got, productID) {
 		t.Fatal(got)
 	}
 }

@@ -8,12 +8,13 @@ import (
 	"yingce/backend/internal/model"
 )
 
-func paymentLimitTestOrder(id, productID string) *model.PaymentOrder {
+func paymentLimitTestOrder(id string, product model.TopupProduct) *model.PaymentOrder {
 	return &model.PaymentOrder{
 		ID: id, UserID: "user-1", IdempotencyKey: "idem-" + id, MerchantOrderNo: "merchant-" + id,
-		ProductID: productID, ProductName: "周卡", ProviderID: "wechat-native", PluginID: "plugin-1",
-		ProviderConfigID: "config-1", ProviderConfigVersion: 1, AmountFen: 100, Currency: "CNY", ChargeAmountFen: 100, ChargeCurrency: "CNY",
-		CreditsMicrocredits: 100_000_000, Status: model.PaymentOrderCreated, ExpiresAt: time.Now().Add(time.Hour),
+		ProductID: product.ID, ProductName: product.Name, ProductKind: product.Kind, CreditTerms: product.CreditTerms,
+		ProviderID: "wechat-native", PluginID: "plugin-1",
+		ProviderConfigID: "config-1", ProviderConfigVersion: 1, AmountFen: product.AmountFen, Currency: product.Currency, ChargeAmountFen: product.AmountFen, ChargeCurrency: product.Currency,
+		CreditsMicrocredits: product.CreditsMicrocredits, Status: model.PaymentOrderCreated, ExpiresAt: time.Now().Add(time.Hour),
 	}
 }
 
@@ -21,20 +22,20 @@ func paymentLimitTestOrder(id, productID string) *model.PaymentOrder {
 func TestPeriodicPurchaseLimitCountsUnpaidOrders(t *testing.T) {
 	db := openPaymentTestDB(t)
 	repo := New(db)
-	product := model.TopupProduct{ID: "weekly", Name: "周卡", AmountFen: 100, CreditsMicrocredits: 100_000_000, Enabled: true, SaleStrategy: model.TopupSaleStrategyPeriodic, PeriodDays: 7, PeriodPurchaseLimit: 1}
+	product := model.TopupProduct{ID: "weekly", Name: "周卡", Kind: model.TopupProductKindCredits, CreditTerms: model.CreditTerms{CreditExpiry: "days:30", PurchaseEligibility: "all"}, AmountFen: 100, Currency: "CNY", CreditsMicrocredits: 100_000_000, Enabled: true, SaleStrategy: model.TopupSaleStrategyPeriodic, PeriodDays: 7, PeriodPurchaseLimit: 1}
 	if err := db.Create(&product).Error; err != nil {
 		t.Fatal(err)
 	}
-	first := paymentLimitTestOrder("order-1", product.ID)
+	first := paymentLimitTestOrder("order-1", product)
 	if _, created, err := repo.CreatePaymentOrderWithProductReservation(first); err != nil || !created {
 		t.Fatalf("first order created=%v err=%v", created, err)
 	}
-	if _, _, err := repo.CreatePaymentOrderWithProductReservation(paymentLimitTestOrder("order-2", product.ID)); !errors.Is(err, ErrTopupUnavailable) {
+	if _, _, err := repo.CreatePaymentOrderWithProductReservation(paymentLimitTestOrder("order-2", product)); !errors.Is(err, ErrTopupUnavailable) {
 		t.Fatalf("second unpaid order error = %v, want %v", err, ErrTopupUnavailable)
 	}
 
 	// 同一幂等键重试拿回原订单，不被限购拦下。
-	retry := paymentLimitTestOrder("order-retry", product.ID)
+	retry := paymentLimitTestOrder("order-retry", product)
 	retry.IdempotencyKey = first.IdempotencyKey
 	existing, created, err := repo.CreatePaymentOrderWithProductReservation(retry)
 	if err != nil || created || existing.ID != first.ID {
@@ -45,7 +46,7 @@ func TestPeriodicPurchaseLimitCountsUnpaidOrders(t *testing.T) {
 	if err := repo.MarkPaymentOrderClosed(first.ID, "CLOSED"); err != nil {
 		t.Fatal(err)
 	}
-	if _, created, err := repo.CreatePaymentOrderWithProductReservation(paymentLimitTestOrder("order-3", product.ID)); err != nil || !created {
+	if _, created, err := repo.CreatePaymentOrderWithProductReservation(paymentLimitTestOrder("order-3", product)); err != nil || !created {
 		t.Fatalf("order after close created=%v err=%v", created, err)
 	}
 }
@@ -54,7 +55,7 @@ func TestPeriodicPurchaseLimitCountsUnpaidOrders(t *testing.T) {
 func TestUpdateTopupProductKeepsConcurrentStockReservation(t *testing.T) {
 	db := openPaymentTestDB(t)
 	repo := New(db)
-	product := model.TopupProduct{ID: "stock", Name: "限量", AmountFen: 100, CreditsMicrocredits: 100_000_000, Enabled: true, SaleStrategy: model.TopupSaleStrategyInventory, StockTotal: 5, StockRemaining: 5}
+	product := model.TopupProduct{ID: "stock", Name: "限量", Kind: model.TopupProductKindCredits, CreditTerms: model.CreditTerms{CreditExpiry: "days:30", PurchaseEligibility: "all"}, AmountFen: 100, Currency: "CNY", CreditsMicrocredits: 100_000_000, Enabled: true, SaleStrategy: model.TopupSaleStrategyInventory, StockTotal: 5, StockRemaining: 5}
 	if err := db.Create(&product).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +64,7 @@ func TestUpdateTopupProductKeepsConcurrentStockReservation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, created, err := repo.CreatePaymentOrderWithProductReservation(paymentLimitTestOrder("order-1", product.ID)); err != nil || !created {
+	if _, created, err := repo.CreatePaymentOrderWithProductReservation(paymentLimitTestOrder("order-1", product)); err != nil || !created {
 		t.Fatalf("reserve stock created=%v err=%v", created, err)
 	}
 	err = repo.UpdateTopupProduct(product.ID, func(existing *model.TopupProduct) (*model.TopupProduct, error) {
