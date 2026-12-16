@@ -253,10 +253,28 @@ export function WorkspaceWalletModal({
         }
         setRedeeming(true);
         try {
-            await redeemCredits(normalized);
+            const result = await redeemCredits(normalized);
             setCode("");
-            await announceWalletUpdated();
-            message.success(t("account.wallet.redeemSuccess"));
+            if (result.kind === "membership" && result.membership) {
+                await Promise.all([
+                    listTopupProducts().then(({ products }) => setProducts(products.filter((item) => item.enabled))),
+                    announceWalletUpdated(),
+                    membership.refetch(),
+                    refreshMembershipAccess(),
+                    queryClient.invalidateQueries({ queryKey: ["drama-models"] }),
+                    queryClient.invalidateQueries({ queryKey: ["credit-grants", "self", userId] }),
+                ]);
+                message.success(
+                    t("account.wallet.redeemMembershipSuccess", {
+                        name: result.membership.productName,
+                        months: result.membership.membershipMonths,
+                        group: result.membership.membershipGroupName || result.membership.membershipGroup,
+                    }),
+                );
+            } else {
+                await Promise.all([announceWalletUpdated(), queryClient.invalidateQueries({ queryKey: ["credit-grants", "self", userId] })]);
+                message.success(t("account.wallet.redeemSuccess"));
+            }
         } catch (error) {
             message.error(error instanceof Error ? error.message : t("account.wallet.redeemFailed"));
         } finally {

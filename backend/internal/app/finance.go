@@ -58,6 +58,8 @@ type AdminRedeemCodeDetail struct {
 	RedeemedDisplayName string     `json:"redeemedDisplayName,omitempty"`
 	RedeemedAt          *time.Time `json:"redeemedAt"`
 	RedeemedIP          string     `json:"redeemedIp,omitempty"`
+	MembershipStartsAt  *time.Time `json:"membershipStartsAt,omitempty"`
+	MembershipEndsAt    *time.Time `json:"membershipEndsAt,omitempty"`
 	ExpiresAt           *time.Time `json:"expiresAt"`
 	AmountMicrocredits  int64      `json:"amountMicrocredits"`
 }
@@ -79,13 +81,18 @@ type BillingOrderPage struct {
 }
 
 type CreateRedeemBatchRequest struct {
-	CreditExpiry       string     `json:"creditExpiry"`
-	AmountMicrocredits int64      `json:"amountMicrocredits"`
-	Count              int        `json:"count"`
-	Note               string     `json:"note"`
-	OnePerUser         bool       `json:"onePerUser"`
-	AllowedCapability  string     `json:"allowedCapability"`
-	ExpiresAt          *time.Time `json:"expiresAt"`
+	Kind                  model.RedeemBatchKind `json:"kind"`
+	MembershipProductID   string                `json:"membershipProductId"`
+	MembershipProductName string                `json:"membershipProductName"`
+	MembershipMonths      int                   `json:"membershipMonths"`
+	MembershipGroup       string                `json:"membershipGroup"`
+	CreditExpiry          string                `json:"creditExpiry"`
+	AmountMicrocredits    int64                 `json:"amountMicrocredits"`
+	Count                 int                   `json:"count"`
+	Note                  string                `json:"note"`
+	OnePerUser            bool                  `json:"onePerUser"`
+	AllowedCapability     string                `json:"allowedCapability"`
+	ExpiresAt             *time.Time            `json:"expiresAt"`
 }
 
 type CreateRedeemBatchResult struct {
@@ -167,6 +174,14 @@ func (s *Service) Wallet(user *model.User, entryType string, page int, limit int
 }
 
 func (s *Service) RedeemCredits(user *model.User, code string, redeemedIP string) (*model.CreditAccount, error) {
+	result, err := s.RedeemCode(user, code, redeemedIP)
+	if err != nil {
+		return nil, err
+	}
+	return &result.Account, nil
+}
+
+func (s *Service) RedeemCode(user *model.User, code string, redeemedIP string) (*repository.RedeemCodeResult, error) {
 	if user == nil {
 		return nil, Unauthorized("请先登录")
 	}
@@ -177,22 +192,43 @@ func (s *Service) RedeemCredits(user *model.User, code string, redeemedIP string
 	if len(code) != 32 {
 		return nil, BadAuthRequest("兑换码无效或已使用")
 	}
-	account, err := s.repo.RedeemCode(user.ID, hashRedeemCode(code), truncateRunes(strings.TrimSpace(redeemedIP), 64))
+	result, err := s.repo.RedeemCodeWithResult(user.ID, hashRedeemCode(code), truncateRunes(strings.TrimSpace(redeemedIP), 64))
 	if errors.Is(err, repository.ErrRedeemCodeInvalid) {
 		return nil, BadAuthRequest("兑换码无效或已使用")
 	}
 	if errors.Is(err, repository.ErrRedeemBatchAlreadyRedeemed) {
 		return nil, BadAuthRequest("该批次兑换码每个账号限兑换一次，你已兑换过")
 	}
-	return account, err
+	if errors.Is(err, repository.ErrPaymentCreditOverflow) {
+		return nil, BadAuthRequest("积分余额超出上限，无法入账")
+	}
+	if err != nil {
+		return nil, err
+	}
+	if result.Membership != nil && strings.TrimSpace(result.Membership.MembershipGroup) != "" {
+		result.Membership.MembershipGroupName = lookupUserGroupName(s.userGroupNameMap(), result.Membership.MembershipGroup)
+	}
+	return result, nil
+}
+
+func normalizeRedeemBatchKind(raw model.RedeemBatchKind) (model.RedeemBatchKind, error) {
+	switch strings.ToLower(strings.TrimSpace(string(raw))) {
+	case "", string(model.RedeemBatchKindCredits):
+		return model.RedeemBatchKindCredits, nil
+	case string(model.RedeemBatchKindMembership):
+		return model.RedeemBatchKindMembership, nil
+	default:
+		return "", BadAuthRequest("兑换码类型仅支持积分或会员订阅")
+	}
 }
 
 func (s *Service) AdminCreateRedeemBatch(actor *model.User, req CreateRedeemBatchRequest) (*CreateRedeemBatchResult, error) {
 	if err := s.RequireAdmin(actor); err != nil {
 		return nil, err
 	}
-	if req.AmountMicrocredits <= 0 {
-		return nil, BadAuthRequest("兑换码积分必须大于 0")
+	kind, err := normalizeRedeemBatchKind(req.Kind)
+	if err != nil {
+		return nil, err
 	}
 	if req.Count <= 0 || req.Count > 5000 {
 		return nil, BadAuthRequest("单批兑换码数量需为 1-5000")
@@ -200,21 +236,132 @@ func (s *Service) AdminCreateRedeemBatch(actor *model.User, req CreateRedeemBatc
 	if req.ExpiresAt != nil && !req.ExpiresAt.After(time.Now()) {
 		return nil, BadAuthRequest("兑换码过期时间必须晚于当前时间")
 	}
-	allowedCapability, capErr := normalizeRedeemAllowedCapability(req.AllowedCapability)
-	if capErr != nil {
-		return nil, capErr
-	}
-	rule, err := s.grantRule("redeem", req.CreditExpiry)
-	if err != nil {
-		return nil, err
-	}
-	if strings.HasPrefix(rule, "until:") {
-		deadline, err := model.CreditDeadline(rule, time.Now(), time.Time{})
-		if err != nil || req.ExpiresAt == nil || req.ExpiresAt.After(deadline) {
-			return nil, BadAuthRequest("固定到期的积分请设置兑换截止时间，不能晚于积分到期时间")
+	var batch model.RedeemBatch
+	var auditMeta map[string]any
+	if kind == model.RedeemBatchKindMembership {
+		if strings.TrimSpace(req.AllowedCapability) != "" {
+			return nil, BadAuthRequest("会员订阅兑换码不支持限制可用能力")
+		}
+		productID := strings.TrimSpace(req.MembershipProductID)
+		productName := strings.TrimSpace(req.MembershipProductName)
+		months := req.MembershipMonths
+		groupCode := strings.TrimSpace(req.MembershipGroup)
+		monthlyCredits := req.AmountMicrocredits
+		creditExpiryInput := strings.TrimSpace(req.CreditExpiry)
+		if productID != "" {
+			if len([]rune(productID)) > 36 {
+				return nil, BadAuthRequest("所选会员订阅商品无效")
+			}
+			product, err := s.repo.TopupProduct(productID)
+			if err != nil {
+				if errors.Is(err, gorm.ErrRecordNotFound) {
+					return nil, BadAuthRequest("所选会员订阅商品不存在")
+				}
+				return nil, err
+			}
+			if product.Kind != model.TopupProductKindMembership || product.MembershipMonths < 1 {
+				return nil, BadAuthRequest("所选商品不是有效的会员订阅商品")
+			}
+			if productName == "" {
+				productName = strings.TrimSpace(product.Name)
+			}
+			if months == 0 {
+				months = product.MembershipMonths
+			}
+			if groupCode == "" {
+				groupCode = strings.TrimSpace(product.MembershipGroup)
+			}
+			if monthlyCredits == 0 && productName == strings.TrimSpace(product.Name) && months == product.MembershipMonths && groupCode == strings.TrimSpace(product.MembershipGroup) && req.MembershipProductName == "" && req.MembershipMonths == 0 && req.MembershipGroup == "" {
+				monthlyCredits = product.CreditsMicrocredits
+			}
+			if creditExpiryInput == "" && req.MembershipProductName == "" && req.MembershipMonths == 0 && req.MembershipGroup == "" {
+				creditExpiryInput = strings.TrimSpace(product.CreditExpiry)
+			}
+		}
+		if productName == "" || len([]rune(productName)) > 120 {
+			return nil, BadAuthRequest("会员套餐名称不能为空且不能超过 120 个字符")
+		}
+		if months < 1 || months > 120 {
+			return nil, BadAuthRequest("订阅月数需为 1–120 个月")
+		}
+		if groupCode == "" || len([]rune(groupCode)) > 40 {
+			return nil, BadAuthRequest("请选择生效用户组")
+		}
+		if monthlyCredits < 0 || monthlyCredits > maxTopupCreditsMicrocredits {
+			return nil, BadAuthRequest("每月发放积分需为 0 至 10 亿积分")
+		}
+		rule, err := s.grantRule("membership", creditExpiryInput)
+		if err != nil {
+			return nil, err
+		}
+		batch = model.RedeemBatch{
+			Kind:                  model.RedeemBatchKindMembership,
+			MembershipProductID:   productID,
+			MembershipProductName: productName,
+			MembershipMonths:      months,
+			MembershipGroup:       groupCode,
+			CreditExpiry:          rule,
+			ID:                    newID(),
+			AmountMicrocredits:    monthlyCredits,
+			Count:                 req.Count,
+			Note:                  truncateRunes(strings.TrimSpace(req.Note), 500),
+			OnePerUser:            req.OnePerUser,
+			AllowedCapability:     model.RedeemCapabilityAll,
+			CreatedBy:             actor.ID,
+			ExpiresAt:             req.ExpiresAt,
+		}
+		auditMeta = map[string]any{
+			"kind":                  batch.Kind,
+			"membershipProductId":   batch.MembershipProductID,
+			"membershipProductName": batch.MembershipProductName,
+			"membershipMonths":      batch.MembershipMonths,
+			"membershipGroup":       batch.MembershipGroup,
+			"amountMicrocredits":    batch.AmountMicrocredits,
+			"creditExpiry":          rule,
+			"count":                 batch.Count,
+			"onePerUser":            batch.OnePerUser,
+			"expiresAt":             req.ExpiresAt,
+		}
+	} else {
+		if req.AmountMicrocredits <= 0 {
+			return nil, BadAuthRequest("兑换码积分必须大于 0")
+		}
+		allowedCapability, capErr := normalizeRedeemAllowedCapability(req.AllowedCapability)
+		if capErr != nil {
+			return nil, capErr
+		}
+		rule, err := s.grantRule("redeem", req.CreditExpiry)
+		if err != nil {
+			return nil, err
+		}
+		if strings.HasPrefix(rule, "until:") {
+			deadline, err := model.CreditDeadline(rule, time.Now(), time.Time{})
+			if err != nil || req.ExpiresAt == nil || req.ExpiresAt.After(deadline) {
+				return nil, BadAuthRequest("固定到期的积分请设置兑换截止时间，不能晚于积分到期时间")
+			}
+		}
+		batch = model.RedeemBatch{
+			Kind:               model.RedeemBatchKindCredits,
+			CreditExpiry:       rule,
+			ID:                 newID(),
+			AmountMicrocredits: req.AmountMicrocredits,
+			Count:              req.Count,
+			Note:               truncateRunes(strings.TrimSpace(req.Note), 500),
+			OnePerUser:         req.OnePerUser,
+			AllowedCapability:  allowedCapability,
+			CreatedBy:          actor.ID,
+			ExpiresAt:          req.ExpiresAt,
+		}
+		auditMeta = map[string]any{
+			"kind":               batch.Kind,
+			"count":              batch.Count,
+			"amountMicrocredits": batch.AmountMicrocredits,
+			"onePerUser":         batch.OnePerUser,
+			"creditExpiry":       rule,
+			"expiresAt":          req.ExpiresAt,
+			"allowedCapability":  batch.AllowedCapability,
 		}
 	}
-	batch := model.RedeemBatch{CreditExpiry: rule, ID: newID(), AmountMicrocredits: req.AmountMicrocredits, Count: req.Count, Note: truncateRunes(strings.TrimSpace(req.Note), 500), OnePerUser: req.OnePerUser, AllowedCapability: allowedCapability, CreatedBy: actor.ID, ExpiresAt: req.ExpiresAt}
 	codes := make([]string, 0, req.Count)
 	items := make([]model.RedeemCode, 0, req.Count)
 	for range req.Count {
@@ -225,7 +372,7 @@ func (s *Service) AdminCreateRedeemBatch(actor *model.User, req CreateRedeemBatc
 		codes = append(codes, plain)
 		items = append(items, model.RedeemCode{
 			ID: newID(), BatchID: batch.ID, CodeHash: hashRedeemCode(plain), CodeSuffix: plain[len(plain)-4:],
-			AmountMicrocredits: req.AmountMicrocredits, Status: model.RedeemCodeUnused, ExpiresAt: req.ExpiresAt,
+			AmountMicrocredits: batch.AmountMicrocredits, Status: model.RedeemCodeUnused, ExpiresAt: req.ExpiresAt,
 		})
 	}
 	encodedCodes, err := json.Marshal(codes)
@@ -240,11 +387,18 @@ func (s *Service) AdminCreateRedeemBatch(actor *model.User, req CreateRedeemBatc
 	s.redeemBatchMu.Lock()
 	defer s.redeemBatchMu.Unlock()
 	if err := s.repo.CreateRedeemBatch(&batch, items); err != nil {
+		if errors.Is(err, repository.ErrMembershipGroupMissing) {
+			return nil, BadAuthRequest("生效用户组不存在，请刷新后重新选择")
+		}
 		return nil, err
 	}
-	if err := s.appendAdminAudit(actor, "redeem_batch.create", "redeem_batch", batch.ID, "创建兑换码批次", map[string]any{"count": batch.Count, "amountMicrocredits": batch.AmountMicrocredits, "onePerUser": batch.OnePerUser, "creditExpiry": rule, "expiresAt": req.ExpiresAt, "allowedCapability": batch.AllowedCapability}); err != nil {
+	if err := s.appendAdminAudit(actor, "redeem_batch.create", "redeem_batch", batch.ID, "创建兑换码批次", auditMeta); err != nil {
 		return nil, err
 	}
+	if batch.Kind == model.RedeemBatchKindMembership && strings.TrimSpace(batch.MembershipGroup) != "" {
+		batch.MembershipGroupName = lookupUserGroupName(s.userGroupNameMap(), batch.MembershipGroup)
+	}
+	batch.CodesCipher = ""
 	return &CreateRedeemBatchResult{Batch: batch, Codes: codes}, nil
 }
 
@@ -258,6 +412,27 @@ func normalizeRedeemAllowedCapability(raw string) (string, error) {
 		return model.RedeemCapabilityVideo, nil
 	default:
 		return "", BadAuthRequest("兑换码限制能力仅支持无限制、图片或视频")
+	}
+}
+
+func (s *Service) decorateRedeemBatches(batches []model.RedeemBatch) {
+	hasGroup := false
+	for i := range batches {
+		if batches[i].Kind == "" {
+			batches[i].Kind = model.RedeemBatchKindCredits
+		}
+		if strings.TrimSpace(batches[i].MembershipGroup) != "" {
+			hasGroup = true
+		}
+	}
+	if !hasGroup {
+		return
+	}
+	names := s.userGroupNameMap()
+	for i := range batches {
+		if strings.TrimSpace(batches[i].MembershipGroup) != "" {
+			batches[i].MembershipGroupName = lookupUserGroupName(names, batches[i].MembershipGroup)
+		}
 	}
 }
 
@@ -292,10 +467,18 @@ func (s *Service) AdminRedeemCodePage(actor *model.User, batchID string, status 
 		details = append(details, AdminRedeemCodeDetail{
 			ID: row.ID, Code: plainByHash[row.CodeHash], CodeSuffix: row.CodeSuffix, Status: status,
 			RedeemedBy: row.RedeemedBy, RedeemedUsername: row.RedeemedUsername, RedeemedDisplayName: row.RedeemedDisplayName,
-			RedeemedAt: row.RedeemedAt, RedeemedIP: row.RedeemedIP, ExpiresAt: row.ExpiresAt, AmountMicrocredits: row.AmountMicrocredits,
+			RedeemedAt: row.RedeemedAt, RedeemedIP: row.RedeemedIP,
+			MembershipStartsAt: row.MembershipStartsAt, MembershipEndsAt: row.MembershipEndsAt,
+			ExpiresAt: row.ExpiresAt, AmountMicrocredits: row.AmountMicrocredits,
 		})
 	}
 	batch.CodesCipher = ""
+	if batch.Kind == "" {
+		batch.Kind = model.RedeemBatchKindCredits
+	}
+	if strings.TrimSpace(batch.MembershipGroup) != "" {
+		batch.MembershipGroupName = lookupUserGroupName(s.userGroupNameMap(), batch.MembershipGroup)
+	}
 	return &AdminRedeemCodePage{Batch: *batch, Codes: details, PlaintextAvailable: len(plainCodes) > 0, Total: total, Page: page, Limit: limit}, nil
 }
 
@@ -319,10 +502,11 @@ func (s *Service) AdminRedeemBatchPage(actor *model.User, query AdminListQuery) 
 		return nil, err
 	}
 	page, limit := normalizeAdminPage(query.Page, query.Limit)
-	items, total, err := s.repo.AdminRedeemBatches(query.Keyword, query.Status, limit, (page-1)*limit)
+	items, total, err := s.repo.AdminRedeemBatches(query.Keyword, query.Status, query.Type, limit, (page-1)*limit)
 	if err != nil {
 		return nil, err
 	}
+	s.decorateRedeemBatches(items)
 	return &RedeemBatchPage{Batches: items, Total: total, Page: page, Limit: limit}, nil
 }
 

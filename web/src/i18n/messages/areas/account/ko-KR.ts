@@ -217,6 +217,7 @@ export const koKR: DeepStringRecord<typeof zhCN> = {
         paymentInvalid: "결제 결과가 유효하지 않아 충전되지 않았습니다",
         redeemCodeInvalid: "32자리 교환 코드를 모두 입력하세요",
         redeemSuccess: "교환 완료. 크레딧이 지급되었습니다",
+        redeemMembershipSuccess: "교환 완료: 「{{name}}」({{months}}개월 · {{group}})이 활성화되었습니다",
         redeemFailed: "교환에 실패했습니다",
         selectRequired: "요금제와 결제 수단을 선택하세요",
         productUnavailable: "이 요금제는 현재 구매할 수 없습니다. 새로고침 후 다시 시도하세요",

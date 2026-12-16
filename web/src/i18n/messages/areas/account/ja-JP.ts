@@ -219,6 +219,7 @@ export const jaJP: DeepStringRecord<typeof zhCN> = {
         paymentInvalid: "支払い結果が無効です。チャージは行われていません",
         redeemCodeInvalid: "32 桁の引き換えコードをすべて入力してください",
         redeemSuccess: "引き換え完了。クレジットが付与されました",
+        redeemMembershipSuccess: "引き換え完了：「{{name}}」（{{months}} か月 · {{group}}）を有効化しました",
         redeemFailed: "引き換えに失敗しました",
         selectRequired: "プランと支払い方法を選択してください",
         productUnavailable: "このプランは現在購入できません。更新して再試行してください",

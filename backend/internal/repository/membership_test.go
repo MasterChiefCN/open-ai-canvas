@@ -21,7 +21,7 @@ func TestMembershipSettlementAtomicity(t *testing.T) {
 				}
 				conn.SetMaxOpenConns(1)
 			}
-			if err := db.AutoMigrate(&model.PaymentOrder{}, &model.User{}); err != nil {
+			if err := db.AutoMigrate(&model.PaymentOrder{}, &model.User{}, &model.RedeemBatch{}, &model.RedeemCode{}); err != nil {
 				t.Fatal(err)
 			}
 			r := New(db)

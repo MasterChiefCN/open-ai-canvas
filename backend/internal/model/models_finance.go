@@ -132,22 +132,35 @@ const (
 	RedeemCapabilityVideo = "video"
 )
 
+type RedeemBatchKind string
+
+const (
+	RedeemBatchKindCredits    RedeemBatchKind = "credits"
+	RedeemBatchKindMembership RedeemBatchKind = "membership"
+)
+
 type RedeemBatch struct {
-	CreditExpiry       string     `json:"creditExpiry" gorm:"size:80;not null;default:''"`
-	ID                 string     `json:"id" gorm:"primaryKey;size:36"`
-	AmountMicrocredits int64      `json:"amountMicrocredits"`
-	Count              int        `json:"count"`
-	Note               string     `json:"note" gorm:"size:500"`
-	OnePerUser         bool       `json:"onePerUser" gorm:"not null;default:false"`
-	AllowedCapability  string     `json:"allowedCapability" gorm:"size:24;not null;default:''"`
-	CreatedBy          string     `json:"createdBy" gorm:"index;size:36"`
-	CodesCipher        string     `json:"-" gorm:"type:text"`
-	ExpiresAt          *time.Time `json:"expiresAt" gorm:"index"`
-	CreatedAt          time.Time  `json:"createdAt" gorm:"index"`
-	AvailableCount     int64      `json:"availableCount" gorm:"->;-:migration"`
-	RedeemedCount      int64      `json:"redeemedCount" gorm:"->;-:migration"`
-	DisabledCount      int64      `json:"disabledCount" gorm:"->;-:migration"`
-	ExpiredCount       int64      `json:"expiredCount" gorm:"->;-:migration"`
+	Kind                  RedeemBatchKind `json:"kind" gorm:"size:24;not null;default:'credits';index"`
+	MembershipProductID   string          `json:"membershipProductId,omitempty" gorm:"size:36;index"`
+	MembershipProductName string          `json:"membershipProductName,omitempty" gorm:"size:120;not null;default:''"`
+	MembershipMonths      int             `json:"membershipMonths,omitempty" gorm:"not null;default:0"`
+	MembershipGroup       string          `json:"membershipGroup,omitempty" gorm:"size:40;not null;default:''"`
+	MembershipGroupName   string          `json:"membershipGroupName,omitempty" gorm:"-"`
+	CreditExpiry          string          `json:"creditExpiry" gorm:"size:80;not null;default:''"`
+	ID                    string          `json:"id" gorm:"primaryKey;size:36"`
+	AmountMicrocredits    int64           `json:"amountMicrocredits"`
+	Count                 int             `json:"count"`
+	Note                  string          `json:"note" gorm:"size:500"`
+	OnePerUser            bool            `json:"onePerUser" gorm:"not null;default:false"`
+	AllowedCapability     string          `json:"allowedCapability" gorm:"size:24;not null;default:''"`
+	CreatedBy             string          `json:"createdBy" gorm:"index;size:36"`
+	CodesCipher           string          `json:"-" gorm:"type:text"`
+	ExpiresAt             *time.Time      `json:"expiresAt" gorm:"index"`
+	CreatedAt             time.Time       `json:"createdAt" gorm:"index"`
+	AvailableCount        int64           `json:"availableCount" gorm:"->;-:migration"`
+	RedeemedCount         int64           `json:"redeemedCount" gorm:"->;-:migration"`
+	DisabledCount         int64           `json:"disabledCount" gorm:"->;-:migration"`
+	ExpiredCount          int64           `json:"expiredCount" gorm:"->;-:migration"`
 }
 
 type RedeemCode struct {
@@ -160,6 +173,8 @@ type RedeemCode struct {
 	RedeemedBy         string           `json:"redeemedBy,omitempty" gorm:"index;size:36;index:idx_redeem_codes_batch_status_user,priority:3"`
 	RedeemedAt         *time.Time       `json:"redeemedAt"`
 	RedeemedIP         string           `json:"redeemedIp,omitempty" gorm:"size:64"`
+	MembershipStartsAt *time.Time       `json:"membershipStartsAt,omitempty"`
+	MembershipEndsAt   *time.Time       `json:"membershipEndsAt,omitempty" gorm:"index"`
 	ExpiresAt          *time.Time       `json:"expiresAt" gorm:"index"`
 	CreatedAt          time.Time        `json:"createdAt" gorm:"index:idx_redeem_codes_batch_created,priority:2"`
 	UpdatedAt          time.Time        `json:"updatedAt"`

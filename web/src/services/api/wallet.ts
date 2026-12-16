@@ -3,6 +3,17 @@ import type { ModelTag } from "@/lib/model-tags";
 import type { AuthLoginMode } from "@/services/api/auth";
 
 export type RedeemAllowedCapability = "" | "image" | "video";
+export type RedeemBatchKind = "credits" | "membership";
+
+export type RedeemedMembership = {
+    productName: string;
+    membershipGroup: string;
+    membershipGroupName?: string;
+    membershipMonths: number;
+    creditsMicrocredits: number;
+    startsAt: string;
+    endsAt: string;
+};
 
 export type CreditAccount = {
     userId: string;
@@ -289,6 +300,12 @@ export function redeemCapabilityLabel(capability?: RedeemAllowedCapability | str
 }
 
 export type RedeemBatch = {
+    kind?: RedeemBatchKind;
+    membershipProductId?: string;
+    membershipProductName?: string;
+    membershipMonths?: number;
+    membershipGroup?: string;
+    membershipGroupName?: string;
     creditExpiry?: string;
     id: string;
     amountMicrocredits: number;
@@ -315,6 +332,8 @@ export type AdminRedeemCode = {
     redeemedDisplayName?: string;
     redeemedAt?: string;
     redeemedIp?: string;
+    membershipStartsAt?: string;
+    membershipEndsAt?: string;
     expiresAt?: string;
     amountMicrocredits: number;
 };
@@ -377,7 +396,7 @@ export function getWallet(page = 1, pageSize = 30, type: WalletHistoryType = "al
 }
 
 export function redeemCredits(code: string) {
-    return http.post<{ account: CreditAccount }>("/wallet/redeem", { code });
+    return http.post<{ account: CreditAccount; kind?: RedeemBatchKind; membership?: RedeemedMembership }>("/wallet/redeem", { code });
 }
 
 export function checkinCredits() {
@@ -641,13 +660,26 @@ export function updateAdminAllChannelModels(models: BatchChannelModelUpdate[]) {
     return http.post<{ updated: number }>("/admin/channel-models/batch-update", { models });
 }
 
-export type AdminFinanceListParams = { keyword?: string; status?: string; validity?: string; page?: number; pageSize?: number };
+export type AdminFinanceListParams = { keyword?: string; status?: string; validity?: string; kind?: RedeemBatchKind; page?: number; pageSize?: number };
 
 export function listAdminRedeemBatches(params: AdminFinanceListParams = {}) {
     return http.get<{ batches: RedeemBatch[]; total: number; page: number; pageSize: number }>("/admin/redeem-batches", { params });
 }
 
-export function createAdminRedeemBatch(input: { creditExpiry?: string; amountMicrocredits: number; count: number; note?: string; onePerUser?: boolean; allowedCapability?: RedeemAllowedCapability; expiresAt?: string }) {
+export function createAdminRedeemBatch(input: {
+    kind?: RedeemBatchKind;
+    membershipProductId?: string;
+    membershipProductName?: string;
+    membershipMonths?: number;
+    membershipGroup?: string;
+    creditExpiry?: string;
+    amountMicrocredits: number;
+    count: number;
+    note?: string;
+    onePerUser?: boolean;
+    allowedCapability?: RedeemAllowedCapability;
+    expiresAt?: string;
+}) {
     return http.post<{ batch: RedeemBatch; codes: string[] }>("/admin/redeem-batches", input, { timeout: 30_000 });
 }
 

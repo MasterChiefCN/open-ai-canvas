@@ -69,8 +69,7 @@ func verifyCheckoutTerms(tx *gorm.DB, p model.TopupProduct, o *model.PaymentOrde
 	if p.Kind != model.TopupProductKindCredits || p.PurchaseEligibility == "all" {
 		return nil
 	}
-	var period model.PaymentOrder
-	err := tx.Select("membership_group").Where("user_id = ? AND product_kind = ? AND status = ? AND membership_starts_at <= ? AND membership_ends_at > ?", o.UserID, model.TopupProductKindMembership, model.PaymentOrderCredited, now.UTC(), now.UTC()).Take(&period).Error
+	code, _, err := activeMembershipPeriodTx(tx, o.UserID, now)
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		return err
 	}
@@ -80,7 +79,6 @@ func verifyCheckoutTerms(tx *gorm.DB, p model.TopupProduct, o *model.PaymentOrde
 		}
 		return nil
 	}
-	code := period.MembershipGroup
 	if err != nil {
 		var user model.User
 		if err := tx.Select("user_group").First(&user, "id = ?", o.UserID).Error; err != nil {

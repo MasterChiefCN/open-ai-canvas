@@ -212,6 +212,7 @@ export const zhCN = {
         paymentInvalid: "支付结果无效，未产生充值",
         redeemCodeInvalid: "请输入完整的 32 位兑换码",
         redeemSuccess: "兑换成功，积分已到账",
+        redeemMembershipSuccess: "兑换成功，已开通「{{name}}」（{{months}} 个月 · {{group}}）",
         redeemFailed: "兑换失败",
         selectRequired: "请选择套餐和支付方式",
         productUnavailable: "该套餐当前不可购买，请刷新后重试",

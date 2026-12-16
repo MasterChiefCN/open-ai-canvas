@@ -85,8 +85,34 @@ func (r *Repository) AdjustCredits(userID string, actorUserID string, amount int
 	return &account, err
 }
 
+type RedeemedMembership struct {
+	ProductName         string    `json:"productName"`
+	MembershipGroup     string    `json:"membershipGroup"`
+	MembershipGroupName string    `json:"membershipGroupName,omitempty"`
+	MembershipMonths    int       `json:"membershipMonths"`
+	CreditsMicrocredits int64     `json:"creditsMicrocredits"`
+	StartsAt            time.Time `json:"startsAt"`
+	EndsAt              time.Time `json:"endsAt"`
+}
+
+type RedeemCodeResult struct {
+	Account    model.CreditAccount   `json:"account"`
+	Kind       model.RedeemBatchKind `json:"kind"`
+	Membership *RedeemedMembership   `json:"membership,omitempty"`
+}
+
 func (r *Repository) CreateRedeemBatch(batch *model.RedeemBatch, codes []model.RedeemCode) error {
 	return r.db.Transaction(func(tx *gorm.DB) error {
+		if batch.Kind == model.RedeemBatchKindMembership {
+			var group model.UserGroup
+			err := tx.Select("id").Clauses(clause.Locking{Strength: "SHARE"}).Where("code = ?", batch.MembershipGroup).Take(&group).Error
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ErrMembershipGroupMissing
+			}
+			if err != nil {
+				return err
+			}
+		}
 		if err := tx.Create(batch).Error; err != nil {
 			return err
 		}
@@ -94,13 +120,19 @@ func (r *Repository) CreateRedeemBatch(batch *model.RedeemBatch, codes []model.R
 	})
 }
 
-func (r *Repository) AdminRedeemBatches(keyword string, validity string, limit int, offset int) ([]model.RedeemBatch, int64, error) {
+func (r *Repository) AdminRedeemBatches(keyword string, validity string, kind string, limit int, offset int) ([]model.RedeemBatch, int64, error) {
 	var items []model.RedeemBatch
 	var total int64
 	query := r.db.Model(&model.RedeemBatch{})
 	if value := strings.TrimSpace(keyword); value != "" {
 		pattern := "%" + strings.ToLower(value) + "%"
-		query = query.Where("lower(note) LIKE ? OR CAST(amount_microcredits AS TEXT) LIKE ? OR CAST(count AS TEXT) LIKE ?", pattern, pattern, pattern)
+		query = query.Where("lower(note) LIKE ? OR lower(membership_product_name) LIKE ? OR lower(membership_group) LIKE ? OR CAST(amount_microcredits AS TEXT) LIKE ? OR CAST(count AS TEXT) LIKE ?", pattern, pattern, pattern, pattern, pattern)
+	}
+	switch strings.ToLower(strings.TrimSpace(kind)) {
+	case string(model.RedeemBatchKindMembership):
+		query = query.Where("kind = ?", model.RedeemBatchKindMembership)
+	case string(model.RedeemBatchKindCredits):
+		query = query.Where("kind = '' OR kind = ?", model.RedeemBatchKindCredits)
 	}
 	if validity == "active" {
 		query = query.Where("expires_at IS NULL OR expires_at > ?", time.Now())
@@ -111,7 +143,9 @@ func (r *Repository) AdminRedeemBatches(keyword string, validity string, limit i
 		return nil, 0, err
 	}
 	now := time.Now()
-	listQuery := query.Select(`redeem_batches.id, redeem_batches.amount_microcredits, redeem_batches.count,
+	listQuery := query.Select(`redeem_batches.id, redeem_batches.kind, redeem_batches.membership_product_id, redeem_batches.membership_product_name,
+		redeem_batches.membership_months, redeem_batches.membership_group, redeem_batches.credit_expiry,
+		redeem_batches.amount_microcredits, redeem_batches.count,
 		redeem_batches.note, redeem_batches.one_per_user, redeem_batches.allowed_capability, redeem_batches.created_by, redeem_batches.expires_at, redeem_batches.created_at,
 		(SELECT COUNT(*) FROM redeem_codes rc WHERE rc.batch_id = redeem_batches.id AND rc.status = 'unused' AND (rc.expires_at IS NULL OR rc.expires_at > ?)) AS available_count,
 		(SELECT COUNT(*) FROM redeem_codes rc WHERE rc.batch_id = redeem_batches.id AND rc.status = 'redeemed') AS redeemed_count,
@@ -162,19 +196,16 @@ func (r *Repository) AdminRedeemCodes(batchID string, status string, limit int, 
 }
 
 func (r *Repository) RedeemCode(userID string, codeHash string, redeemedIP string) (*model.CreditAccount, error) {
-	var account model.CreditAccount
+	result, err := r.RedeemCodeWithResult(userID, codeHash, redeemedIP)
+	if err != nil {
+		return nil, err
+	}
+	return &result.Account, nil
+}
+
+func (r *Repository) RedeemCodeWithResult(userID string, codeHash string, redeemedIP string) (*RedeemCodeResult, error) {
+	var result RedeemCodeResult
 	err := r.db.Transaction(func(tx *gorm.DB) error {
-		// 先创建并锁定当前用户积分账户行，使同一用户的并发兑换严格串行，防止绕过单批次限兑校验。
-		account = model.CreditAccount{UserID: userID}
-		if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&account).Error; err != nil {
-			return err
-		}
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&account, "user_id = ?", userID).Error; err != nil {
-			return err
-		}
-		if err := refreshLockedAccount(tx, &account, time.Now()); err != nil {
-			return err
-		}
 		var code model.RedeemCode
 		if err := tx.First(&code, "code_hash = ?", codeHash).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -182,33 +213,130 @@ func (r *Repository) RedeemCode(userID string, codeHash string, redeemedIP strin
 			}
 			return err
 		}
-		now := time.Now()
+		var batch model.RedeemBatch
+		hasBatch := false
+		if code.BatchID != "" {
+			err := tx.Select("id, kind, membership_product_id, membership_product_name, membership_months, membership_group, amount_microcredits, one_per_user, allowed_capability, credit_expiry").
+				First(&batch, "id = ?", code.BatchID).Error
+			if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+				return err
+			}
+			hasBatch = err == nil
+		}
+		isMembership := hasBatch && batch.Kind == model.RedeemBatchKindMembership
+
+		// 与 grantMembership 保持一致的锁顺序（users -> credit_accounts），避免并发支付回调与会员兑换死锁。
+		var user model.User
+		if isMembership {
+			if err := tx.Select("id", "membership_until").Clauses(clause.Locking{Strength: "UPDATE"}).First(&user, "id = ?", userID).Error; err != nil {
+				return err
+			}
+		}
+
+		// 先创建并锁定当前用户积分账户行，使同一用户的并发兑换严格串行，防止绕过单批次限兑校验。
+		account := model.CreditAccount{UserID: userID}
+		if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&account).Error; err != nil {
+			return err
+		}
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&account, "user_id = ?", userID).Error; err != nil {
+			return err
+		}
+		now := time.Now().UTC().Truncate(time.Microsecond)
+		if err := refreshLockedAccount(tx, &account, now); err != nil {
+			return err
+		}
 		if code.Status != model.RedeemCodeUnused || (code.ExpiresAt != nil && !code.ExpiresAt.After(now)) {
 			return ErrRedeemCodeInvalid
 		}
-		expiry := ""
-		allowedCapability := model.RedeemCapabilityAll
-		if code.BatchID != "" {
-			var batch model.RedeemBatch
-			if err := tx.Select("id, one_per_user, allowed_capability, credit_expiry").First(&batch, "id = ?", code.BatchID).Error; err != nil {
-				if !errors.Is(err, gorm.ErrRecordNotFound) {
-					return err
+		if hasBatch && batch.OnePerUser {
+			var redeemedCount int64
+			if err := tx.Model(&model.RedeemCode{}).
+				Where("batch_id = ? AND status = ? AND redeemed_by = ?", code.BatchID, model.RedeemCodeRedeemed, userID).
+				Count(&redeemedCount).Error; err != nil {
+				return err
+			}
+			if redeemedCount > 0 {
+				return ErrRedeemBatchAlreadyRedeemed
+			}
+		}
+		if isMembership {
+			if batch.MembershipGroup == "" || batch.MembershipMonths < 1 || batch.MembershipMonths > 120 || batch.AmountMicrocredits < 0 {
+				return ErrRedeemCodeInvalid
+			}
+			start := now
+			if user.MembershipUntil != nil && user.MembershipUntil.After(start) {
+				start = user.MembershipUntil.UTC()
+			}
+			end := model.CreditMonth(start, batch.MembershipMonths)
+			query := tx.Model(&model.RedeemCode{}).Where("id = ? AND status = ?", code.ID, model.RedeemCodeUnused)
+			if code.ExpiresAt != nil {
+				query = query.Where("expires_at > ?", now)
+			}
+			updated := query.Updates(map[string]any{
+				"status": model.RedeemCodeRedeemed, "redeemed_by": userID, "redeemed_at": &now, "redeemed_ip": redeemedIP,
+				"membership_starts_at": &start, "membership_ends_at": &end, "updated_at": now,
+			})
+			if updated.Error != nil {
+				return updated.Error
+			}
+			if updated.RowsAffected != 1 {
+				return ErrRedeemCodeInvalid
+			}
+			productName := strings.TrimSpace(batch.MembershipProductName)
+			if productName == "" {
+				productName = "会员订阅"
+			}
+			if batch.AmountMicrocredits > 0 {
+				rule := strings.TrimSpace(batch.CreditExpiry)
+				if rule == "" {
+					rule = "period"
 				}
-			} else {
-				expiry = batch.CreditExpiry
-				allowedCapability = strings.ToLower(strings.TrimSpace(batch.AllowedCapability))
-				if batch.OnePerUser {
-					var redeemedCount int64
-					if err := tx.Model(&model.RedeemCode{}).
-						Where("batch_id = ? AND status = ? AND redeemed_by = ?", code.BatchID, model.RedeemCodeRedeemed, userID).
-						Count(&redeemedCount).Error; err != nil {
+				periods := make([]model.SubscriptionPeriod, 0, batch.MembershipMonths)
+				for i := 0; i < batch.MembershipMonths; i++ {
+					from, to := model.CreditMonth(start, i), model.CreditMonth(start, i+1)
+					deadline, err := model.CreditDeadline(rule, from, to)
+					if err != nil {
 						return err
 					}
-					if redeemedCount > 0 {
-						return ErrRedeemBatchAlreadyRedeemed
-					}
+					periods = append(periods, model.SubscriptionPeriod{
+						ID: newRepositoryID(), UserID: userID, PaymentOrderID: "", RedeemCodeID: code.ID,
+						Sequence: i + 1, ProductName: productName, AmountMicrocredits: batch.AmountMicrocredits,
+						StartsAt: from, EndsAt: to, ExpiresAt: deadline,
+					})
+				}
+				if err := tx.CreateInBatches(&periods, 50).Error; err != nil {
+					return err
+				}
+				if err := refreshLockedAccount(tx, &account, now); err != nil {
+					return err
 				}
 			}
+			if err := tx.Table("users").Where("id = ?", userID).Update("membership_until", end).Error; err != nil {
+				return err
+			}
+			if err := tx.First(&account, "user_id = ?", userID).Error; err != nil {
+				return err
+			}
+			result = RedeemCodeResult{
+				Account: account,
+				Kind:    model.RedeemBatchKindMembership,
+				Membership: &RedeemedMembership{
+					ProductName:         productName,
+					MembershipGroup:     batch.MembershipGroup,
+					MembershipMonths:    batch.MembershipMonths,
+					CreditsMicrocredits: batch.AmountMicrocredits,
+					StartsAt:            start,
+					EndsAt:              end,
+				},
+			}
+			return nil
+		}
+
+		expiry := ""
+		allowedCapability := model.RedeemCapabilityAll
+		if hasBatch {
+			expiry = batch.CreditExpiry
+			allowedCapability = strings.ToLower(strings.TrimSpace(batch.AllowedCapability))
 		}
 		query := tx.Model(&model.RedeemCode{}).Where("id = ? AND status = ?", code.ID, model.RedeemCodeUnused)
 		if code.ExpiresAt != nil {
@@ -249,7 +377,7 @@ func (r *Repository) RedeemCode(userID string, codeHash string, redeemedIP strin
 				return ErrRedeemCodeInvalid
 			}
 		}
-		return tx.Create(&model.CreditLedgerEntry{
+		if err := tx.Create(&model.CreditLedgerEntry{
 			ID:                         newRepositoryID(),
 			UserID:                     userID,
 			Type:                       model.CreditLedgerRedeem,
@@ -259,7 +387,14 @@ func (r *Repository) RedeemCode(userID string, codeHash string, redeemedIP strin
 			ReservedAfterMicrocredits:  account.ReservedMicrocredits,
 			RedeemCodeID:               code.ID,
 			Note:                       note,
-		}).Error
+		}).Error; err != nil {
+			return err
+		}
+		result = RedeemCodeResult{
+			Account: account,
+			Kind:    model.RedeemBatchKindCredits,
+		}
+		return nil
 	})
-	return &account, err
+	return &result, err
 }

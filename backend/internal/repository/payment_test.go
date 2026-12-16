@@ -417,6 +417,7 @@ func openPaymentTestDB(t *testing.T) *gorm.DB {
 		&model.CreditAccount{}, &model.CreditLedgerEntry{}, &model.CreditGrant{}, &model.SubscriptionPeriod{}, &model.BillingCreditAllocation{},
 		&model.SystemSetting{}, &model.TopupProduct{},
 		&model.PaymentProviderConfig{}, &model.PaymentOrder{}, &model.PaymentNotification{},
+		&model.RedeemBatch{}, &model.RedeemCode{},
 	); err != nil {
 		t.Fatal(err)
 	}

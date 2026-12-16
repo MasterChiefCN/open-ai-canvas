@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { App, Button, Form, Input } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { Ban, Eye, RefreshCw, Search, TicketCheck } from "lucide-react";
@@ -6,15 +7,36 @@ import { Ban, Eye, RefreshCw, Search, TicketCheck } from "lucide-react";
 import { PaginationBar } from "@/pages/admin/components/admin-ui";
 import { formatCredits } from "@/constant/credits";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
+import { listAdminTopupProducts } from "@/services/api/payments";
 import { ApiError } from "@/services/api/request";
-import { createAdminRedeemBatch, disableAdminRedeemBatch, listAdminRedeemBatches, redeemCapabilityLabel, type AdminRedeemCode, type RedeemAllowedCapability, type RedeemBatch } from "@/services/api/wallet";
+import { listAdminUserGroups } from "@/services/api/user-groups";
+import { createAdminRedeemBatch, disableAdminRedeemBatch, getAdminCreditPolicy, listAdminRedeemBatches, redeemCapabilityLabel, type AdminRedeemCode, type RedeemAllowedCapability, type RedeemBatch, type RedeemBatchKind } from "@/services/api/wallet";
 import { AdminDataTable, AdminRowActions, AdminStatusBadge, AdminTableEmpty, type AdminStatusTone } from "./admin-ui";
 import { Select } from "@/components/ui/base/select";
 import { AdminFieldTag, AdminRecordCell, AdminRecordTime } from "../ui/record";
 import { BatchStatusDistribution, CreateRedeemBatchDrawer, GeneratedCodesModal, RedeemBatchCodesDrawer } from "./redemption-codes-modals";
 
-export type RedeemFormValues = { creditExpiry?: string; amount?: number | null; count?: number | null; note?: string; onePerUser?: boolean; allowedCapability?: RedeemAllowedCapability; expiresAt?: string };
+export type RedeemFormValues = {
+    kind?: RedeemBatchKind;
+    membershipProductId?: string;
+    membershipProductName?: string;
+    membershipMonths?: number | null;
+    membershipGroup?: string;
+    creditExpiry?: string;
+    amount?: number | null;
+    count?: number | null;
+    note?: string;
+    onePerUser?: boolean;
+    allowedCapability?: RedeemAllowedCapability;
+    expiresAt?: string;
+};
 export type PendingRedeemBatch = {
+    kind: RedeemBatchKind;
+    membershipProductId?: string;
+    membershipProductName?: string;
+    membershipMonths?: number;
+    membershipGroup?: string;
+    membershipGroupName?: string;
     amountMicrocredits: number;
     count: number;
     totalMicrocredits: number;
@@ -25,10 +47,12 @@ export type PendingRedeemBatch = {
     expiresAt?: string;
 };
 type BatchValidity = "all" | "active" | "expired";
+type BatchKindFilter = "all" | RedeemBatchKind;
 export type DetailStatus = "all" | "available" | "redeemed" | "expired" | "disabled";
 
 export const MICRO_CREDITS_PER_CREDIT = 1_000_000;
-export const DEFAULT_CREATE_VALUES: RedeemFormValues = { amount: 10, count: 10, onePerUser: false, allowedCapability: "" };
+export const MAX_MONTHLY_CREDITS_MICROCREDITS = 1_000_000_000 * MICRO_CREDITS_PER_CREDIT;
+export const DEFAULT_CREATE_VALUES: RedeemFormValues = { kind: "credits", amount: 10, count: 10, membershipMonths: 1, onePerUser: false, allowedCapability: "", creditExpiry: "" };
 export const GENERATED_PREVIEW_LIMIT = 200;
 export const DETAIL_STATUS_LABELS: Record<DetailStatus, string> = {
     all: "全部状态",
@@ -37,6 +61,10 @@ export const DETAIL_STATUS_LABELS: Record<DetailStatus, string> = {
     expired: "已过期",
     disabled: "已禁用",
 };
+
+export function isMembershipRedeemBatch(batch?: Pick<RedeemBatch, "kind"> | null) {
+    return batch?.kind === "membership";
+}
 
 export default function RedemptionCodesPanel({ createOpen, onCreateOpenChange, onCreateBlockedChange }: { createOpen: boolean; onCreateOpenChange: (open: boolean) => void; onCreateBlockedChange: (blocked: boolean) => void }) {
     const { message } = App.useApp();
@@ -52,6 +80,7 @@ export default function RedemptionCodesPanel({ createOpen, onCreateOpenChange, o
     const [disablingBatchIds, setDisablingBatchIds] = useState<Set<string>>(() => new Set());
     const [keyword, setKeyword] = useState("");
     const debouncedKeyword = useDebouncedValue(keyword);
+    const [kindFilter, setKindFilter] = useState<BatchKindFilter>("all");
     const [validity, setValidity] = useState<BatchValidity>("all");
     const [page, setPage] = useState(1);
     const [pageSize, setPageSize] = useState(20);
@@ -60,21 +89,39 @@ export default function RedemptionCodesPanel({ createOpen, onCreateOpenChange, o
     const listRequestRef = useRef(0);
     const createInFlightRef = useRef(false);
     const batchMutationsRef = useRef(new Set<string>());
+    const watchedKind = (Form.useWatch("kind", form) as RedeemBatchKind | undefined) || "credits";
     const watchedAmount = Form.useWatch("amount", form);
     const watchedCount = Form.useWatch("count", form);
+    const watchedMonths = Form.useWatch("membershipMonths", form);
+
+    const productsQuery = useQuery({ queryKey: ["admin-redeem-membership-products"], queryFn: listAdminTopupProducts, enabled: createOpen });
+    const groupsQuery = useQuery({ queryKey: ["admin-redeem-user-groups"], queryFn: listAdminUserGroups, enabled: createOpen });
+    const policyQuery = useQuery({ queryKey: ["admin-redeem-credit-policy"], queryFn: getAdminCreditPolicy, enabled: createOpen });
+    const membershipProducts = useMemo(() => (productsQuery.data?.products ?? []).filter((item) => item.kind === "membership" && (item.membershipMonths ?? 0) > 0), [productsQuery.data?.products]);
+    const userGroups = groupsQuery.data?.groups ?? [];
+    const groupNamesByCode = useMemo(() => Object.fromEntries(userGroups.map((group) => [group.code, group.name])), [userGroups]);
 
     const draftTotal = useMemo(() => {
         const amount = Number(watchedAmount);
         const count = Number(watchedCount);
-        if (!Number.isFinite(amount) || amount <= 0 || !Number.isInteger(count) || count <= 0) return null;
+        if (!Number.isFinite(amount) || !Number.isInteger(count) || count <= 0) return null;
+        if (watchedKind === "membership") {
+            const months = Number(watchedMonths);
+            if (amount < 0 || !Number.isInteger(months) || months < 1 || months > 120) return null;
+            const monthlyMicrocredits = Math.round(amount * MICRO_CREDITS_PER_CREDIT);
+            const totalMicrocredits = monthlyMicrocredits * months * count;
+            return Number.isSafeInteger(monthlyMicrocredits) && Number.isSafeInteger(totalMicrocredits) ? totalMicrocredits : null;
+        }
+        if (amount <= 0) return null;
         const amountMicrocredits = Math.round(amount * MICRO_CREDITS_PER_CREDIT);
         const totalMicrocredits = amountMicrocredits * count;
         return Number.isSafeInteger(amountMicrocredits) && Number.isSafeInteger(totalMicrocredits) ? totalMicrocredits : null;
-    }, [watchedAmount, watchedCount]);
+    }, [watchedKind, watchedAmount, watchedCount, watchedMonths]);
 
-    const reload = async (targetPage = page, targetPageSize = pageSize, queryOverride?: { keyword?: string; validity?: BatchValidity }) => {
+    const reload = async (targetPage = page, targetPageSize = pageSize, queryOverride?: { keyword?: string; kind?: BatchKindFilter; validity?: BatchValidity }) => {
         const requestId = ++listRequestRef.current;
         const queryKeyword = (queryOverride?.keyword ?? debouncedKeyword).trim();
+        const queryKind = queryOverride?.kind ?? kindFilter;
         const queryValidity = queryOverride?.validity ?? validity;
         setLoading(true);
         setListError("");
@@ -83,6 +130,7 @@ export default function RedemptionCodesPanel({ createOpen, onCreateOpenChange, o
         try {
             const result = await listAdminRedeemBatches({
                 keyword: queryKeyword || undefined,
+                kind: queryKind === "all" ? undefined : queryKind,
                 validity: queryValidity === "all" ? undefined : queryValidity,
                 page: targetPage,
                 pageSize: targetPageSize,
@@ -114,7 +162,7 @@ export default function RedemptionCodesPanel({ createOpen, onCreateOpenChange, o
 
     useEffect(() => {
         void reload(page, pageSize);
-    }, [debouncedKeyword, validity, page, pageSize]);
+    }, [debouncedKeyword, kindFilter, validity, page, pageSize]);
 
     const closeCreateDrawer = () => {
         if (creating || pendingCreate) return;
@@ -123,12 +171,10 @@ export default function RedemptionCodesPanel({ createOpen, onCreateOpenChange, o
     };
 
     const previewCreate = (values: RedeemFormValues) => {
-        const amount = Number(values.amount);
+        const kind: RedeemBatchKind = values.kind === "membership" ? "membership" : "credits";
         const count = Number(values.count);
-        const amountMicrocredits = Math.round(amount * MICRO_CREDITS_PER_CREDIT);
-        const totalMicrocredits = amountMicrocredits * count;
-        if (!Number.isFinite(amount) || amount <= 0 || !Number.isSafeInteger(amountMicrocredits) || amountMicrocredits <= 0 || !Number.isInteger(count) || count < 1 || count > 5000 || !Number.isSafeInteger(totalMicrocredits)) {
-            message.error("积分面额或生成数量超出可安全处理的范围");
+        if (!Number.isInteger(count) || count < 1 || count > 5000) {
+            message.error("生成数量需为 1–5000 的整数");
             return;
         }
         let expiresAt: string | undefined;
@@ -140,7 +186,56 @@ export default function RedemptionCodesPanel({ createOpen, onCreateOpenChange, o
             }
             expiresAt = timestamp.toISOString();
         }
+        if (kind === "membership") {
+            const productName = values.membershipProductName?.trim() || "";
+            const months = Number(values.membershipMonths);
+            const groupCode = values.membershipGroup?.trim() || "";
+            const monthlyAmount = Number(values.amount ?? 0);
+            const amountMicrocredits = Math.round(monthlyAmount * MICRO_CREDITS_PER_CREDIT);
+            const totalMicrocredits = amountMicrocredits * months * count;
+            if (!productName || productName.length > 120) {
+                message.error("请填写 1–120 字的会员套餐名称");
+                return;
+            }
+            if (!Number.isInteger(months) || months < 1 || months > 120) {
+                message.error("订阅月数需为 1–120 个月");
+                return;
+            }
+            if (!groupCode) {
+                message.error("请选择生效用户组");
+                return;
+            }
+            if (!Number.isFinite(monthlyAmount) || monthlyAmount < 0 || !Number.isSafeInteger(amountMicrocredits) || amountMicrocredits < 0 || amountMicrocredits > MAX_MONTHLY_CREDITS_MICROCREDITS || !Number.isSafeInteger(totalMicrocredits)) {
+                message.error("每月发放积分或生成数量超出可安全处理的范围");
+                return;
+            }
+            setPendingCreate({
+                kind: "membership",
+                membershipProductId: values.membershipProductId || undefined,
+                membershipProductName: productName,
+                membershipMonths: months,
+                membershipGroup: groupCode,
+                membershipGroupName: groupNamesByCode[groupCode] || groupCode,
+                amountMicrocredits,
+                count,
+                totalMicrocredits,
+                note: values.note?.trim() || undefined,
+                onePerUser: Boolean(values.onePerUser),
+                creditExpiry: values.creditExpiry || undefined,
+                allowedCapability: "",
+                expiresAt,
+            });
+            return;
+        }
+        const amount = Number(values.amount);
+        const amountMicrocredits = Math.round(amount * MICRO_CREDITS_PER_CREDIT);
+        const totalMicrocredits = amountMicrocredits * count;
+        if (!Number.isFinite(amount) || amount <= 0 || !Number.isSafeInteger(amountMicrocredits) || amountMicrocredits <= 0 || !Number.isSafeInteger(totalMicrocredits)) {
+            message.error("积分面额或生成数量超出可安全处理的范围");
+            return;
+        }
         setPendingCreate({
+            kind: "credits",
             amountMicrocredits,
             count,
             totalMicrocredits,
@@ -157,15 +252,32 @@ export default function RedemptionCodesPanel({ createOpen, onCreateOpenChange, o
         createInFlightRef.current = true;
         setCreating(true);
         try {
-            const result = await createAdminRedeemBatch({
-                amountMicrocredits: pendingCreate.amountMicrocredits,
-                count: pendingCreate.count,
-                note: pendingCreate.note,
-                onePerUser: pendingCreate.onePerUser,
-                creditExpiry: pendingCreate.creditExpiry,
-                allowedCapability: pendingCreate.allowedCapability,
-                expiresAt: pendingCreate.expiresAt,
-            });
+            const payload =
+                pendingCreate.kind === "membership"
+                    ? {
+                          kind: "membership" as const,
+                          membershipProductId: pendingCreate.membershipProductId,
+                          membershipProductName: pendingCreate.membershipProductName,
+                          membershipMonths: pendingCreate.membershipMonths,
+                          membershipGroup: pendingCreate.membershipGroup,
+                          amountMicrocredits: pendingCreate.amountMicrocredits,
+                          count: pendingCreate.count,
+                          note: pendingCreate.note,
+                          onePerUser: pendingCreate.onePerUser,
+                          creditExpiry: pendingCreate.creditExpiry,
+                          expiresAt: pendingCreate.expiresAt,
+                      }
+                    : {
+                          kind: "credits" as const,
+                          amountMicrocredits: pendingCreate.amountMicrocredits,
+                          count: pendingCreate.count,
+                          note: pendingCreate.note,
+                          onePerUser: pendingCreate.onePerUser,
+                          creditExpiry: pendingCreate.creditExpiry,
+                          allowedCapability: pendingCreate.allowedCapability,
+                          expiresAt: pendingCreate.expiresAt,
+                      };
+            const result = await createAdminRedeemBatch(payload);
             setPendingCreate(null);
             form.resetFields();
             onCreateOpenChange(false);
@@ -173,7 +285,7 @@ export default function RedemptionCodesPanel({ createOpen, onCreateOpenChange, o
             setGeneratedBatchId(result.batch.id);
             setPage(1);
             await reload(1, pageSize);
-            message.success(`已生成 ${result.codes.length} 个兑换码`);
+            message.success(`已生成 ${result.codes.length} 个${pendingCreate.kind === "membership" ? "会员订阅" : ""}兑换码`);
         } catch (error) {
             const detail = error instanceof Error ? error.message : "生成兑换码失败";
             if (isMutationResultUncertain(error)) {
@@ -183,8 +295,9 @@ export default function RedemptionCodesPanel({ createOpen, onCreateOpenChange, o
                 onCreateBlockedChange(true);
                 setPage(1);
                 setKeyword("");
+                setKindFilter("all");
                 setValidity("all");
-                const refreshed = await reload(1, pageSize, { keyword: "", validity: "all" });
+                const refreshed = await reload(1, pageSize, { keyword: "", kind: "all", validity: "all" });
                 setUncertainCreateNotice(`上一次生成请求的结果暂时无法确认：${detail}。${refreshed ? "已切换到未筛选的完整列表，请核对最新批次。" : "完整列表刷新失败，请在网络恢复后再次刷新。"} 核对完成前，生成入口已暂停。`);
                 message.warning({ content: "生成结果待核对，系统没有自动重试。请检查完整批次列表后再继续。", duration: 7 });
             } else {
@@ -223,23 +336,39 @@ export default function RedemptionCodesPanel({ createOpen, onCreateOpenChange, o
         { title: "创建时间", dataIndex: "createdAt", width: 120, render: (value: string) => <AdminRecordTime value={value} /> },
         {
             title: "批次",
-            width: 210,
-            render: (_, batch) => (
-                <AdminRecordCell
-                    primary={
-                        <div className="flex flex-wrap items-center gap-1.5">
-                            <button type="button" className="admin-table-primary-link" onClick={() => setSelectedBatch(batch)}>
-                                {batch.note || "未备注批次"}
-                            </button>
-                            {batch.allowedCapability ? <AdminStatusBadge label={redeemCapabilityLabel(batch.allowedCapability)} tone={batch.allowedCapability === "image" ? "warning" : "info"} /> : null}
-                            {batch.onePerUser ? <AdminStatusBadge label="限兑 1 次" tone="info" /> : null}
-                        </div>
-                    }
-                    secondary={batch.id}
-                />
-            ),
+            width: 220,
+            render: (_, batch) => {
+                const membership = isMembershipRedeemBatch(batch);
+                return (
+                    <AdminRecordCell
+                        primary={
+                            <div className="flex flex-wrap items-center gap-1.5">
+                                <button type="button" className="admin-table-primary-link" onClick={() => setSelectedBatch(batch)}>
+                                    {batch.note || (membership ? batch.membershipProductName || "会员订阅批次" : "未备注批次")}
+                                </button>
+                                {membership ? <AdminStatusBadge label="会员订阅" tone="success" /> : null}
+                                {!membership && batch.allowedCapability ? <AdminStatusBadge label={redeemCapabilityLabel(batch.allowedCapability)} tone={batch.allowedCapability === "image" ? "warning" : "info"} /> : null}
+                                {batch.onePerUser ? <AdminStatusBadge label="限兑 1 次" tone="info" /> : null}
+                            </div>
+                        }
+                        secondary={batch.id}
+                    />
+                );
+            },
         },
-        { title: "单码积分", dataIndex: "amountMicrocredits", width: 105, align: "right", render: (value) => <span className="font-medium tabular-nums">{formatCredits(value)}</span> },
+        {
+            title: "单码权益",
+            width: 210,
+            render: (_, batch) =>
+                isMembershipRedeemBatch(batch) ? (
+                    <AdminRecordCell
+                        primary={`${batch.membershipProductName || "会员订阅"} · ${batch.membershipMonths || 0} 个月`}
+                        secondary={[batch.membershipGroupName || batch.membershipGroup, batch.amountMicrocredits > 0 ? `每月 ${formatCredits(batch.amountMicrocredits)} 积分` : "仅分组权益"].filter(Boolean).join(" · ")}
+                    />
+                ) : (
+                    <span className="font-medium tabular-nums">{formatCredits(batch.amountMicrocredits)} 积分</span>
+                ),
+        },
         { title: "总数", dataIndex: "count", width: 72, align: "right", render: (value) => <span className="tabular-nums">{value}</span> },
         { title: "状态分布", width: 300, align: "center", render: (_, batch) => <BatchStatusDistribution batch={batch} /> },
         { title: "兑换截止", dataIndex: "expiresAt", width: 125, render: (value?: string) => (value ? <AdminRecordTime value={value} /> : <AdminFieldTag>永久有效</AdminFieldTag>) },
@@ -260,7 +389,7 @@ export default function RedemptionCodesPanel({ createOpen, onCreateOpenChange, o
                                 disabled: (batch.availableCount ?? 0) <= 0 || disablingBatchIds.has(batch.id),
                                 confirm: {
                                     title: "禁用该批次的可用兑换码？",
-                                    description: `${batch.note || `批次 ${batch.id.slice(0, 8)}`}：${formatBatchDisableImpact(batch)}；已核销和已过期记录不变，操作不可撤销。`,
+                                    description: `${batch.note || (isMembershipRedeemBatch(batch) ? batch.membershipProductName : "") || `批次 ${batch.id.slice(0, 8)}`}：${formatBatchDisableImpact(batch)}；已核销和已过期记录不变，操作不可撤销。`,
                                     okText: "确认禁用",
                                 },
                                 onClick: () => disableBatch(batch),
@@ -271,7 +400,7 @@ export default function RedemptionCodesPanel({ createOpen, onCreateOpenChange, o
             ),
         },
     ];
-    const hasFilters = Boolean(keyword.trim() || validity !== "all");
+    const hasFilters = Boolean(keyword.trim() || kindFilter !== "all" || validity !== "all");
 
     return (
         <div className="admin-redemption-codes flex min-h-0 flex-1 flex-col">
@@ -286,9 +415,10 @@ export default function RedemptionCodesPanel({ createOpen, onCreateOpenChange, o
                         onClick={() => {
                             void (async () => {
                                 setKeyword("");
+                                setKindFilter("all");
                                 setValidity("all");
                                 setPage(1);
-                                const refreshed = await reload(1, pageSize, { keyword: "", validity: "all" });
+                                const refreshed = await reload(1, pageSize, { keyword: "", kind: "all", validity: "all" });
                                 if (!refreshed) return;
                                 setUncertainCreateNotice("");
                                 onCreateBlockedChange(false);
@@ -309,7 +439,7 @@ export default function RedemptionCodesPanel({ createOpen, onCreateOpenChange, o
                             className="app-list-search"
                             prefix={<Search className="size-4 text-foreground/40" />}
                             value={keyword}
-                            placeholder="搜索批次备注、积分或数量"
+                            placeholder="搜索批次备注、会员套餐、积分或数量"
                             onChange={(event) => {
                                 setKeyword(event.target.value);
                                 setPage(1);
@@ -318,23 +448,40 @@ export default function RedemptionCodesPanel({ createOpen, onCreateOpenChange, o
                     }
                     toolbarActive={hasFilters}
                     toolbarFilters={
-                        <Select<BatchValidity>
-                            aria-label="按批次到期状态筛选"
-                            className="w-44"
-                            value={validity}
-                            onChange={(value) => {
-                                setValidity(value);
-                                setPage(1);
-                            }}
-                            options={[
-                                { label: "全部到期状态", value: "all" },
-                                { label: "批次未到期", value: "active" },
-                                { label: "批次已到期", value: "expired" },
-                            ]}
-                        />
+                        <>
+                            <Select<BatchKindFilter>
+                                aria-label="按兑换码类型筛选"
+                                className="w-36"
+                                value={kindFilter}
+                                onChange={(value) => {
+                                    setKindFilter(value);
+                                    setPage(1);
+                                }}
+                                options={[
+                                    { label: "全部类型", value: "all" },
+                                    { label: "积分兑换码", value: "credits" },
+                                    { label: "会员卡订阅", value: "membership" },
+                                ]}
+                            />
+                            <Select<BatchValidity>
+                                aria-label="按批次到期状态筛选"
+                                className="w-44"
+                                value={validity}
+                                onChange={(value) => {
+                                    setValidity(value);
+                                    setPage(1);
+                                }}
+                                options={[
+                                    { label: "全部到期状态", value: "all" },
+                                    { label: "批次未到期", value: "active" },
+                                    { label: "批次已到期", value: "expired" },
+                                ]}
+                            />
+                        </>
                     }
                     onReset={() => {
                         setKeyword("");
+                        setKindFilter("all");
                         setValidity("all");
                         setPage(1);
                     }}
@@ -351,7 +498,7 @@ export default function RedemptionCodesPanel({ createOpen, onCreateOpenChange, o
                             刷新
                         </Button>
                     }
-                    table={{ className: "app-data-table", rowKey: "id", size: "small", loading, pagination: false, columns, dataSource: batches, tableLayout: "fixed", scroll: { x: 1152 } }}
+                    table={{ className: "app-data-table", rowKey: "id", size: "small", loading, pagination: false, columns, dataSource: batches, tableLayout: "fixed", scroll: { x: 1260 } }}
                     empty={
                         <AdminTableEmpty
                             filtered={hasFilters}
@@ -386,9 +533,16 @@ export default function RedemptionCodesPanel({ createOpen, onCreateOpenChange, o
                 creating={creating}
                 pending={pendingCreate}
                 form={form}
+                watchedKind={watchedKind}
                 watchedAmount={watchedAmount}
                 watchedCount={watchedCount}
+                watchedMonths={watchedMonths}
                 draftTotal={draftTotal}
+                membershipProducts={membershipProducts}
+                userGroups={userGroups}
+                groupNamesByCode={groupNamesByCode}
+                defaultExpiryBySource={policyQuery.data?.policy.expiry}
+                groupsError={groupsQuery.error instanceof Error ? groupsQuery.error.message : undefined}
                 onClose={closeCreateDrawer}
                 onPreview={previewCreate}
                 onPendingChange={setPendingCreate}
@@ -426,6 +580,10 @@ export function isMutationResultUncertain(error: unknown) {
 
 function formatBatchDisableImpact(batch: RedeemBatch) {
     const availableCount = batch.availableCount ?? 0;
+    if (isMembershipRedeemBatch(batch)) {
+        const plan = [batch.membershipProductName || "会员订阅", `${batch.membershipMonths || 0} 个月`, batch.membershipGroupName || batch.membershipGroup].filter(Boolean).join(" · ");
+        return `将禁用当前 ${availableCount} 个可用会员订阅兑换码（${plan}）`;
+    }
     const affectedMicrocredits = batch.amountMicrocredits * availableCount;
     const total = Number.isSafeInteger(affectedMicrocredits) ? `，面值合计 ${formatCredits(affectedMicrocredits)} 积分` : "";
     return `将禁用当前 ${availableCount} 个可用兑换码（单码 ${formatCredits(batch.amountMicrocredits)} 积分${total}）`;

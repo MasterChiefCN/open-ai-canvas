@@ -219,6 +219,7 @@ export const frFR: DeepStringRecord<typeof zhCN> = {
         paymentInvalid: "Résultat de paiement invalide, aucune recharge effectuée",
         redeemCodeInvalid: "Saisissez le code d'échange complet de 32 caractères",
         redeemSuccess: "Échange réussi, crédits ajoutés",
+        redeemMembershipSuccess: "Échange réussi : {{name}} ({{months}} mois · {{group}})",
         redeemFailed: "Échec de l'échange",
         selectRequired: "Choisissez une offre et un mode de paiement",
         productUnavailable: "Cette offre n'est pas disponible à l'achat. Actualisez puis réessayez.",

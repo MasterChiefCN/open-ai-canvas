@@ -89,9 +89,8 @@ func refreshLockedAccount(tx *gorm.DB, account *model.CreditAccount, now time.Ti
 		return nil
 	}
 	for _, p := range due {
-		order := model.PaymentOrder{ID: p.PaymentOrderID, UserID: p.UserID, ProductKind: model.TopupProductKindMembership, ProductName: p.ProductName, CreditsMicrocredits: p.AmountMicrocredits}
 		ref := "installment:" + p.ID
-		if err := creditPaymentTopup(tx, &order, ref, now); err != nil {
+		if err := creditMembershipInstallment(tx, p, ref, now); err != nil {
 			return err
 		}
 		if err := recordGrant(tx, p.UserID, ref, "membership", p.ProductName, "", p.AmountMicrocredits, p.StartsAt, p.ExpiresAt); err != nil {

@@ -448,7 +448,24 @@ func creditPaymentTopup(tx *gorm.DB, order *model.PaymentOrder, referenceKey str
 		entry.Type = model.CreditLedgerMembershipBonus
 		entry.Note = order.ProductName + " · 会员积分到账"
 	}
-	created := tx.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "reference_key"}}, DoNothing: true}).Create(&entry)
+	return creditLedgerTopupEntry(tx, &entry, now)
+}
+
+func creditMembershipInstallment(tx *gorm.DB, period model.SubscriptionPeriod, referenceKey string, now time.Time) error {
+	note := period.ProductName + " · 会员积分到账"
+	if period.RedeemCodeID != "" {
+		note = period.ProductName + " · 兑换码会员积分到账"
+	}
+	entry := model.CreditLedgerEntry{
+		ID: newRepositoryID(), UserID: period.UserID, Type: model.CreditLedgerMembershipBonus,
+		AmountMicrocredits: period.AmountMicrocredits, PaymentOrderID: period.PaymentOrderID,
+		RedeemCodeID: period.RedeemCodeID, ReferenceKey: &referenceKey, Note: note,
+	}
+	return creditLedgerTopupEntry(tx, &entry, now)
+}
+
+func creditLedgerTopupEntry(tx *gorm.DB, entry *model.CreditLedgerEntry, now time.Time) error {
+	created := tx.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "reference_key"}}, DoNothing: true}).Create(entry)
 	if created.Error != nil {
 		return created.Error
 	}
@@ -458,14 +475,14 @@ func creditPaymentTopup(tx *gorm.DB, order *model.PaymentOrder, referenceKey str
 		// the operation as successful would hide an inconsistent credit state.
 		return ErrPaymentOrderStateConflict
 	}
-	account := model.CreditAccount{UserID: order.UserID}
+	account := model.CreditAccount{UserID: entry.UserID}
 	if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&account).Error; err != nil {
 		return err
 	}
 	accountUpdate := tx.Model(&model.CreditAccount{}).
-		Where("user_id = ? AND available_microcredits <= ?", order.UserID, maxPaymentCreditBalance-order.CreditsMicrocredits).
+		Where("user_id = ? AND available_microcredits <= ?", entry.UserID, maxPaymentCreditBalance-entry.AmountMicrocredits).
 		Updates(map[string]any{
-			"available_microcredits": gorm.Expr("available_microcredits + ?", order.CreditsMicrocredits),
+			"available_microcredits": gorm.Expr("available_microcredits + ?", entry.AmountMicrocredits),
 			"version":                gorm.Expr("version + 1"), "updated_at": now,
 		})
 	if accountUpdate.Error != nil {
@@ -474,11 +491,11 @@ func creditPaymentTopup(tx *gorm.DB, order *model.PaymentOrder, referenceKey str
 	if accountUpdate.RowsAffected != 1 {
 		return ErrPaymentCreditOverflow
 	}
-	if err := tx.First(&account, "user_id = ?", order.UserID).Error; err != nil {
+	if err := tx.First(&account, "user_id = ?", entry.UserID).Error; err != nil {
 		return err
 	}
-	return tx.Model(&entry).Updates(map[string]any{
-		"available_delta_microcredits": order.CreditsMicrocredits,
+	return tx.Model(entry).Updates(map[string]any{
+		"available_delta_microcredits": entry.AmountMicrocredits,
 		"available_after_microcredits": account.AvailableMicrocredits,
 		"reserved_after_microcredits":  account.ReservedMicrocredits,
 	}).Error

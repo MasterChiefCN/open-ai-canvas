@@ -446,3 +446,28 @@ test("admin console tokens and shell stay isolated from the user workspace", asy
         expect(source).not.toContain("AppModal");
     }
 });
+
+test("admin redemption codes support membership subscriptions and wallet redeem refreshes membership access", async () => {
+    const [redemptionSource, walletModalSource, walletApiSource] = await Promise.all([
+        Promise.resolve(moduleGroupSource("pages/admin/components/redemption-codes-panel.tsx")),
+        Bun.file(new URL("../src/components/layout/workspace-wallet-modal.tsx", import.meta.url)).text(),
+        Bun.file(new URL("../src/services/api/wallet.ts", import.meta.url)).text(),
+    ]);
+    const redemption = compactSource(redemptionSource);
+
+    expect(redemption).toContain('{ label: "积分兑换码", value: "credits" }');
+    expect(redemption).toContain('{ label: "会员卡订阅", value: "membership" }');
+    expect(redemption).toContain('name="membershipProductId"');
+    expect(redemption).toContain('name="membershipProductName"');
+    expect(redemption).toContain('name="membershipMonths"');
+    expect(redemption).toContain('name="membershipGroup"');
+    expect(redemption).toContain('<ExpiryInput source="membership" inherit defaultRule={defaultMembershipRule} />');
+    expect(redemption).toContain("batch.membershipGroupName || batch.membershipGroup");
+    expect(redemption).toContain("item.membershipStartsAt && item.membershipEndsAt");
+
+    expect(walletApiSource).toContain('export type RedeemBatchKind = "credits" | "membership"');
+    expect(walletApiSource).toContain("membershipGroupName?: string");
+    expect(walletModalSource).toContain('result.kind === "membership" && result.membership');
+    expect(walletModalSource).toContain("refreshMembershipAccess()");
+    expect(walletModalSource).toContain('t("account.wallet.redeemMembershipSuccess"');
+});

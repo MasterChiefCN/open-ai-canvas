@@ -26,8 +26,9 @@ type CreditTerms struct {
 type SubscriptionPeriod struct {
 	ID                 string     `gorm:"primaryKey;size:36" json:"id"`
 	UserID             string     `gorm:"index;size:36" json:"-"`
-	PaymentOrderID     string     `gorm:"uniqueIndex:idx_subscription_installment;size:36" json:"paymentOrderId"`
-	Sequence           int        `gorm:"uniqueIndex:idx_subscription_installment" json:"sequence"`
+	PaymentOrderID     string     `gorm:"uniqueIndex:idx_subscription_installment,priority:1;size:36" json:"paymentOrderId"`
+	RedeemCodeID       string     `gorm:"uniqueIndex:idx_subscription_installment,priority:2;size:36;not null;default:''" json:"redeemCodeId,omitempty"`
+	Sequence           int        `gorm:"uniqueIndex:idx_subscription_installment,priority:3" json:"sequence"`
 	ProductName        string     `json:"productName"`
 	AmountMicrocredits int64      `json:"amountMicrocredits"`
 	StartsAt           time.Time  `gorm:"index" json:"startsAt"`

@@ -218,6 +218,7 @@ export const enUS: DeepStringRecord<typeof zhCN> = {
         paymentInvalid: "Invalid payment result. No top-up was made.",
         redeemCodeInvalid: "Enter the full 32-character redeem code",
         redeemSuccess: "Redeemed. Credits added.",
+        redeemMembershipSuccess: "Redeemed {{name}} ({{months}} months · {{group}}).",
         redeemFailed: "Redemption failed",
         selectRequired: "Choose a plan and a payment method",
         productUnavailable: "This plan cannot be purchased right now. Refresh and try again.",

@@ -87,12 +87,16 @@ func RegisterFinanceRoutes(r *gin.RouterGroup, svc *service.Service) {
 			fail(c, http.StatusBadRequest, err)
 			return
 		}
-		account, err := svc.RedeemCredits(user, req.Code, c.ClientIP())
+		result, err := svc.RedeemCode(user, req.Code, c.ClientIP())
 		if err != nil {
 			failService(c, err)
 			return
 		}
-		ok(c, gin.H{"account": account})
+		payload := gin.H{"account": &result.Account, "kind": result.Kind}
+		if result.Membership != nil {
+			payload["membership"] = result.Membership
+		}
+		ok(c, payload)
 	})
 	r.POST("/wallet/checkin", func(c *gin.Context) {
 		user, err := currentUser(c, svc)
@@ -548,7 +552,7 @@ func RegisterFinanceRoutes(r *gin.RouterGroup, svc *service.Service) {
 			fail(c, http.StatusBadRequest, err)
 			return
 		}
-		items, err := svc.AdminRedeemBatchPage(user, service.AdminListQuery{Keyword: c.Query("keyword"), Status: c.Query("validity"), Page: page, Limit: limit})
+		items, err := svc.AdminRedeemBatchPage(user, service.AdminListQuery{Keyword: c.Query("keyword"), Type: c.Query("kind"), Status: c.Query("validity"), Page: page, Limit: limit})
 		if err != nil {
 			failService(c, err)
 			return

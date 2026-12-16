@@ -219,6 +219,7 @@ export const deDE: DeepStringRecord<typeof zhCN> = {
         paymentInvalid: "Ungültiges Zahlungsergebnis. Es wurde nichts aufgeladen.",
         redeemCodeInvalid: "Bitte geben Sie den vollständigen 32-stelligen Einlösecode ein",
         redeemSuccess: "Eingelöst. Credits gutgeschrieben.",
+        redeemMembershipSuccess: "Eingelöst: {{name}} ({{months}} Monate · {{group}}).",
         redeemFailed: "Einlösen fehlgeschlagen",
         selectRequired: "Bitte wählen Sie ein Paket und eine Zahlungsmethode",
         productUnavailable: "Dieses Paket ist derzeit nicht erhältlich. Bitte aktualisieren und erneut versuchen.",
