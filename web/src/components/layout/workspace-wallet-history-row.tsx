@@ -1,4 +1,4 @@
-import { Coins, CreditCard } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { formatCredits } from "@/constant/credits";
@@ -65,7 +65,7 @@ export function WalletHistoryRow({ entry }: { entry: WalletHistoryEntry }) {
     return (
         <article className={cn("workspace-wallet-ledger-row", billing && "is-billing")}>
             <span className={cn("workspace-wallet-ledger-icon", positive ? "is-income" : "is-consume")} aria-hidden="true">
-                {positive ? <Coins /> : <CreditCard />}
+                {positive ? <ArrowDownLeft /> : <ArrowUpRight />}
             </span>
             <div>
                 <strong>{summary ? `${title} · ${summary}` : title}</strong>
