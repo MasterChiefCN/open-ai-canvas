@@ -132,6 +132,7 @@ type tokenBillingEstimate struct {
 	InputTokens  int64
 	OutputTokens int64
 	Video        *VideoTokenEstimate
+	Image        *ImageTokenEstimate
 	// ReferenceVideos 与计费方式无关地描述参考视频，按秒和 Token 都据此决定是否计入参考视频。
 	ReferenceVideos referenceVideoUsage
 	Err             error
@@ -805,6 +806,18 @@ func (s *Service) newLogicalModelBillingOrder(userID string, task *model.Task, i
 		if capability == "video" && (logicalModel.InputPriceMicrocredits != 0 || logicalModel.CachedPriceMicrocredits != 0 || logicalModel.CacheWritePriceMicrocredits != 0) {
 			return nil, BadAuthRequest("视频 Token 仅按视频用量定价，请将输入与缓存价格设为 0")
 		}
+		if capability == "image" {
+			if tokenEstimate.Err != nil {
+				return nil, tokenEstimate.Err
+			}
+			if tokenEstimate.Image == nil {
+				return nil, BadAuthRequest("无法估算图片 Token 用量")
+			}
+			est := tokenEstimate.Image
+			amount, err = imagebilling.ReserveTokenAmount(logicalModel.ImageTokenPricing, est.TextInputTokens, est.ImageInputTokens, est.TextOutputTokens, est.ImageOutputTokens, groupBPS)
+			quantity = est.TotalTokens
+			break
+		}
 		tokenPricing := &model.ChannelModel{InputTokenPriceMicrocredits: logicalModel.InputPriceMicrocredits, OutputTokenPriceMicrocredits: logicalModel.OutputPriceMicrocredits, CachedTokenPriceMicrocredits: logicalModel.CachedPriceMicrocredits, CacheWriteTokenPriceMicrocredits: logicalModel.CacheWritePriceMicrocredits}
 		amount, err = tokenEstimateAmount(tokenPricing, tokenEstimate, groupBPS)
 		quantity = tokenEstimate.InputTokens + tokenEstimate.OutputTokens
@@ -844,6 +857,10 @@ func (s *Service) newLogicalModelBillingOrder(userID string, task *model.Task, i
 			return nil, err
 		}
 		order.Quantity = order.ImageMaxOutputImages
+	} else if logicalModel.BillingMode == "token" && capability == "image" {
+		order.ImageTokenPricing = logicalModel.ImageTokenPricing
+		order.ImageInputImages = tokenEstimate.Image.InputImages
+		order.ImageMaxOutputImages = tokenEstimate.Image.OutputImages
 	}
 	intent := ModelRequestIntentFromTaskInput(input, task.Type, task.Operation)
 	priceTierID, _ := config["priceTierId"].(string)
@@ -857,6 +874,9 @@ func (s *Service) newLogicalModelBillingOrder(userID string, task *model.Task, i
 		if err != nil {
 			return nil, err
 		}
+	} else if order.CostBillingMode == "token" && capability == "image" && tokenEstimate.Image != nil && order.ImageInputImages == 0 {
+		order.ImageInputImages = tokenEstimate.Image.InputImages
+		order.ImageMaxOutputImages = tokenEstimate.Image.OutputImages
 	}
 	return order, nil
 }
@@ -866,6 +886,10 @@ func (s *Service) ReserveProxyBilling(userID string, channelID string, modelKey 
 }
 
 func (s *Service) ReserveProxyBillingWithBody(userID string, channelID string, modelKey string, capability string, scene string, idempotencyKey string, quantity int64, requestBody []byte) (*model.BillingOrder, error) {
+	return s.ReserveProxyBillingWithContentType(userID, channelID, modelKey, capability, scene, idempotencyKey, quantity, "", requestBody)
+}
+
+func (s *Service) ReserveProxyBillingWithContentType(userID string, channelID string, modelKey string, capability string, scene string, idempotencyKey string, quantity int64, contentType string, requestBody []byte) (*model.BillingOrder, error) {
 	enabled, err := s.FeatureEnabled(FeatureCredits)
 	if err != nil {
 		return nil, err
@@ -877,14 +901,20 @@ func (s *Service) ReserveProxyBillingWithBody(userID string, channelID string, m
 		idempotencyKey = newID()
 	}
 	var intents []ModelRequestIntent
-	if capability == "image" && json.Valid(requestBody) {
-		intent, parseErr := imageProxyIntent(requestBody)
+	var estimate tokenBillingEstimate
+	if capability == "image" {
+		intent, hasIntent, imgEstimate, parseErr := imageProxyRequest(contentType, requestBody)
 		if parseErr != nil {
-			return nil, BadAuthRequest("无法解析图片计费请求")
+			return nil, parseErr
 		}
-		intents = append(intents, intent)
+		if hasIntent {
+			intents = append(intents, intent)
+		}
+		estimate = imgEstimate
+	} else {
+		estimate = estimateProxyTokens(requestBody)
 	}
-	order, err := s.newBillingOrderWithPriceTier(userID, "", "proxy:"+idempotencyKey, channelID, modelKey, capability, firstNonEmpty(strings.TrimSpace(scene), "system_proxy"), quantity, estimateProxyTokens(requestBody), "", intents...)
+	order, err := s.newBillingOrderWithPriceTier(userID, "", "proxy:"+idempotencyKey, channelID, modelKey, capability, firstNonEmpty(strings.TrimSpace(scene), "system_proxy"), quantity, estimate, "", intents...)
 	if err != nil {
 		return nil, err
 	}
@@ -972,7 +1002,7 @@ func (s *Service) newBillingOrderWithPriceTierAt(pricedAt time.Time, userID stri
 			return nil, tokenEstimate.Err
 		}
 		if !supportsTokenBilling(item.Capability, item.Protocol) || item.Capability != capability {
-			return nil, BadAuthRequest("Token 计费仅支持文本和视频生成")
+			return nil, BadAuthRequest("Token 计费仅支持文本、视频、OpenAI Images 图片和 EvoLink Qwen TTS 音频生成")
 		}
 		if capability == "text" && (tokenEstimate.InputTokens <= 0 || tokenEstimate.OutputTokens <= 0) {
 			return nil, BadAuthRequest("无法估算文本 Token 用量")
@@ -982,6 +1012,14 @@ func (s *Service) newBillingOrderWithPriceTierAt(pricedAt time.Time, userID stri
 		}
 		if capability == "video" && (tier.InputTokenPriceMicrocredits != 0 || tier.CachedTokenPriceMicrocredits != 0 || tier.CacheWriteTokenPriceMicrocredits != 0) {
 			return nil, BadAuthRequest("视频 Token 仅按视频用量定价，请将输入与缓存价格设为 0")
+		}
+		if capability == "image" {
+			if tokenEstimate.Image == nil || tokenEstimate.OutputTokens <= 0 {
+				return nil, BadAuthRequest("无法估算图片 Token 用量")
+			}
+			if err := imagebilling.ValidateTokenPricing(tier.ImageTokenPricing); err != nil {
+				return nil, BadAuthRequest(err.Error())
+			}
 		}
 		quantity = tokenEstimate.InputTokens + tokenEstimate.OutputTokens
 	default:
@@ -1011,6 +1049,7 @@ func (s *Service) newBillingOrderWithPriceTierAt(pricedAt time.Time, userID stri
 	}
 	multiplierBPS := pricing.MultiplierBPS
 	var imagePricing *model.ImagePricing
+	var imageTokenPricing *model.ImageTokenPricing
 	var imageInputs, imageOutputs int64
 	var tokenRules []model.BillingTokenPriceRule
 	if tier.BillingMode == imagebilling.Mode {
@@ -1022,6 +1061,13 @@ func (s *Service) newBillingOrderWithPriceTierAt(pricedAt time.Time, userID stri
 			amount, err = imagebilling.Reserve(imagePricing, imageInputs, imageOutputs, multiplierBPS)
 		}
 		quantity = imageOutputs
+	} else if tier.BillingMode == "token" && item.Capability == "image" {
+		imageTokenPricing, err = imagebilling.MapTokenPrices(tier.ImageTokenPricing, pricing.convertPrice)
+		if err == nil {
+			est := tokenEstimate.Image
+			imageInputs, imageOutputs = est.InputImages, est.OutputImages
+			amount, err = imagebilling.ReserveTokenAmount(imageTokenPricing, est.TextInputTokens, est.ImageInputTokens, est.TextOutputTokens, est.ImageOutputTokens, multiplierBPS)
+		}
 	} else if tier.BillingMode == "token" {
 		// 时段在此锁定：pricedAt 的东八区时间决定哪些规则可用，结算只再按真实输入 Token 选档。
 		tokenRules, err = tokenPriceRuleSnapshot(pricing, item.Capability, tier, pricedAt)
@@ -1045,7 +1091,7 @@ func (s *Service) newBillingOrderWithPriceTierAt(pricedAt time.Time, userID stri
 	}
 	order := &model.BillingOrder{
 		ID: newID(), UserID: userID, IdempotencyKey: idempotencyKey, TaskID: taskID,
-		ImagePricing: imagePricing, ImageInputImages: imageInputs, ImageMaxOutputImages: imageOutputs,
+		ImagePricing: imagePricing, ImageTokenPricing: imageTokenPricing, ImageInputImages: imageInputs, ImageMaxOutputImages: imageOutputs,
 		ChannelID: channelID, ChannelModelID: item.ID, PriceTierID: tier.ID, PriceTierVersion: tier.PriceVersion, PriceSelectorJSON: tier.SelectorJSON, Model: modelKey, Capability: capability,
 		Scene: truncateRunes(scene, 80), BillingMode: tier.BillingMode, PriceVersion: item.PriceVersion,
 		UnitPriceMicrocredits: prices.Unit, MultiplierBasisPoints: multiplierBPS, Quantity: quantity, AmountMicrocredits: amount,
@@ -1195,6 +1241,9 @@ func estimateTaskTokens(input map[string]any) tokenBillingEstimate {
 }
 
 func estimateTaskBillingTokens(input map[string]any, capability string) tokenBillingEstimate {
+	if capability == "image" {
+		return estimateImageTokens(input)
+	}
 	if capability == "video" {
 		estimate := estimateArkVideoTokens(input)
 		estimate.ReferenceVideos = referenceVideoUsageFromInput(input)
