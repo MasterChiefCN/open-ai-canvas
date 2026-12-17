@@ -342,13 +342,18 @@ export function WalletTopupPanel({
     const groupsRef = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
-        if (loading || !focusKind || activeCategory !== "all") return;
+        if (loading) return;
         const container = groupsRef.current;
-        const target = container?.querySelector<HTMLElement>(`[data-topup-kind="${focusKind}"]`);
-        if (!container || !target) return;
+        if (!container) return;
+        if (!focusKind || activeCategory !== "all") {
+            container.scrollTo?.({ top: 0, behavior: "auto" });
+            return;
+        }
+        const target = container.querySelector<HTMLElement>(`[data-topup-kind="${focusKind}"]`);
+        if (!target) return;
         const top = target.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop;
         const behavior = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
-        container.scrollTo({ top, behavior });
+        container.scrollTo?.({ top, behavior });
     }, [activeCategory, focusKind, focusToken, loading]);
 
     if (loading) {

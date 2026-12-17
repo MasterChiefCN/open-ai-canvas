@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query";
 import { App, Skeleton } from "antd";
 import { CalendarPlus, Check, ChevronLeft, ChevronRight, CircleAlert, Coins, CreditCard, Crown, ExternalLink, History, Loader2, ReceiptText, RefreshCw, TicketCheck, X } from "lucide-react";
 import { LayoutGroup, motion, MotionConfig } from "motion/react";
@@ -167,6 +167,7 @@ export function WorkspaceWalletModal({
     const confettiStopRef = useRef<(() => void) | null>(null);
 
     const storageQuery = useAccountFileStorageUsage(open);
+    const ordersFetching = useIsFetching({ queryKey: paymentOrdersQueryKey }) > 0;
     const membership = useQuery({
         queryKey: [...membershipQueryKey, userId],
         queryFn: getMembership,
@@ -229,7 +230,7 @@ export function WorkspaceWalletModal({
         setSection(resolved.section);
         setBillingSub(resolved.billingSub);
         setStoreCategory(initialCategory && initialCategory !== "all" ? initialCategory : "all");
-        setFocusKind(initialCategory && initialCategory !== "all" ? initialCategory : undefined);
+        setFocusKind(undefined);
         setRedeemResult(null);
         setPage(1);
         void reloadWallet(1, initialTab === "income" ? "income" : "expenses");
@@ -386,7 +387,7 @@ export function WorkspaceWalletModal({
     const focusProducts = (kind: TopupProductKind) => {
         setSection("store");
         setStoreCategory(kind);
-        setFocusKind(kind);
+        setFocusKind(undefined);
         setFocusToken((value) => value + 1);
         if (selectedProduct?.kind === kind) return;
         const next = products.find((item) => item.kind === kind && item.canPurchase);
@@ -598,7 +599,16 @@ export function WorkspaceWalletModal({
                                                 {storeCategories.map((cat) => {
                                                     const active = storeCategory === cat.key;
                                                     return (
-                                                        <button key={cat.key} type="button" className={cn("wc-seg-btn", active && "is-active")} aria-pressed={active} onClick={() => setStoreCategory(cat.key)}>
+                                                        <button
+                                                            key={cat.key}
+                                                            type="button"
+                                                            className={cn("wc-seg-btn", active && "is-active")}
+                                                            aria-pressed={active}
+                                                            onClick={() => {
+                                                                setFocusKind(undefined);
+                                                                setStoreCategory(cat.key);
+                                                            }}
+                                                        >
                                                             {active ? <motion.span layoutId="wc-cat-pill" className="wc-seg-pill" transition={WALLET_SPRING} /> : null}
                                                             <span>{cat.label}</span>
                                                         </button>
@@ -695,6 +705,7 @@ export function WorkspaceWalletModal({
                                                                     className="wc-ghost-btn"
                                                                     onClick={() => {
                                                                         setRedeemResult(null);
+                                                                        setFocusKind(undefined);
                                                                         setStoreCategory("all");
                                                                         setSection("store");
                                                                     }}
@@ -804,12 +815,21 @@ export function WorkspaceWalletModal({
                                                         );
                                                     })}
                                                 </div>
-                                                {activeBillingSub !== "orders" ? (
-                                                    <button type="button" className="wc-ghost-btn" disabled={walletLoading} onClick={() => void reloadWallet(page)}>
-                                                        <RefreshCw className={cn(walletLoading && "is-spin")} aria-hidden="true" />
-                                                        {t("common.refresh")}
-                                                    </button>
-                                                ) : null}
+                                                <button
+                                                    type="button"
+                                                    className="wc-ghost-btn"
+                                                    disabled={activeBillingSub === "orders" ? ordersFetching : walletLoading}
+                                                    onClick={() => {
+                                                        if (activeBillingSub === "orders") {
+                                                            void queryClient.refetchQueries({ queryKey: paymentOrdersQueryKey });
+                                                            return;
+                                                        }
+                                                        void reloadWallet(page);
+                                                    }}
+                                                >
+                                                    <RefreshCw className={cn((activeBillingSub === "orders" ? ordersFetching : walletLoading) && "is-spin")} aria-hidden="true" />
+                                                    {t("common.refresh")}
+                                                </button>
                                             </div>
 
                                             {activeBillingSub === "orders" ? (

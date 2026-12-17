@@ -121,15 +121,11 @@ export function PaymentOrdersPanel({ onOpen, embedded = false }: { onOpen: (id: 
                 )}
             </div>
 
-            <div className="workspace-wallet-pagination" style={{ justifyContent: embedded ? "space-between" : "flex-end" }}>
-                {embedded ? (
-                    <button type="button" className="wc-ghost-btn" disabled={query.isFetching} onClick={() => void query.refetch()}>
-                        <RefreshCw className={cn(query.isFetching && "is-spin")} aria-hidden="true" />
-                        {t("common.refresh")}
-                    </button>
-                ) : null}
-                {total > 20 || page > 1 ? <Pagination size="small" current={page} total={total} pageSize={20} showSizeChanger={false} onChange={setPage} /> : <span />}
-            </div>
+            {total > 20 || page > 1 ? (
+                <div className="workspace-wallet-pagination">
+                    <Pagination size="small" current={page} total={total} pageSize={20} showSizeChanger={false} onChange={setPage} />
+                </div>
+            ) : null}
         </div>
     );
 }

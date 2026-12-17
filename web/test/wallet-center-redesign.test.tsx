@@ -92,4 +92,15 @@ describe("wallet center redesign", () => {
         expect(css).toContain(":root.dark .wallet-center-modal");
         expect(css).toContain(".assets-storage-usage-action");
     });
+
+    test("opens all categories from top bar, resets focus scroll, keeps orders refresh in top bar, and preserves active pill", () => {
+        const topBar = readFileSync(resolve(import.meta.dir, "../src/components/layout/workspace-top-bar.tsx"), "utf8");
+        const modal = readFileSync(resolve(import.meta.dir, "../src/components/layout/workspace-wallet-modal.tsx"), "utf8");
+        const css = readFileSync(resolve(import.meta.dir, "../src/components/layout/workspace-wallet-topup.css"), "utf8");
+        expect(topBar).toContain('openWorkspaceWallet({ tab: "topup" })');
+        expect(topBar).not.toContain('category: "credits"');
+        expect(modal).not.toContain('activeBillingSub !== "orders" ? (');
+        expect(modal).toContain("queryClient.refetchQueries({ queryKey: paymentOrdersQueryKey })");
+        expect(css).toContain(".wc-seg-btn > span:not(.wc-seg-pill)");
+    });
 });

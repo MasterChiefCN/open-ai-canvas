@@ -128,7 +128,7 @@ export function WorkspaceTopBar({ sidebarOpen, onToggleSidebar }: { sidebarOpen:
                                 查看额度
                             </Link>
                         ) : (
-                            <button type="button" className="app-workspace-topbar-topup" onClick={() => openWorkspaceWallet({ tab: "topup", category: "credits" })}>
+                            <button type="button" className="app-workspace-topbar-topup" onClick={() => openWorkspaceWallet({ tab: "topup" })}>
                                 {t("account.wallet.tabTopup")}
                             </button>
                         )}
