@@ -587,7 +587,8 @@ function VideoWorkspace({ operation, tool, userId }: { operation: VideoToolOpera
                             </p>
                         </div>
                         <p className="text-xs leading-5 text-muted-foreground">
-                            {q.billingMode === "per_second" ? "按秒进位预扣，按成片时长结算。" : q.billingMode ? "按次计费。" : ""}报价有效至 {new Date(q.expires * 1000).toLocaleTimeString()}。请确认你有权处理此视频。
+                            {q.billingMode === "per_minute" ? "按分钟计费，不足一分钟按实际时长折算。按原片时长预扣，按成片时长结算。" : q.billingMode ? "按次计费。" : ""}报价有效至 {new Date(q.expires * 1000).toLocaleTimeString()}
+                            。请确认你有权处理此视频。
                         </p>
                     </div>
                 ) : null}

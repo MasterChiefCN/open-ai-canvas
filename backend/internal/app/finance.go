@@ -135,7 +135,9 @@ type tokenBillingEstimate struct {
 	Image        *ImageTokenEstimate
 	// ReferenceVideos 与计费方式无关地描述参考视频，按秒和 Token 都据此决定是否计入参考视频。
 	ReferenceVideos referenceVideoUsage
-	Err             error
+	// 只由工作台视频工具传入服务端探测的源视频时长，不能用取整后的 videoSeconds 计价。
+	VideoToolDurationMs int64
+	Err                 error
 }
 
 func (s *Service) Wallet(user *model.User, entryType string, page int, limit int) (*WalletHistorySummary, error) {
@@ -702,7 +704,7 @@ func (s *Service) AdminDisableRedeemCode(actor *model.User, batchID string, code
 	return s.appendAdminAudit(actor, "redeem_code.disable", "redeem_code", codeID, "禁用单个兑换码", map[string]any{"batchId": batchID})
 }
 
-func (s *Service) taskBillingOrder(userID string, task *model.Task, input map[string]any) (*model.BillingOrder, error) {
+func (s *Service) taskBillingOrder(userID string, task *model.Task, input map[string]any, tools ...*videoToolAdmission) (*model.BillingOrder, error) {
 	enabled, err := s.FeatureEnabled(FeatureCredits)
 	if err != nil {
 		return nil, err
@@ -732,7 +734,11 @@ func (s *Service) taskBillingOrder(userID string, task *model.Task, input map[st
 	scene := firstNonEmpty(strings.TrimSpace(task.Operation), task.Type)
 	intent := ModelRequestIntentFromTaskInput(input, task.Type, task.Operation)
 	priceTierID, _ := config["priceTierId"].(string)
-	return s.newBillingOrderWithPriceTier(userID, task.ID, "task:"+task.ID+":"+newID(), channelID, modelKey, capability, scene, requestedBillingQuantity(capability, config), s.estimateTaskBilling(userID, input, capability), strings.TrimSpace(priceTierID), intent)
+	estimate := s.estimateTaskBilling(userID, input, capability)
+	if len(tools) > 0 && tools[0] != nil {
+		estimate.VideoToolDurationMs = tools[0].durationMs
+	}
+	return s.newBillingOrderWithPriceTier(userID, task.ID, "task:"+task.ID+":"+newID(), channelID, modelKey, capability, scene, requestedBillingQuantity(capability, config), estimate, strings.TrimSpace(priceTierID), intent)
 }
 
 func (s *Service) newLogicalModelBillingOrder(userID string, task *model.Task, input map[string]any) (*model.BillingOrder, error) {
@@ -977,6 +983,11 @@ func (s *Service) newBillingOrderWithPriceTierAt(pricedAt time.Time, userID stri
 			return nil, BadAuthRequest("图片用量计费缺少图片请求规格")
 		}
 	case "fixed_request":
+	case "per_minute":
+		if capability != "video" || item.Capability != capability || videoToolOperation(string(item.Protocol)) == "" || tokenEstimate.VideoToolDurationMs <= 0 {
+			return nil, BadAuthRequest("按分钟计费需要视频工具实测的源视频时长")
+		}
+		quantity = tokenEstimate.VideoToolDurationMs
 	case "per_second":
 		if (item.Capability != "video" && item.Capability != "audio") || capability != item.Capability {
 			return nil, BadAuthRequest("按秒计费仅适用于视频或音频生成")
@@ -1079,6 +1090,8 @@ func (s *Service) newBillingOrderWithPriceTierAt(pricedAt time.Time, userID stri
 			holdPrices = tierCreditPrices{Input: rule.Input, Output: rule.Output, Cached: rule.Cached, CacheWrite: rule.CacheWrite}
 		}
 		amount, err = tokenEstimateAmount(&model.ChannelModel{InputTokenPriceMicrocredits: holdPrices.Input, OutputTokenPriceMicrocredits: holdPrices.Output, CachedTokenPriceMicrocredits: holdPrices.Cached, CacheWriteTokenPriceMicrocredits: holdPrices.CacheWrite}, tokenEstimate, multiplierBPS)
+	} else if tier.BillingMode == "per_minute" {
+		amount, err = kernel.MinuteBillingAmount(prices.Unit, quantity, multiplierBPS)
 	} else {
 		amount, err = creditAmount(prices.Unit, quantity, multiplierBPS)
 	}

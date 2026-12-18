@@ -118,6 +118,7 @@ export function VideoProcessingEditor({
         if (quoting) estimateText = "预计 计算中…";
         else if (liveQuote) {
             estimateText = !liveQuote.billingMode && liveQuote.maxChargeMicrocredits <= 0 ? "免费" : `预计 ${formatCredits(liveQuote.maxChargeMicrocredits)} 积分`;
+            if (liveQuote.billingMode === "per_minute") estimateText += " · 按分钟";
         }
     }
 

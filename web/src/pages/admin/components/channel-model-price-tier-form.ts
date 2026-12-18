@@ -1,6 +1,5 @@
 import type { ModelCapabilityChoice } from "@/components/model-protocol-picker";
-import type { ModelCapabilityConfig } from "@/lib/model-capabilities";
-import type { ImageCapabilityConfig } from "@/lib/model-capabilities";
+import { isMediaKitVideoTool, type ImageCapabilityConfig, type ModelCapabilityConfig } from "@/lib/model-capabilities";
 import type { ChannelModel, ChannelModelPriceTier, TokenPriceRule } from "@/services/api/wallet";
 import { imagePricingToForm, imagePricingPayload, validImagePricingForm, type ImagePricingForm } from "@/lib/image-usage-pricing";
 import { imageTokenPricingToForm, imageTokenPricingPayload, validImageTokenPricingForm, type ImageTokenPricingForm } from "@/lib/image-token-pricing";
@@ -144,7 +143,7 @@ export type PriceTierFormValues = {
     enabled: boolean;
 };
 
-export function defaultPriceTier(matchMode: PriceTierMatchMode = "default"): PriceTierFormValues {
+export function defaultPriceTier(matchMode: PriceTierMatchMode = "default", protocol?: string): PriceTierFormValues {
     return {
         matchMode,
         operation: "*",
@@ -157,7 +156,7 @@ export function defaultPriceTier(matchMode: PriceTierMatchMode = "default"): Pri
         fpsBand: "*",
         imageCount: 0,
         providerModelKey: "",
-        billingMode: "fixed_request",
+        billingMode: isMediaKitVideoTool(protocol) ? "per_minute" : "fixed_request",
         unitPrice: 0,
         inputTokenPrice: 0,
         outputTokenPrice: 0,
@@ -336,6 +335,6 @@ export function priceTierAmountsComplete(capability: ModelCapabilityChoice | und
     if (tier.billingMode === "image_usage") return capability === "image" && validImagePricingForm(tier.imagePricing);
     if (tier.billingMode === "token" && capability === "image") return validImageTokenPricingForm(tier.imageTokenPricing);
     const prices = tier.billingMode !== "token" ? [tier.unitPrice] : capability === "video" ? [tier.outputTokenPrice] : [tier.inputTokenPrice, tier.outputTokenPrice, tier.cachedTokenPrice, tier.cacheWriteTokenPrice];
-    if (capability === "video" && referenceVideoBilling && tier.billingMode !== "fixed_request") prices.push(tier.billingMode === "token" ? tier.referenceVideoOutputTokenPrice : tier.referenceVideoUnitPrice);
+    if (capability === "video" && referenceVideoBilling && (tier.billingMode === "per_second" || tier.billingMode === "token")) prices.push(tier.billingMode === "token" ? tier.referenceVideoOutputTokenPrice : tier.referenceVideoUnitPrice);
     return prices.every((price) => typeof price === "number" && Number.isFinite(price) && price >= 0 && price <= 1_000_000);
 }

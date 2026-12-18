@@ -370,7 +370,7 @@ func (r *Repository) SettleBillingOrderWithAudioDuration(id string, providerRequ
 	return r.settleBillingOrder(id, providerRequestID, &durationMs)
 }
 
-func (r *Repository) settleBillingOrder(id string, providerRequestID string, audioDurationMs *int64) error {
+func (r *Repository) settleBillingOrder(id string, providerRequestID string, durationMs *int64) error {
 	var observedUsage *BillingUsage
 	var observedUsageSource string
 	var observedActual int64
@@ -495,21 +495,26 @@ func (r *Repository) settleBillingOrder(id string, providerRequestID string, aud
 		supplement := int64(0)
 		// 音频始终按实测时长结算；视频处理任务（画质增强等）由调用方显式传入输出时长，
 		// 普通视频生成仍传 nil，保持按请求时长一次扣定。
-		if order.BillingMode == "per_second" && (order.Capability == "audio" || (order.Capability == "video" && audioDurationMs != nil)) {
+		timedVideo := order.Capability == "video" && durationMs != nil && (order.BillingMode == "per_second" || order.BillingMode == "per_minute")
+		if timedVideo || (order.BillingMode == "per_second" && order.Capability == "audio") {
 			mediaLabel := "音频"
 			if order.Capability == "video" {
 				mediaLabel = "视频"
 			}
-			if audioDurationMs == nil || *audioDurationMs <= 0 {
-				return errors.New(mediaLabel + "实际时长不可用，无法按秒结算")
-			}
-			quantity = (*audioDurationMs + 999) / 1000
-			if order.Capability == "video" && order.ReferenceVideoBilled {
-				// 与预留一致：开启参考视频计费的按秒订单 = 输出秒数 + 后端实测的参考视频秒数。
-				quantity += (order.ReferenceVideoMillis + 999) / 1000
+			if durationMs == nil || *durationMs <= 0 {
+				return errors.New(mediaLabel + "实际时长不可用，无法按时长结算")
 			}
 			var err error
-			actual, err = audioBillingAmount(order.UnitPriceMicrocredits, quantity, order.MultiplierBasisPoints)
+			if order.BillingMode == "per_minute" {
+				quantity = *durationMs
+				actual, err = kernel.MinuteBillingAmount(order.UnitPriceMicrocredits, quantity, order.MultiplierBasisPoints)
+			} else {
+				quantity = (*durationMs + 999) / 1000
+				if order.Capability == "video" && order.ReferenceVideoBilled {
+					quantity += (order.ReferenceVideoMillis + 999) / 1000
+				}
+				actual, err = audioBillingAmount(order.UnitPriceMicrocredits, quantity, order.MultiplierBasisPoints)
+			}
 			if err != nil {
 				return err
 			}
@@ -535,7 +540,7 @@ func (r *Repository) settleBillingOrder(id string, providerRequestID string, aud
 			supplement = settlement.TotalSupplemnt
 			now := time.Now()
 			costQuantity := order.CostQuantity
-			if order.CostBillingMode == "per_second" {
+			if order.CostBillingMode == "per_second" || order.CostBillingMode == "per_minute" {
 				costQuantity = quantity
 			}
 			orderUpdates := map[string]any{"status": model.BillingStatusSettled, "quantity": quantity, "actual_amount_microcredits": actual, "uncapped_amount_microcredits": actual, "refunded_amount_microcredits": refund, "image_actual_microcredits": settlement.Actual.Image, "video_actual_microcredits": settlement.Actual.Video, "cost_quantity": costQuantity, "settled_at": &now, "updated_at": now}

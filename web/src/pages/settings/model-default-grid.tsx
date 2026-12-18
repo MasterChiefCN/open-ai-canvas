@@ -87,7 +87,14 @@ export function ModelDefaultGrid({ config, onChange }: { config: AiConfig; onCha
                                                                 {formatPrice(
                                                                     cost.billingMode === "token" ? (cost.logicalPriceTiers?.[0]?.imageTokenPricing?.imageOutputPriceMicrocredits ?? cost.outputTokenPriceMicrocredits) || 0 : cost.unitPriceMicrocredits,
                                                                 )}{" "}
-                                                                /{cost.billingMode === "token" ? t("account.settings.models.unitToken") : cost.billingMode === "per_second" ? t("account.settings.models.unitSecond") : t("account.settings.models.unitCall")}
+                                                                /
+                                                                {cost.billingMode === "token"
+                                                                    ? t("account.settings.models.unitToken")
+                                                                    : cost.billingMode === "per_minute"
+                                                                      ? t("account.settings.models.unitMinute")
+                                                                      : cost.billingMode === "per_second"
+                                                                        ? t("account.settings.models.unitSecond")
+                                                                        : t("account.settings.models.unitCall")}
                                                             </span>
                                                         ) : null}
                                                     </span>

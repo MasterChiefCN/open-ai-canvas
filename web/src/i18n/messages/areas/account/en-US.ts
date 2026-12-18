@@ -686,6 +686,7 @@ export const enUS: DeepStringRecord<typeof zhCN> = {
             scopeCustom: "Custom",
             unitToken: "1M tokens",
             unitSecond: "sec",
+            unitMinute: "min",
             unitCall: "call",
         },
         profile: {

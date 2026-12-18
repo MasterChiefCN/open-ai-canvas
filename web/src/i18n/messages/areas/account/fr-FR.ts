@@ -687,6 +687,7 @@ export const frFR: DeepStringRecord<typeof zhCN> = {
             scopeCustom: "Personnalisé",
             unitToken: "1 M de jetons",
             unitSecond: "s",
+            unitMinute: "min",
             unitCall: "appel",
         },
         profile: {

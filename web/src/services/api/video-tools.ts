@@ -32,7 +32,7 @@ export type VideoQuote = {
     fps: number;
     fpsBand?: string;
     resize: boolean;
-    billingMode: string;
+    billingMode: "per_minute" | "fixed_request" | "";
 };
 const adminPath = "/admin/workbench/video-tools";
 const path = "/workbench/video-tools";

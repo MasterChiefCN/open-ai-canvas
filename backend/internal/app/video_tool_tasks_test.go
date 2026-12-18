@@ -229,8 +229,8 @@ func TestVideoToolsAdminAndQuote(t *testing.T) {
 					Capability: "video", Protocol: subtitleProtocol, ProtocolRelease: item.ProtocolRelease,
 					CapabilityConfig: DefaultModelCapabilityConfigForModel(subtitleProtocol, item.ModelKey),
 					PriceTiers: []ChannelModelPriceTierRequest{{
-						BillingMode: "per_second", PriceConfigured: true, UnitPriceMicrocredits: 225000,
-						CostPricing: model.CreditCostPricing{Configured: true, UnitPriceMicrocredits: 100000},
+						BillingMode: "per_minute", PriceConfigured: true, UnitPriceMicrocredits: 13_500_000,
+						CostPricing: model.CreditCostPricing{Configured: true, UnitPriceMicrocredits: 6_000_000},
 					}},
 				}
 				if _, e = s.SaveAdminChannelModel(actor, ch.ID, item.ID, edited); e != nil {
@@ -245,7 +245,7 @@ func TestVideoToolsAdminAndQuote(t *testing.T) {
 					t.Fatal(e)
 				}
 				tier := item.PriceTiers[0]
-				rate := int64(250000)
+				rate := int64(15_000_000)
 				_, e = s.RepriceAdminChannelModels(actor, ch.ID, []ChannelModelRepriceRequest{{ModelID: item.ID, PriceVersion: item.PriceVersion, PriceTiers: []ChannelModelTierRepriceRequest{{ID: tier.ID, PriceVersion: tier.PriceVersion, Prices: map[string]*int64{"unitPriceMicrocredits": &rate}}}}})
 				if e != nil {
 					t.Fatalf("reprice: %v", e)

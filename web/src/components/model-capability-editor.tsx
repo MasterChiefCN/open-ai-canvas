@@ -22,6 +22,7 @@ import {
 import {
     DEFAULT_VIDEO_PROCESSING_MAX_SOURCE_SECONDS,
     MEDIAKIT_DEPTH_MAX_SOURCE_SECONDS,
+    MEDIAKIT_VIDEO_TOOL_MAX_SECONDS,
     defaultImageCapabilityConfig,
     defaultModelCapabilityConfig,
     normalizeModelCapabilityConfig,
@@ -75,7 +76,7 @@ export function ModelCapabilityEditor({ value, onChange, protocol, definition, c
     const modes = Object.values(profile.modeLimits ?? {});
     const supportsAudioInput = !modes.length || modes.some((mode) => !mode.inputRoles || mode.inputRoles.includes("reference_audio"));
     const minSeconds = output?.minSeconds ?? 1;
-    const maxSeconds = output?.maxSeconds;
+    const maxSeconds = profile.processing?.workbenchOnly ? MEDIAKIT_VIDEO_TOOL_MAX_SECONDS : output?.maxSeconds;
     const update = (patch: Partial<VideoCapabilityConfig>) => onChange?.({ version: 1, video: { ...profile, ...patch } });
     const updateReferences = (patch: Partial<VideoCapabilityConfig["references"]>) => update({ references: { ...profile.references, ...patch } });
     const updateDuration = (patch: Partial<VideoCapabilityConfig["duration"]>) => update({ duration: { ...profile.duration, ...patch } });

@@ -9,7 +9,7 @@ import { ModelIcon } from "@/components/model-picker";
 import { ModelProtocolBrowser } from "@/components/model-protocol-browser";
 import { MediaTransportFields } from "./media-transport-fields";
 import { ModelCapabilityEditor } from "@/components/model-capability-editor";
-import { defaultModelCapabilityConfig, normalizeModelCapabilityConfig, type ModelCapabilityConfig } from "@/lib/model-capabilities";
+import { defaultModelCapabilityConfig, isMediaKitVideoTool, normalizeModelCapabilityConfig, type ModelCapabilityConfig } from "@/lib/model-capabilities";
 import { definitionForRelease, type ModelProtocolDefinition } from "@/lib/model-protocols";
 import { createAdminChannelModel, getAdminChannelProtocolSuggestion, testAdminChannelModel, updateAdminChannelModel, type ChannelModel, type ChannelProtocolSuggestion } from "@/services/api/wallet";
 import type { ModelChannel } from "@/stores/use-config-store";
@@ -80,6 +80,7 @@ export function ChannelModelEditor({
     const [suggestionError, setSuggestionError] = useState("");
     const modelCapability = Form.useWatch("capability", form);
     const modelProtocol = Form.useWatch("protocol", form);
+    const videoTool = modelCapability === "video" && isMediaKitVideoTool(modelProtocol);
     const protocolRelease = Form.useWatch("protocolRelease", form);
     const modelKey = Form.useWatch("modelKey", form) || "";
     const providerModelKey = Form.useWatch("providerModelKey", form) || "";
@@ -233,7 +234,7 @@ export function ChannelModelEditor({
                 protocolSelectionExplicit: explicitProtocol.current && (!editing || editing.protocol !== values.protocol),
                 priceTiers: values.priceTiers.map((tier) => priceTierPayloadFromForm(values.capability, tier, upstreamModel, capabilityConfig)),
                 priceCurrency: values.priceCurrency || "credits",
-                referenceVideoBilling: values.capability === "video" && values.referenceVideoBilling === true,
+                referenceVideoBilling: values.capability === "video" && !isMediaKitVideoTool(values.protocol) && values.referenceVideoBilling === true,
                 enabled: values.enabled !== false,
                 capabilityConfig,
             };
@@ -591,7 +592,7 @@ export function ChannelModelEditor({
                                                     }}
                                                 />
                                             </Form.Item>
-                                            {modelCapability === "video" ? (
+                                            {modelCapability === "video" && !videoTool ? (
                                                 <Form.Item
                                                     name="referenceVideoBilling"
                                                     label="参考视频计费"
@@ -665,7 +666,7 @@ export function ChannelModelEditor({
                                                                 block
                                                                 icon={<Plus className="size-4" />}
                                                                 onClick={() => {
-                                                                    add(defaultPriceTier(hasDefaultPriceTier ? "advanced" : "default"));
+                                                                    add(defaultPriceTier(hasDefaultPriceTier ? "advanced" : "default", modelProtocol));
                                                                     pages.reveal(fields.length);
                                                                 }}
                                                             >

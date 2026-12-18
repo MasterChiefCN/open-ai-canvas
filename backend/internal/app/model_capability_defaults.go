@@ -299,18 +299,17 @@ func DefaultModelCapabilityConfigForModel(protocol string, modelName string) *Mo
 	case model.ChannelInterfaceAgnesVideo:
 		video = applyModelSpecificVideoCapability(video, protocol, modelName)
 	case subtitleProtocol, watermarkProtocol, standardProtocol, proProtocol:
-		op, limit := videoToolOperation(protocol), 30
+		op := videoToolOperation(protocol)
 		video.Resolutions, video.DefaultResolution = []string{}, ""
 		if op == VideoProcessingOperationEnhance {
-			limit = 300
 			video.Resolutions, video.DefaultResolution = []string{"720p", "1080p", "2k", "4k"}, "1080p"
 		}
 		video.References = VideoReferenceConfig{PromptMaxChars: DefaultVideoPromptMaxChars, MaxVideos: 1}
-		video.Duration = VideoDurationConfig{Selection: "range", Min: 1, Max: limit, Step: 1, Default: 5}
+		video.Duration = VideoDurationConfig{Selection: "range", Min: 1, Max: videoToolMaxSeconds, Step: 1, Default: 5}
 		video.Ratios, video.DefaultRatio = []string{}, ""
 		video.GenerateAudio, video.Watermark = VideoBooleanConfig{}, VideoBooleanConfig{}
 		video.Operations, video.DefaultOperation = []string{op}, op
-		video.Processing = &VideoProcessingConfig{FPSPolicy: VideoProcessingFPSKeepSource, MaxSourceSeconds: limit, WorkbenchOnly: true}
+		video.Processing = &VideoProcessingConfig{FPSPolicy: VideoProcessingFPSKeepSource, MaxSourceSeconds: videoToolMaxSeconds, WorkbenchOnly: true}
 	case model.ChannelInterfaceType(VolcengineMediaKitEnhanceVideoProtocol):
 		// 画质增强：只接收一个源视频，时长由服务端按源资源测得，帧率默认保持原片。
 		video.References = VideoReferenceConfig{PromptMaxChars: DefaultVideoPromptMaxChars, MaxVideos: 1}

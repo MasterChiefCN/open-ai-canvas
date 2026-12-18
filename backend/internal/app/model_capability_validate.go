@@ -247,11 +247,8 @@ func validateVideoProcessingConfig(value *VideoProcessingConfig, operation strin
 		return BadAuthRequest("视频处理帧率策略仅支持保持原帧率或用户选择")
 	}
 	maxSeconds := DefaultVideoProcessingMaxSourceSeconds
-	if value.WorkbenchOnly && operation == VideoProcessingOperationEnhance {
-		maxSeconds = 300
-	}
-	if operation == subtitleOp || operation == watermarkOp {
-		maxSeconds = 30
+	if value.WorkbenchOnly && isVideoToolOperation(operation) {
+		maxSeconds = videoToolMaxSeconds
 	}
 	if operation == VideoProcessingOperationDepth {
 		maxSeconds = MediaKitDepthMaxSourceSeconds

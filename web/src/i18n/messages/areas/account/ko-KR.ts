@@ -685,6 +685,7 @@ export const koKR: DeepStringRecord<typeof zhCN> = {
             scopeCustom: "사용자 지정",
             unitToken: "100만 Token",
             unitSecond: "초",
+            unitMinute: "분",
             unitCall: "회",
         },
         profile: {

@@ -252,7 +252,7 @@ func (s *Service) CreateTask(userID string, req CreateTaskRequest) (*model.Task,
 		}
 		return taskForOutput(task), nil
 	}
-	billingOrder, err := s.taskBillingOrder(userID, &task, normalizedInput)
+	billingOrder, err := s.taskBillingOrder(userID, &task, normalizedInput, req.videoTool)
 	if err != nil {
 		return nil, err
 	}

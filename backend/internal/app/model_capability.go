@@ -163,7 +163,7 @@ const (
 )
 
 // VideoProcessingConfig 是视频处理工具的后台配置：帧率策略决定用户是否选择帧率，
-// 价格档通过 vquality + fpsBand 选择，按秒计费时按源时长预扣、按实际输出时长结算。
+// 增强价格档通过 vquality + fpsBand 选择，按时长计费时按源时长预扣、按实际输出时长结算。
 type VideoProcessingConfig struct {
 	FPSPolicy        string `json:"fpsPolicy"`
 	FPSOptions       []int  `json:"fpsOptions,omitempty"`

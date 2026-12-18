@@ -1,6 +1,6 @@
 import { Alert, Button, Form, Input, InputNumber, Segmented, Switch, type FormInstance } from "antd";
 import { Trash2 } from "lucide-react";
-import type { ModelCapabilityConfig } from "@/lib/model-capabilities";
+import { isMediaKitVideoTool, type ModelCapabilityConfig } from "@/lib/model-capabilities";
 import { modelProtocolSupportsTokenBilling, type ModelProtocol } from "@/lib/model-protocols";
 import type { ModelCapabilityChoice as EditableCapability } from "@/components/model-protocol-picker";
 import type { ChannelModelFormValues as FormValues } from "./channel-model-editor-form";
@@ -52,11 +52,12 @@ export function PriceTierFields({
     const resolutionOptions = Array.from(new Set([...(video?.resolutions || []), ...(protocol === "autodl-comfyui" ? video?.fixedScreenSpec?.resolutions || [] : [])]));
     const tokenEnabled = modelProtocolSupportsTokenBilling(capability, protocol);
     const isVideo = capability === "video";
+    const videoTool = isVideo && isMediaKitVideoTool(protocol);
     const isAudio = capability === "audio";
     const isDurationPriced = isVideo || isAudio;
     const isImage = capability === "image";
     const referenceVideoBillingValue = Form.useWatch("referenceVideoBilling", form);
-    const referenceVideoBilling = isVideo && referenceVideoBillingValue === true;
+    const referenceVideoBilling = isVideo && !videoTool && referenceVideoBillingValue === true;
     const referenceVideoPriced = referenceVideoBilling && (billingMode === "per_second" || billingMode === "token");
     const watchedTier = Form.useWatch(["priceTiers", index], form);
     const amountsComplete = Boolean(watchedTier && priceTierAmountsComplete(capability, watchedTier, referenceVideoBilling));
@@ -179,7 +180,13 @@ export function PriceTierFields({
                         <div className="admin-price-tier-panel-heading">
                             <div>
                                 <h3>销售价格</h3>
-                                <p>{priceUnit === "积分" ? "设置用户完成一次生成实际消耗的积分。" : `按 ${priceUnit} 填写售价，扣费时按用户分组兑换比例换算为积分。`}</p>
+                                <p>
+                                    {billingMode === "per_minute"
+                                        ? "按实际时长折算，90 秒计 1.5 分钟。按原片时长预扣，按成片时长结算。"
+                                        : priceUnit === "积分"
+                                          ? "设置用户完成一次生成实际消耗的积分。"
+                                          : `按 ${priceUnit} 填写售价，扣费时按用户分组兑换比例换算为积分。`}
+                                </p>
                             </div>
                         </div>
                         <div className="admin-price-tier-billing-grid">
@@ -189,8 +196,12 @@ export function PriceTierFields({
                                     options={[
                                         { label: "按次", value: "fixed_request" },
                                         ...(isImage ? [{ label: "图片用量", value: "image_usage" }] : []),
-                                        { label: "按秒", value: "per_second", disabled: !isDurationPriced },
-                                        { label: isVideo ? "视频 Token" : "Token", value: "token", disabled: !tokenEnabled },
+                                        ...(videoTool
+                                            ? [{ label: "按分钟", value: "per_minute" }]
+                                            : [
+                                                  { label: "按秒", value: "per_second", disabled: !isDurationPriced },
+                                                  { label: isVideo ? "视频 Token" : "Token", value: "token", disabled: !tokenEnabled },
+                                              ]),
                                     ]}
                                 />
                             </Form.Item>
@@ -229,7 +240,7 @@ export function PriceTierFields({
                                 <Form.Item
                                     className="admin-price-tier-unit-price mb-0"
                                     name={[index, "unitPrice"]}
-                                    label={billingMode === "per_second" ? `每秒售价（${priceUnit}）` : `每次售价（${priceUnit}）`}
+                                    label={`${billingMode === "per_minute" ? "每分钟" : billingMode === "per_second" ? "每秒" : "每次"}售价（${priceUnit}）`}
                                     rules={[{ required: requirePrice, message: "请输入售价" }]}
                                 >
                                     <InputNumber className="w-full" min={0} max={1_000_000} precision={6} step={0.1} />

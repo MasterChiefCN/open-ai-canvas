@@ -232,7 +232,7 @@ func (s *Service) sanitizeChannelModel(cm *model.ChannelModel) (PublicChannelMod
 	// 仓储层已预加载价格档；这里只发布当前启用且价格字段自洽的活动档位。
 	priceTiers := cm.PriceTiers
 
-	referenceVideoBilling := cm.Capability == "video" && cm.ReferenceVideoBilling
+	referenceVideoBilling := cm.Capability == "video" && cm.ReferenceVideoBilling && videoToolOperation(string(cm.Protocol)) == ""
 	publicTiers := make([]PublicChannelModelPriceTier, 0, len(priceTiers))
 	for _, tier := range priceTiers {
 		if !tier.Enabled || !tier.PriceConfigured || !ValidatePriceTierPrice(&tier, cm.Capability, cm.Protocol) {
@@ -431,6 +431,9 @@ func computeChannelModelPriceDisplay(cm *model.ChannelModel, priceTiers []Public
 	if len(priceTiers) == 1 {
 		tier := priceTiers[0]
 		price := getChannelTierDisplayPrice(tier)
+		if tier.BillingMode == "per_minute" {
+			return "provider", &price, "按分钟"
+		}
 		if price > 0 {
 			return "provider", &price, ""
 		}
@@ -442,7 +445,7 @@ func computeChannelModelPriceDisplay(cm *model.ChannelModel, priceTiers []Public
 
 // getChannelTierDisplayPrice 获取渠道价格档的展示价格
 func getChannelTierDisplayPrice(tier PublicChannelModelPriceTier) int64 {
-	if tier.BillingMode == "fixed_request" || tier.BillingMode == "per_second" {
+	if tier.BillingMode == "fixed_request" || tier.BillingMode == "per_second" || tier.BillingMode == "per_minute" {
 		return tier.UnitPriceMicrocredits
 	}
 	if tier.ImageTokenPricing != nil {

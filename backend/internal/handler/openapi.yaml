@@ -6880,7 +6880,7 @@ components:
                           type: object
                           required: [billingMode, priceConfigured, enabled]
                           properties:
-                            billingMode: {type: string}
+                            billingMode: {type: string, description: "工作台 MediaKit 视频工具使用 per_minute（每分钟单价，按毫秒折算）或 fixed_request（按次）。"}
                             imagePricing:
                               $ref: "#/components/schemas/ImagePricing"
                             imageTokenPricing:

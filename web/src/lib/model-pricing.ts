@@ -11,7 +11,7 @@ export type ModelPriceTier = NonNullable<NonNullable<AiConfig["channels"][number
 type ModelCreditCost = {
     model: string;
     pricePolicy?: "channel" | "unified";
-    billingMode: "fixed_request" | "per_second" | "token" | "image_usage";
+    billingMode: ModelPriceTier["billingMode"];
     unitPriceMicrocredits: number;
     logicalPriceTiers?: ModelPriceTier[];
 };
@@ -63,6 +63,7 @@ export function priceTierSummaryLabel(tiers: ModelPriceTier[], capability?: Mode
             .filter((value) => Number.isFinite(value) && value >= 0);
     const fixedRequestValues = unitPrices("fixed_request");
     const perSecondValues = unitPrices("per_second");
+    const perMinuteValues = unitPrices("per_minute");
     // 分时与上下文规则也计入输出价区间，用户看到的是可能被收取的全部输出单价。
     const tokenTiers = tiers.filter((tier) => tier.billingMode === "token");
     const imageTokenValues = tokenTiers
@@ -79,6 +80,7 @@ export function priceTierSummaryLabel(tiers: ModelPriceTier[], capability?: Mode
         [
             fixedRequestValues.length ? formatPriceRange(fixedRequestValues, "积分") : "",
             perSecondValues.length ? formatPriceRange(perSecondValues, "积分/秒") : "",
+            perMinuteValues.length ? formatPriceRange(perMinuteValues, "积分/分钟") : "",
             imageTokenValues.length ? `图输出 ${formatPriceRange(imageTokenValues, compactTokenUnit ? "/M Token" : "积分/百万 Token")}` : "",
             tokenValues.length ? `${capability === "video" ? "" : "输出 "}${formatPriceRange(tokenValues, compactTokenUnit ? "/M Token" : capability === "video" ? "积分/百万视频 Token" : "积分/百万 Token")}${timeBased ? " · 分时" : ""}` : "",
         ]
@@ -217,7 +219,11 @@ export function referenceVideoQuoteBreakdown(reference: LogicalModelQuote["refer
     return `生成 ${formatSeconds(reference.generatedSeconds)} 秒 + ${referenceText}（${status}）`;
 }
 
-function creditAmount(billingMode: "fixed_request" | "per_second", unitPriceMicrocredits: number, count?: string | number, seconds?: string | number) {
+function creditAmount(billingMode: "fixed_request" | "per_second" | "per_minute", unitPriceMicrocredits: number, count?: string | number, seconds?: string | number) {
+    if (billingMode === "per_minute") {
+        const durationMs = Math.round(Number(seconds) * 1000);
+        return Number.isFinite(durationMs) && durationMs > 0 ? Math.ceil((unitPriceMicrocredits * durationMs) / 60_000) / 1_000_000 : null;
+    }
     const quantity = billingMode === "per_second" ? Math.max(1, Math.floor(Math.abs(Number(seconds)) || 1)) : Math.max(1, Math.floor(Math.abs(Number(count)) || 1));
     return (unitPriceMicrocredits / 1_000_000) * quantity;
 }

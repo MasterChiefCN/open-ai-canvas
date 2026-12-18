@@ -1,4 +1,5 @@
 import { getActiveUserScope, scopedStorageKey } from "@/lib/user-scope";
+import { isMediaKitVideoTool } from "@/lib/model-capabilities";
 import { useUserStore } from "@/stores/use-user-store";
 import { validateChannelModelPrices, type ChannelModelFormValues } from "./channel-model-editor-form";
 import { defaultPriceTier, defaultTokenPriceRule } from "./channel-model-price-tier-form";
@@ -38,7 +39,7 @@ export function pricingSnapshot(value: PricingSnapshot, capability?: ChannelMode
         const item = object(raw);
         const tier = copyFields(item, defaultPriceTier());
         tier.providerModelKey = "";
-        if (!["default", "advanced"].includes(tier.matchMode) || !["fixed_request", "per_second", "token", "image_usage"].includes(tier.billingMode)) throw new Error("模板价格类型无效");
+        if (!["default", "advanced"].includes(tier.matchMode) || !["fixed_request", "per_second", "per_minute", "token", "image_usage"].includes(tier.billingMode)) throw new Error("模板价格类型无效");
         if (tier.billingMode === "image_usage") {
             if (!validImagePricingForm(item.imagePricing as typeof tier.imagePricing)) throw new Error("模板图片价格无效");
             tier.imagePricing = structuredClone(item.imagePricing) as typeof tier.imagePricing;
@@ -137,5 +138,16 @@ export function savePricingTemplate(scope: string, name: string, values: Channel
 
 export function templatePricingForModel(template: SavedPricingTemplate, values: ChannelModelFormValues): PricingSnapshot {
     if (template.capability !== values.capability) throw new Error("模板与当前模型能力类型不一致");
-    return pricingSnapshot(template.pricing, template.capability);
+    const pricing = pricingSnapshot(template.pricing, template.capability);
+    if (isMediaKitVideoTool(values.protocol)) {
+        // 本机模板还可能用于普通视频模型，只在应用到视频工具的副本上换算。
+        pricing.referenceVideoBilling = false;
+        for (const tier of pricing.priceTiers) {
+            if (tier.billingMode !== "per_second") continue;
+            tier.billingMode = "per_minute";
+            if (tier.unitPrice != null) tier.unitPrice = Number((tier.unitPrice * 60).toFixed(6));
+            if (tier.costUnitPrice != null) tier.costUnitPrice = Number((tier.costUnitPrice * 60).toFixed(6));
+        }
+    }
+    return pricing;
 }

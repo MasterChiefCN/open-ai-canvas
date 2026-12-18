@@ -275,7 +275,7 @@ func (s *Service) SaveAdminChannelModel(actor *model.User, channelID string, id 
 	if req.ReferenceVideoBilling != nil {
 		item.ReferenceVideoBilling = *req.ReferenceVideoBilling
 	}
-	if capability != "video" {
+	if capability != "video" || videoToolOperation(string(protocol)) != "" {
 		item.ReferenceVideoBilling = false
 	}
 	if err := validateReferenceVideoTierPrices(item.ReferenceVideoBilling, tiers); err != nil {

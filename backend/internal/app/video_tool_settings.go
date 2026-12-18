@@ -18,6 +18,7 @@ const (
 	standardProtocol     = "volcengine-mediakit-enhance-standard"
 	proProtocol          = "volcengine-mediakit-enhance-pro"
 	videoToolSettingsKey = "workbench.video-tools.v1"
+	videoToolMaxSeconds  = 300
 )
 
 var videoToolProtocols = []string{subtitleProtocol, watermarkProtocol, standardProtocol, proProtocol}
@@ -57,9 +58,9 @@ type VideoToolSettings map[string]VideoToolSetting
 
 func (s *Service) loadVideoTools() (VideoToolSettings, error) {
 	settings := VideoToolSettings{
-		subtitleOp:                      {Home: true, MaxSeconds: 30, MaxRegions: 1},
-		watermarkOp:                     {Home: true, MaxSeconds: 30, MaxRegions: 20},
-		VideoProcessingOperationEnhance: {Home: true, MaxSeconds: 300, DefaultVersion: "standard", DefaultResolution: "auto", FPS: []int{30, 60}},
+		subtitleOp:                      {Home: true, MaxSeconds: videoToolMaxSeconds, MaxRegions: 1},
+		watermarkOp:                     {Home: true, MaxSeconds: videoToolMaxSeconds, MaxRegions: 20},
+		VideoProcessingOperationEnhance: {Home: true, MaxSeconds: videoToolMaxSeconds, DefaultVersion: "standard", DefaultResolution: "auto", FPS: []int{30, 60}},
 	}
 	row, err := s.repo.SystemSettingOptional(videoToolSettingsKey)
 	if err != nil {
@@ -191,9 +192,7 @@ func (s *Service) SaveVideoTools(actor *model.User, settings VideoToolSettings) 
 		return BadAuthRequest("请提交三项视频工具设置")
 	}
 	for op, t := range settings {
-		maxSeconds := 30
 		if op == VideoProcessingOperationEnhance {
-			maxSeconds = 300
 			if (t.DefaultVersion != "standard" && t.DefaultVersion != "pro") || (t.DefaultResolution != "auto" && !slices.Contains(videoToolResolutions, t.DefaultResolution)) {
 				return BadAuthRequest("请选择有效的默认版本和分辨率")
 			}
@@ -208,7 +207,7 @@ func (s *Service) SaveVideoTools(actor *model.User, settings VideoToolSettings) 
 		} else if !isVideoToolOperation(op) || t.Pro != (VideoToolBinding{}) || t.MaxRegions < 1 || t.MaxRegions > 20 || op == subtitleOp && t.MaxRegions != 1 {
 			return BadAuthRequest("字幕仅限单框，水印支持 1 到 20 个选框")
 		}
-		if t.MaxSeconds < 1 || t.MaxSeconds > maxSeconds {
+		if t.MaxSeconds < 1 || t.MaxSeconds > videoToolMaxSeconds {
 			return BadAuthRequest("视频时长上限超出接口支持范围")
 		}
 		for _, pro := range []bool{false, true} {
@@ -258,12 +257,12 @@ func (s *Service) ImportVideoTools(actor *model.User, channelID string) (int, er
 		enabled, disabled := true, false
 		tiers := []ChannelModelPriceTierRequest{}
 		add := func(sel map[string]string, price int64) {
-			tiers = append(tiers, ChannelModelPriceTierRequest{Selector: sel, BillingMode: "per_second", ProviderModelKey: key, UnitPriceMicrocredits: price, Enabled: &enabled, PriceConfigured: true})
+			tiers = append(tiers, ChannelModelPriceTierRequest{Selector: sel, BillingMode: "per_minute", ProviderModelKey: key, UnitPriceMicrocredits: price, Enabled: &enabled, PriceConfigured: true})
 		}
 		if i < 2 {
-			add(map[string]string{}, 200000)
+			add(map[string]string{}, 12*CreditScale)
 		} else {
-			base := int64(150000)
+			base := 9 * CreditScale
 			if id == proProtocol {
 				base *= 10
 			}
@@ -273,7 +272,7 @@ func (s *Service) ImportVideoTools(actor *model.User, channelID string) (int, er
 				}
 			}
 		}
-		_, err := s.SaveAdminChannelModel(actor, channelID, "", ChannelModelRequest{ModelKey: key, ProviderModelKey: key, DisplayName: names[i], Protocol: id, Capability: "video", BillingMode: "per_second", PriceConfigured: true, Enabled: &disabled, CapabilityConfig: DefaultModelCapabilityConfigForModel(id, key), PriceTiers: tiers})
+		_, err := s.SaveAdminChannelModel(actor, channelID, "", ChannelModelRequest{ModelKey: key, ProviderModelKey: key, DisplayName: names[i], Protocol: id, Capability: "video", BillingMode: "per_minute", PriceConfigured: true, Enabled: &disabled, CapabilityConfig: DefaultModelCapabilityConfigForModel(id, key), PriceTiers: tiers})
 		if err != nil {
 			return added, err
 		}

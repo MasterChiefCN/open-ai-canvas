@@ -167,6 +167,18 @@ export const DEFAULT_VIDEO_PROCESSING_MAX_SOURCE_SECONDS = 180;
 export const VOLCENGINE_MEDIAKIT_ENHANCE_VIDEO_PROTOCOL = "volcengine-mediakit-enhance-video";
 export const VOLCENGINE_MEDIAKIT_VIDEO_DEPTH_PROTOCOL = "volcengine-mediakit-video-depth";
 export const MEDIAKIT_DEPTH_MAX_SOURCE_SECONDS = 600;
+export const MEDIAKIT_VIDEO_TOOL_MAX_SECONDS = 300;
+const mediaKitVideoToolOperations = new Map([
+    ["volcengine-mediakit-subtitle-erase", "subtitle_erase"],
+    ["volcengine-mediakit-watermark-remove", "watermark_remove"],
+    ["volcengine-mediakit-enhance-standard", "enhance"],
+    ["volcengine-mediakit-enhance-pro", "enhance"],
+]);
+
+export function isMediaKitVideoTool(protocol?: string) {
+    return mediaKitVideoToolOperations.has(protocol ?? "");
+}
+
 /** 火山 MediaKit 视频画质增强工具支持的目标分辨率，按从低到高排列。 */
 export const VIDEO_ENHANCE_RESOLUTIONS = ["720p", "1080p", "2k", "4k"] as const;
 /** 目标档对应的短边像素，用于判断是否低于源视频。 */
@@ -607,12 +619,7 @@ export function defaultModelCapabilityConfig(protocol?: ModelProtocol, model = "
         video.defaultResolution = "720P";
         video.operations.push("reference_to_video", "audio_to_video");
     }
-    const toolOperation = new Map([
-        ["volcengine-mediakit-subtitle-erase", "subtitle_erase"],
-        ["volcengine-mediakit-watermark-remove", "watermark_remove"],
-        ["volcengine-mediakit-enhance-standard", "enhance"],
-        ["volcengine-mediakit-enhance-pro", "enhance"],
-    ]).get(protocol ?? "");
+    const toolOperation = mediaKitVideoToolOperations.get(protocol ?? "");
     if (toolOperation || protocol === VOLCENGINE_MEDIAKIT_ENHANCE_VIDEO_PROTOCOL) {
         // 与后端默认值一致：只接收一个源视频，帧率默认保持原片。
         video.references = { ...video.references, minImages: 0, maxImages: 0, maxImageBytes: 0, maxVideos: 1, maxAudios: 0 };
@@ -629,7 +636,7 @@ export function defaultModelCapabilityConfig(protocol?: ModelProtocol, model = "
         if (toolOperation) {
             const enhance = toolOperation === "enhance";
             video.processing.workbenchOnly = true;
-            video.duration.max = video.processing.maxSourceSeconds = enhance ? 300 : 30;
+            video.duration.max = video.processing.maxSourceSeconds = MEDIAKIT_VIDEO_TOOL_MAX_SECONDS;
             video.operations = [toolOperation];
             video.defaultOperation = toolOperation;
             if (!enhance) {

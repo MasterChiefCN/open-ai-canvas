@@ -1,6 +1,6 @@
 import type { ModelCapabilityChoice } from "@/components/model-protocol-picker";
 import type { FormInstance } from "antd";
-import { defaultModelCapabilityConfig, normalizeLegacyImageResolutionConfig, normalizeModelCapabilityConfig, officialVideoCapabilityPreset, type ModelCapabilityConfig } from "@/lib/model-capabilities";
+import { defaultModelCapabilityConfig, isMediaKitVideoTool, normalizeLegacyImageResolutionConfig, normalizeModelCapabilityConfig, officialVideoCapabilityPreset, type ModelCapabilityConfig } from "@/lib/model-capabilities";
 import { imagePresetForRatio, imageSizePresets, imageResolutionTiers } from "@/lib/image-size-presets";
 import { definitionForRelease, modelProtocolSupportsTokenBilling, type ModelProtocolDefinition } from "@/lib/model-protocols";
 import type { ChannelModel } from "@/services/api/wallet";
@@ -89,9 +89,9 @@ export function initialChannelModelValues(item: ChannelModel | null, protocols: 
         capability,
         protocol,
         protocolRelease,
-        priceTiers: item ? (item.priceTiers?.length ? item.priceTiers.map((tier) => priceTierToForm(tier, capabilityConfig?.image, protocol)) : [legacyPriceTierToForm(item)]) : [defaultPriceTier()],
+        priceTiers: item ? (item.priceTiers?.length ? item.priceTiers.map((tier) => priceTierToForm(tier, capabilityConfig?.image, protocol)) : [legacyPriceTierToForm(item)]) : [defaultPriceTier("default", protocol)],
         priceCurrency: item?.priceCurrency || "credits",
-        referenceVideoBilling: capability === "video" && item?.referenceVideoBilling === true,
+        referenceVideoBilling: capability === "video" && !isMediaKitVideoTool(protocol) && item?.referenceVideoBilling === true,
         enabled: item?.enabled ?? true,
         capabilityConfig,
     };
@@ -143,11 +143,15 @@ export function changeChannelModelCapability(values: ChannelModelFormValues, pro
 }
 
 export function changeChannelModelProtocol(values: ChannelModelFormValues, protocol: string, protocols: ModelProtocolDefinition[] = []): ChannelModelFormValues {
+    const videoTool = values.capability === "video" && isMediaKitVideoTool(protocol);
+    const resetVideo = videoTool || values.capabilityConfig?.video?.processing?.workbenchOnly;
+    const capabilityConfig = resetVideo ? undefined : values.capabilityConfig;
     const next: ChannelModelFormValues = {
         ...values,
         protocol,
         protocolRelease: protocols.find((p) => p.value === protocol)?.releases?.find((release) => release.current)?.sha256,
-        capabilityConfig: values.capabilityConfig || (values.capability === "audio" ? undefined : defaultModelCapabilityConfig(protocol, values.providerModelKey?.trim() || values.modelKey.trim())),
+        capabilityConfig: capabilityConfig || (values.capability === "audio" ? undefined : defaultModelCapabilityConfig(protocol, values.providerModelKey?.trim() || values.modelKey.trim())),
+        referenceVideoBilling: !videoTool && values.referenceVideoBilling,
     };
     const resolved = updateChannelModelUpstreamCapabilities(next, protocols);
     if (values.capability === "image" && resolved.capabilityConfig?.image?.parameters && !values.capabilityConfig?.image?.parameters) {
@@ -226,7 +230,8 @@ export class PriceTierIssue extends Error {
 
 export function validateChannelModelPrices(values: Pick<ChannelModelFormValues, "capability" | "protocol" | "priceTiers" | "capabilityConfig"> & { referenceVideoBilling?: boolean; protocols?: ModelProtocolDefinition[] }) {
     const { capability, protocol, priceTiers } = values;
-    const referenceVideoBilling = capability === "video" && values.referenceVideoBilling === true;
+    const videoTool = capability === "video" && isMediaKitVideoTool(protocol);
+    const referenceVideoBilling = capability === "video" && !videoTool && values.referenceVideoBilling === true;
     if (!priceTiers?.length) throw new Error("请至少配置一个价格档");
     const firstDefault = priceTiers.findIndex((tier) => tier.matchMode === "default");
     const nextDefault = priceTiers.findIndex((tier, index) => index > firstDefault && tier.matchMode === "default");
@@ -244,7 +249,9 @@ export function validateChannelModelPrices(values: Pick<ChannelModelFormValues, 
             throw new PriceTierIssue(index, `价格档 ${index + 1}：${text}`);
         };
         if (!tier.matchMode) fail("请选择价格规则适用范围");
-        if (!["fixed_request", "per_second", "token", "image_usage"].includes(tier.billingMode)) fail("请选择计费方式");
+        if (videoTool && tier.billingMode !== "per_minute" && tier.billingMode !== "fixed_request") fail("视频工具仅支持按分钟或按次定价，请核对价格");
+        if (tier.billingMode === "per_minute" && !videoTool) fail("按分钟定价仅适用于火山 MediaKit 工作台视频工具");
+        if (!["fixed_request", "per_second", "per_minute", "token", "image_usage"].includes(tier.billingMode)) fail("请选择计费方式");
         if (tier.billingMode === "image_usage" && (capability !== "image" || !validImagePricingForm(tier.imagePricing))) fail("请配置完整有效的图片用量价格");
         if (tier.billingMode === "image_usage" && tier.costConfigured && !validImagePricingForm(tier.costImagePricing)) fail("请配置完整有效的图片用量成本价");
         if (tier.billingMode === "per_second" && capability !== "video" && capability !== "audio") fail("按秒计费仅支持视频或音频，请重新选择计费方式并核对价格");

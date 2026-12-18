@@ -80,7 +80,7 @@ type BillingOrder struct {
 	UserGroup                  string `json:"userGroup,omitempty" gorm:"size:40;not null;default:''"`
 	PriceCurrency              string `json:"priceCurrency,omitempty" gorm:"size:16;not null;default:''"`
 	CurrencyRateMicrocredits   int64  `json:"currencyRateMicrocredits,omitempty" gorm:"not null;default:0"`
-	Quantity                   int64  `json:"quantity"`
+	Quantity                   int64  `json:"quantity"` // per_minute 以毫秒存储，避免丢失不足一分钟的用量。
 	AmountMicrocredits         int64  `json:"amountMicrocredits"`
 	ReservedAmountMicrocredits int64  `json:"reservedAmountMicrocredits"`
 	// ChargeLimitSet distinguishes an authorized zero price from an uncapped order.

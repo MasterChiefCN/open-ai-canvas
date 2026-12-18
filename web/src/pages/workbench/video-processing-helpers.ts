@@ -74,7 +74,7 @@ export function sceneLabel(scene?: string) {
 
 export function formatCredits(microcredits: number) {
     if (!Number.isFinite(microcredits) || microcredits <= 0) return "0.00";
-    return (microcredits / 1e6).toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+    return (microcredits / 1e6).toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 6 });
 }
 
 export function formatFileSize(bytes: number) {

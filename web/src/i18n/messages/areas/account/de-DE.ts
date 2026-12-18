@@ -687,6 +687,7 @@ export const deDE: DeepStringRecord<typeof zhCN> = {
             scopeCustom: "Benutzerdefiniert",
             unitToken: "1 Mio. Token",
             unitSecond: "Sek.",
+            unitMinute: "Min.",
             unitCall: "Aufruf",
         },
         profile: {

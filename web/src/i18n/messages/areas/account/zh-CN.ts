@@ -680,6 +680,7 @@ export const zhCN = {
             scopeCustom: "自定义",
             unitToken: "百万 Token",
             unitSecond: "秒",
+            unitMinute: "分钟",
             unitCall: "次",
         },
         profile: {

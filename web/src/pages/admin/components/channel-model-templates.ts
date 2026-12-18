@@ -1,4 +1,4 @@
-import { defaultModelCapabilityConfig } from "@/lib/model-capabilities";
+import { defaultModelCapabilityConfig, isMediaKitVideoTool } from "@/lib/model-capabilities";
 import { imageHostControls, imageParameterAccepts, initializeImageRatioDefaults, resolveImageParameters, type ImageParameter } from "@/lib/image-parameters";
 import { imageResolutionTiers } from "@/lib/image-size-presets";
 import { normalizeTierResolution } from "@/lib/model-pricing";
@@ -78,11 +78,12 @@ export function applyCapabilityTemplate(id: string, values: ChannelModelFormValu
     };
 }
 
-export type PricingTemplateId = "fixed" | "specification" | "seconds" | "tokens";
+export type PricingTemplateId = "fixed" | "specification" | "seconds" | "minutes" | "tokens";
 export const pricingTemplates = [
     { id: "fixed", name: "统一按次", billingMode: "fixed_request", unit: "每次" },
     { id: "specification", name: "按规格按次", billingMode: "fixed_request", unit: "每次" },
     { id: "seconds", name: "视频 / 音频按秒", billingMode: "per_second", unit: "每秒" },
+    { id: "minutes", name: "MediaKit 视频工具按分钟", billingMode: "per_minute", unit: "每分钟" },
     { id: "tokens", name: "按 Token", billingMode: "token", unit: "每百万 Token" },
 ] as const;
 export const MAX_TEMPLATE_PRICE_TIERS = 48;
@@ -139,6 +140,9 @@ export function pricingDimensions(values: PricingContext): PricingDimension[] {
 
 export function pricingTemplateReason(id: string, values: PricingContext) {
     if (!pricingTemplates.some((item) => item.id === id)) return "请选择定价模板";
+    const videoTool = values.capability === "video" && isMediaKitVideoTool(values.protocol);
+    if (id === "minutes" && !videoTool) return "按分钟模板仅适用于火山 MediaKit 工作台视频工具";
+    if (videoTool && (id === "seconds" || id === "tokens")) return "视频工具仅支持按分钟或按次定价";
     if (id === "seconds" && values.capability !== "video" && values.capability !== "audio") return "按秒模板只适用于视频或音频能力";
     if (id === "tokens" && !modelProtocolSupportsTokenBilling(values.capability, values.protocol)) return "当前能力或协议不支持 Token 计费";
     if (id === "specification" && !pricingDimensions(values).length) return "当前能力没有已开启的可枚举计价维度";

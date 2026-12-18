@@ -244,7 +244,7 @@ export function systemChannelModelChannels(channels: PublicChannelCatalog[]): Mo
                     selector: tier.selector || {},
                     resolution: tier.resolution || "*",
                     videoSeconds: tier.videoSeconds || 0,
-                    billingMode: tier.billingMode as "fixed_request" | "per_second" | "token" | "image_usage",
+                    billingMode: tier.billingMode as import("@/services/api/wallet").ChannelModel["billingMode"],
                     imagePricing: tier.imagePricing,
                     imageTokenPricing: tier.imageTokenPricing,
                     unitPriceMicrocredits: tier.unitPriceMicrocredits || 0,

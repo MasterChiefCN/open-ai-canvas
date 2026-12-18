@@ -23,7 +23,7 @@ import type { ToolSetting, VideoQuote } from "../src/services/api/video-tools";
 
 const baseTool: ToolSetting = {
     home: true,
-    maxSeconds: 30,
+    maxSeconds: 300,
     maxRegions: 5,
     standard: { enabled: true },
     pro: { enabled: true },
@@ -43,7 +43,7 @@ const baseQuote: VideoQuote = {
     height: 1920,
     fps: 24,
     resize: false,
-    billingMode: "per_second",
+    billingMode: "per_minute",
 };
 
 describe("video-processing-helpers", () => {

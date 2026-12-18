@@ -43,6 +43,7 @@ type VideoToolRequest struct {
 type videoToolAdmission struct {
 	request     VideoToolRequest
 	protocol    string
+	durationMs  int64
 	fingerprint string
 	signature   string
 	key         []byte
@@ -55,8 +56,8 @@ func (v *videoToolAdmission) authorize(task *model.Task, order *model.BillingOrd
 	if order != nil {
 		amount = order.AmountMicrocredits
 		mode = order.BillingMode
-		if mode != "per_second" && mode != "fixed_request" {
-			return BadAuthRequest("视频工具仅支持按秒或按次定价")
+		if mode != "per_minute" && mode != "fixed_request" {
+			return BadAuthRequest("视频工具仅支持按分钟或按次定价")
 		}
 	}
 	mac := hmac.New(sha256.New, v.key)
@@ -150,8 +151,9 @@ func (s *Service) RunVideoTool(ctx context.Context, userID string, r VideoToolRe
 		return nil, err
 	}
 	ms := info.VideoDurationMs
-	if ms <= 0 || ms > int64(t.MaxSeconds)*1000 {
-		return nil, BadAuthRequest(fmt.Sprintf("视频时长无效或超过 %d 秒上限", t.MaxSeconds))
+	limit := min(t.MaxSeconds, videoToolMaxSeconds)
+	if ms <= 0 || ms > int64(limit)*1000 {
+		return nil, BadAuthRequest(fmt.Sprintf("视频时长无效或超过 %d 秒上限", limit))
 	}
 	cfg := map[string]any{"channelId": binding.ChannelID, "model": m.ModelKey, "videoSeconds": strconv.FormatInt((ms+999)/1000, 10)}
 	options := map[string]any{}
@@ -199,7 +201,7 @@ func (s *Service) RunVideoTool(ctx context.Context, userID string, r VideoToolRe
 	if err != nil {
 		return nil, err
 	}
-	v := &videoToolAdmission{request: r, protocol: protocol, key: key, fingerprint: creationHash([]any{in, t, resource.ObjectKey, source, info.FPS, cfg, m.ID, m.PriceVersion})}
+	v := &videoToolAdmission{request: r, protocol: protocol, durationMs: ms, key: key, fingerprint: creationHash([]any{in, t, resource.ObjectKey, source, info.FPS, cfg, m.ID, m.PriceVersion})}
 	req := CreateTaskRequest{Type: "canvas_video", Operation: in.Operation, Model: m.ModelKey, Input: input, TraceID: traceID, RequestID: requestID, workbenchKind: WorkbenchKindVideo, videoTool: v}
 	if preview {
 		req.creationPrepare = &creationTaskPreparation{}

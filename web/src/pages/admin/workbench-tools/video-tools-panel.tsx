@@ -1,6 +1,7 @@
 import { App, Button, Checkbox, InputNumber, Select, Switch, Spin } from "antd";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
+import { MEDIAKIT_VIDEO_TOOL_MAX_SECONDS } from "@/lib/model-capabilities";
 import { importVideoModels, loadVideoAdmin, resolutions, saveVideoAdmin, videoTools, type AdminVideoTools, type ToolSetting, type VideoToolOperation } from "@/services/api/video-tools";
 
 export function VideoToolsPanel() {
@@ -71,7 +72,7 @@ export function VideoToolsPanel() {
                         新建系统渠道，填写 <code className="break-all">https://mediakit.cn-beijing.volces.com</code> 和 API Key。选择渠道后导入四个停用的模型。
                     </li>
                     <li>在「渠道与模型」编辑模型的价格档，核对售价后启用。模板只填示例售价，使用批量调价前还需在各档录入实际成本价。</li>
-                    <li>示例按秒计费，擦除 0.20 积分，标准版 720P 至 4K 为 0.15、0.30、0.60、1.20 积分，专业版为 10 倍。帧率超过 30 和 60 fps 时分别为基础档的 2 倍和 4 倍。</li>
+                    <li>示例价按分钟计费，去字幕和去水印均为 12 积分/分钟。标准版 720P 至 4K 依次为 9、18、36、72 积分/分钟，专业版为 10 倍。帧率超过 30 和 60 fps 时分别为基础档的 2 倍和 4 倍。</li>
                     <li>确认功能开放中的视频工作台、积分计费和用户组渠道权限。在下方启用版本后保存。关闭积分计费将按平台设置免费运行。</li>
                 </ol>
                 <div className="flex flex-wrap gap-2">
@@ -129,7 +130,7 @@ export function VideoToolsPanel() {
                         <div className="flex flex-wrap items-center gap-x-6 gap-y-3 text-sm">
                             <label>
                                 最长秒数　
-                                <InputNumber min={1} max={enhance ? 300 : 30} precision={0} value={t.maxSeconds} onChange={(v) => change(op, { maxSeconds: v || 1 })} />
+                                <InputNumber min={1} max={MEDIAKIT_VIDEO_TOOL_MAX_SECONDS} precision={0} value={t.maxSeconds} onChange={(v) => change(op, { maxSeconds: v || 1 })} />
                             </label>
                             {op === "watermark_remove" && (
                                 <label>

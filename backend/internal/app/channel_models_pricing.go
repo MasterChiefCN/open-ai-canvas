@@ -406,7 +406,13 @@ func validateChannelModelTierPricing(capability string, protocol model.ChannelIn
 	} else if input.ImagePricing != nil {
 		return BadAuthRequest("图片用量价格仅用于图片用量计费模式")
 	}
-	if billingMode != "fixed_request" && billingMode != "per_second" && billingMode != "token" && billingMode != imagebilling.Mode {
+	if videoToolOperation(string(protocol)) != "" && capability == "video" {
+		if billingMode != "per_minute" && billingMode != "fixed_request" {
+			return BadAuthRequest("视频工具仅支持按分钟或按次定价")
+		}
+	} else if billingMode == "per_minute" {
+		return BadAuthRequest("按分钟定价仅适用于火山 MediaKit 工作台视频工具")
+	} else if billingMode != "fixed_request" && billingMode != "per_second" && billingMode != "token" && billingMode != imagebilling.Mode {
 		return BadAuthRequest("模型计费方式仅支持按次、按秒、Token 或图片用量")
 	}
 	if billingMode == "per_second" && capability != "video" && capability != "audio" {

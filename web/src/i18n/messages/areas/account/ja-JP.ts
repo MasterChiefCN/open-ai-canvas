@@ -687,6 +687,7 @@ export const jaJP: DeepStringRecord<typeof zhCN> = {
             scopeCustom: "カスタム",
             unitToken: "100 万 Token",
             unitSecond: "秒",
+            unitMinute: "分",
             unitCall: "回",
         },
         profile: {

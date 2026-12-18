@@ -3,7 +3,7 @@ package app
 // 视频处理任务（manifest provider kind=processing，例如火山 MediaKit 画质增强）的服务端规则：
 //   - 以源视频为主体，不要求 prompt；
 //   - 源时长、帧率档和处理参数一律由服务端从资源记录与后台配置重算，不信任客户端；
-//   - 按秒计费时按源时长预扣，结算时改用实际输出时长（与音频一致）。
+//   - 按时长计费时按源时长预扣，结算时改用实际输出时长。
 
 import (
 	"encoding/json"
@@ -277,14 +277,14 @@ func (s *Service) VideoProcessingOutputDurationMs(task model.Task) (int64, bool,
 	return 0, true, errors.New("视频处理结果缺少有效输出时长")
 }
 
-// settleVideoProcessingBilling 处理按秒计费的视频处理订单；非处理任务或非按秒订单返回 handled=false。
+// settleVideoProcessingBilling 按实际成片时长结算视频处理订单，历史订单沿用原计费单位。
 func (s *Service) settleVideoProcessingBilling(task model.Task, providerRequestID string) (bool, error) {
 	if task.BillingOrderID == "" {
 		return false, nil
 	}
 	billing := s.taskBilling()
 	order, err := billing.BillingOrder(task.BillingOrderID)
-	if err != nil || order == nil || order.Capability != "video" || order.BillingMode != "per_second" {
+	if err != nil || order == nil || order.Capability != "video" || (order.BillingMode != "per_second" && order.BillingMode != "per_minute") {
 		return false, err
 	}
 	durationMs, handled, err := s.VideoProcessingOutputDurationMs(task)

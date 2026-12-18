@@ -12,7 +12,9 @@
 | [去水印](https://docs.volcengine.com/docs/intelligent-processing/submit-smart-erase-task-api?lang=zh) | `/api/v1/tools/erase-video-vlm` | `presets=["watermark"]`、`mode=manual`，`regions` 映射到 `erase_hint_rules`，需开通 IMP 授权 |
 | [场景增强](https://docs.volcengine.com/docs/intelligent-processing/enhance-video?lang=zh) | `/api/v1/tools/enhance-video` | `tool_version` 由协议固定为 `standard` 或 `professional`，`scene` 支持 aigc、short_series、ugc、old_film。`resolution` 为 720p、1080p、2k、4k，保持原帧率时省略 `fps` |
 
-区域按旋转校正后的完整画面归一化，包含 top_left_x、top_left_y、bottom_right_x、bottom_right_y。擦除最长 30 秒，超过 2048 长边会生成等比缩放副本。增强最长 300 秒，短边 360–1440，长边不超过 2560。
+区域按旋转校正后的完整画面归一化，包含 top_left_x、top_left_y、bottom_right_x、bottom_right_y。四个首页工具最长均为 300 秒。擦除时长边超过 2048 会生成等比缩放副本。增强要求短边 360–1440，长边不超过 2560。
+
+平台默认按分钟定价，按源视频时长预扣，按成片时长结算。以毫秒折算分钟，例如 90 秒计 1.5 分钟。管理员也可为价格档选择按次计费。
 
 ## 画布生成式画质增强
 
@@ -52,7 +54,7 @@
   "apiVersion": "yingce.plugin/v2",
   "id": "volcengine-mediakit",
   "name": "火山 MediaKit 视频处理工具",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "author": "Volcengine / 影策",
   "description": "火山 MediaKit 视频去字幕、去水印、标准与专业画质增强，保留画布生成式增强。",
   "permissions": [
@@ -279,7 +281,7 @@
             "type": "media[]",
             "required": true,
             "mapping": "video_url",
-            "description": "源视频，最长 30 秒，长边不超过 2048。"
+            "description": "源视频，最长 300 秒，长边不超过 2048。"
           },
           {
             "name": "providerOptions",
@@ -413,7 +415,7 @@
             "type": "media[]",
             "required": true,
             "mapping": "video_url",
-            "description": "源视频，最长 30 秒，长边不超过 2048。"
+            "description": "源视频，最长 300 秒，长边不超过 2048。"
           },
           {
             "name": "providerOptions",

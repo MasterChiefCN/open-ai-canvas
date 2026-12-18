@@ -408,6 +408,13 @@ export default function CreditOperationsPanel({ users, activeOperation, onOperat
                             </div>
                         ) : null}
                     </div>
+                ) : order.billingMode === "per_minute" ? (
+                    <div className="text-xs leading-5">
+                        <div className="font-medium tabular-nums">{order.status === "settled" ? `${formatCredits(order.actualAmountMicrocredits)} 积分` : "—"}</div>
+                        <div className="text-foreground/50">
+                            {order.status === "settled" ? "成片" : "预估"} {(order.quantity / 60_000).toLocaleString("zh-CN", { maximumFractionDigits: 6 })} 分钟
+                        </div>
+                    </div>
                 ) : order.billingMode === "token" ? (
                     <div className="text-xs leading-5">
                         <div className="font-medium tabular-nums">{order.status === "settled" ? `${formatCredits(order.actualAmountMicrocredits)} 积分` : "等待用量结算"}</div>

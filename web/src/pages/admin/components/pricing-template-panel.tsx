@@ -3,6 +3,7 @@ import { Alert, App, Button, Form, Input, Segmented, Switch, type FormInstance }
 import { Select } from "@/components/ui/base/select";
 import { useUserStore } from "@/stores/use-user-store";
 import type { ModelProtocolDefinition } from "@/lib/model-protocols";
+import { isMediaKitVideoTool } from "@/lib/model-capabilities";
 import { priceCurrencyOptions, priceCurrencyUnit } from "@/services/api/user-groups";
 import { AdminModal } from "../ui/overlays";
 import { PriceTierIssue, validateChannelModelPrices, type ChannelModelFormValues } from "./channel-model-editor-form";
@@ -72,7 +73,11 @@ function ScopedPricingTemplates({ form, protocols, disabled, onApplied, scope }:
             setDraft({
                 name: editing?.name || "",
                 template: editing,
-                values: editing ? { ...current, ...templatePricingForModel(editing, current) } : mode === "new" ? { ...current, priceTiers: [{ ...defaultPriceTier(), unitPrice: null, priceConfigured: false, enabled: false }] } : current,
+                values: editing
+                    ? { ...current, ...templatePricingForModel(editing, current) }
+                    : mode === "new"
+                      ? { ...current, priceTiers: [{ ...defaultPriceTier("default", current.protocol), unitPrice: null, priceConfigured: false, enabled: false }] }
+                      : current,
             });
         });
     return (
@@ -239,7 +244,7 @@ function PricingTemplateEditor({
                     <Form.Item name="priceCurrency" label="计价货币">
                         <Segmented options={priceCurrencyOptions} />
                     </Form.Item>
-                    {values.capability === "video" ? (
+                    {values.capability === "video" && !isMediaKitVideoTool(values.protocol) ? (
                         <Form.Item name="referenceVideoBilling" label="参考视频计费" valuePropName="checked">
                             <Switch />
                         </Form.Item>
@@ -270,7 +275,7 @@ function PricingTemplateEditor({
                                     block
                                     type="dashed"
                                     onClick={() => {
-                                        add({ ...defaultPriceTier(values.priceTiers.some((tier) => tier.matchMode === "default") ? "advanced" : "default"), unitPrice: null, priceConfigured: false, enabled: false });
+                                        add({ ...defaultPriceTier(values.priceTiers.some((tier) => tier.matchMode === "default") ? "advanced" : "default", values.protocol), unitPrice: null, priceConfigured: false, enabled: false });
                                         pages.reveal(fields.length);
                                     }}
                                 >
