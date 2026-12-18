@@ -140,8 +140,6 @@ function SettingsHome({ props, theme, onOpen }: { props: AgentSettingsProps; the
                         onChange={props.onModelChange}
                         variant="creation"
                         fullWidth
-                        showSelectedPrice
-                        showOptionPrices
                         placeholder="选择文本模型"
                         className="!border-0 !bg-transparent !shadow-none"
                         popoverClassName="agent-model-picker-popover"

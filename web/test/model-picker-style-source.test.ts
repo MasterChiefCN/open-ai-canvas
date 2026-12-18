@@ -1,42 +1,42 @@
 import { expect, test } from "bun:test";
 
-test("模型行只保留选中高亮，价格使用独立的彩色标签", async () => {
+test("模型选择器移除定价展示与空描述占位，采用紧凑双栏并支持悬停与当前使用指示", async () => {
     const [component, styles, workspace] = await Promise.all([
         Bun.file(new URL("../src/components/model-picker.tsx", import.meta.url)).text(),
         Bun.file(new URL("../src/styles/shared/model-picker.css", import.meta.url)).text(),
         Bun.file(new URL("../src/styles/workspace-product.css", import.meta.url)).text(),
     ]);
-    expect(component).not.toContain("previewedModel");
-    expect(component).not.toContain("onMouseEnter");
-    expect(styles).not.toMatch(/canvas-model-picker-(?:brand|option)(?:\[[^\]]*\])?:hover/);
-    expect(workspace).not.toContain(".canvas-model-picker-brand.is-active");
+    expect(component).not.toContain("ModelPrice");
+    expect(component).not.toContain("quoteModel");
+    expect(component).not.toContain("Coins");
+    expect(component).not.toContain("showSelectedPrice");
+    expect(component).not.toContain("showOptionPrices");
+    expect(component).toContain("canvas-model-picker-current-bar");
+    expect(component).toContain("canvas-model-picker-pane-head");
+    expect(styles).not.toContain(".model-picker-price");
+    expect(styles).not.toContain("#946900");
+    expect(styles).toContain(".canvas-model-picker-brand:hover:not(:disabled)");
+    expect(styles).toContain(".canvas-model-picker-option:hover:not(:disabled)");
     expect(styles).toContain('.canvas-model-picker-brand[aria-pressed="true"]');
     expect(styles).toContain('.canvas-model-picker-option[aria-selected="true"]');
     expect(styles).toContain(".canvas-model-picker-option:focus-visible");
-    const price = styles.match(/\.model-picker-price \{([^}]+)\}/)?.[1] || "";
-    expect(price).toContain("color: var(--model-price-ink)");
-    expect(price).toContain("font-weight: 600");
-    expect(price).not.toContain("background:");
-    expect(styles).toContain(".dark .model-picker-price");
-    const badge = styles.match(/\.canvas-model-picker-option \.model-picker-price \{([^}]+)\}/)?.[1] || "";
-    expect(badge).toContain("border-radius: var(--r-sm)");
-    expect(badge).toContain("background: color-mix");
-    expect(badge).toContain("padding: 2px 4px");
-    expect(price).toContain("--model-price-ink: #946900");
-    expect(component).toContain('<Coins className="model-picker-price-icon" aria-hidden="true" />');
-    expect(styles).toContain("width: min(800px, calc(100vw - 24px))");
+    expect(styles).toContain("width: min(552px, calc(100vw - 24px))");
+    expect(styles).toContain("width: min(384px, calc(100vw - 24px))");
+    const description = styles.match(/\.canvas-model-picker-description\s*\{([^}]+)\}/)?.[1] || "";
+    expect(description).not.toContain("min-height");
+    expect(workspace).not.toContain(".canvas-model-picker-two-pane");
 });
 
 test("每次打开菜单都展开当前选中模型所属目录，无有效选中时显示一级目录", async () => {
     const component = await Bun.file(new URL("../src/components/model-picker.tsx", import.meta.url)).text();
     const opening = component.match(/const setPickerOpen = \(nextOpen: boolean\) => \{([\s\S]*?)\n    \};/)?.[1] || "";
-    expect(opening).toContain("setActiveGroupKey(optionGroups.find((group) => group.models.some((item) => item.models.includes(current)))?.key ?? null)");
+    expect(opening).toContain("setActiveGroupKey(groups.find((group) => group.models.some((item) => item.models.includes(current)))?.key ?? null)");
     expect(opening).not.toContain("setActiveGroupKey(null)");
 });
 
 test("选择模型关闭菜单并将焦点返还触发器，支持通过 Escape 和外部点击关闭", async () => {
     const component = await Bun.file(new URL("../src/components/model-picker.tsx", import.meta.url)).text();
-    const selection = component.match(/onClick=\{\(\) => \{\s*if \(!model\) return;([\s\S]*?)\}\}/)?.[1] || "";
+    const selection = component.match(/const selectModel = \([\s\S]*?\) => \{([\s\S]*?)\n    \};/)?.[1] || "";
     expect(selection).toContain("onChange(model)");
     expect(selection).toContain("setOpen(false)");
     expect(selection).toContain("focus()");

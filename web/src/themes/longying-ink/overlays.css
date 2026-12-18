@@ -253,33 +253,15 @@
     overflow-y: auto;
     overscroll-behavior: contain;
 }
-:root[data-skin="longying-ink"] body.app-user-overlays .canvas-model-picker-brand {
-    min-height: 36px;
-    gap: 8px;
-    padding: 4px 8px;
-}
-:root[data-skin="longying-ink"] body.app-user-overlays .canvas-model-picker-brand-icon {
-    width: 24px;
-    height: 24px;
-}
-:root[data-skin="longying-ink"] body.app-user-overlays .canvas-model-picker-brand-copy {
-    gap: 2px;
-}
-:root[data-skin="longying-ink"] body.app-user-overlays :is(.creation-model-picker-menu, .canvas-model-picker-menu) .canvas-model-picker-option {
-    min-height: 36px;
-    padding: 4px 8px;
-}
 @media (max-width: 639px) {
     :root[data-skin="longying-ink"] body.app-user-overlays .creation-model-picker-popover {
-        max-width: calc(100vw - 24px);
+        box-sizing: border-box;
+        width: 100vw;
+        max-width: 100vw;
+        padding-inline: 12px;
     }
     :root[data-skin="longying-ink"] body.app-user-overlays .creation-model-picker-popover .creation-model-picker-surface {
         max-width: calc(100vw - 24px);
-    }
-    :root[data-skin="longying-ink"] body.app-user-overlays :is(.canvas-model-picker-brand-copy small, .canvas-model-picker-brand-meta) {
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
     }
 }
 :root[data-skin="longying-ink"] body.app-user-overlays .creation-control-popover {
@@ -314,33 +296,6 @@
 }
 :root[data-skin="longying-ink"] body.app-user-overlays .creation-control-popover .creation-control-popover-surface .ant-popover-inner {
     --creation-control-popover-shadow: none;
-}
-:root[data-skin="longying-ink"] body.app-user-overlays .canvas-model-picker-brand {
-    padding-block: 3px;
-}
-:root[data-skin="longying-ink"] body.app-user-overlays .canvas-model-picker-brand-copy {
-    gap: 0;
-}
-:root[data-skin="longying-ink"] body.app-user-overlays .canvas-model-picker-brand-copy strong {
-    line-height: 18px;
-}
-:root[data-skin="longying-ink"] body.app-user-overlays :is(.canvas-model-picker-brand-copy small, .canvas-model-picker-brand-meta) {
-    line-height: 14px;
-}
-@media (max-width: 639px) {
-    :root[data-skin="longying-ink"] body.app-user-overlays .creation-model-picker-popover {
-        box-sizing: border-box;
-        width: 100vw;
-        max-width: 100vw;
-        padding-inline: 12px;
-    }
-    :root[data-skin="longying-ink"] body.app-user-overlays .canvas-model-picker-option-heading {
-        flex-wrap: nowrap;
-    }
-    :root[data-skin="longying-ink"] body.app-user-overlays .canvas-model-picker-option-title {
-        flex: 1 1 auto;
-        min-width: 0;
-    }
 }
 :root[data-skin="longying-ink"] body.app-user-overlays :is(.creation-choice-grid, .creation-duration-choices) button.is-selected {
     --creation-choice-selected-ring: inset 0 0 0 1px var(--ly-ink);

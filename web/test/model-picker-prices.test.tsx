@@ -40,99 +40,77 @@ function fixture() {
 
 const requirements: ModelRequirements = { capability: "video", videoSeconds: "5", options: { vquality: "1080p" } };
 
-test("candidate rows show their configured prices instead of applying the previous model's specifications", () => {
-    const config = fixture();
-    for (const theme of [canvasThemes.light, canvasThemes.dark]) {
-        const markup = renderToStaticMarkup(<ModelLabel config={config} model={config.model} capability="video" theme={theme} creationVariant showConfiguredModelName={false} requirements={requirements} showPrice showDescription />);
-        expect(markup).toContain("0.1-0.2 积分/秒");
-        expect(markup).not.toContain("当前规格无报价");
-    }
-});
-
-test("video Token badges use compact units while retaining exact rates and full pricing descriptions", () => {
-    for (const [rates, expected] of [
-        [[0], "0 /M Token"],
-        [[1], "0.000001 /M Token"],
-        [[21_980_000], "21.98 /M Token"],
-        [[24_750_000, 48_510_000], "24.75-48.51 /M Token"],
-    ] as const) {
+test("model rows and picker trigger never display pricing or empty-price placeholders", () => {
+    for (const mutate of [
+        () => {},
+        (config: ReturnType<typeof fixture>) => {
+            const cost = config.channels[0].modelCosts![0];
+            cost.pricePolicy = "unified";
+            cost.billingMode = "token";
+            cost.outputTokenPriceMicrocredits = 35_240_000;
+        },
+        (config: ReturnType<typeof fixture>) => {
+            config.channels[0].modelCosts![0].logicalPriceTiers = [];
+        },
+    ]) {
         const config = fixture();
-        const cost = config.channels[0].modelCosts![0];
-        cost.billingMode = "token";
-        cost.referenceVideoBilling = true;
-        cost.capabilityConfig = defaultModelCapabilityConfig();
-        cost.capabilityConfig.video!.references.maxVideos = 3;
-        cost.logicalPriceTiers = rates.map((rate) => ({
-            selector: {},
-            resolution: "*",
-            videoSeconds: 0,
-            billingMode: "token",
-            unitPriceMicrocredits: 0,
-            inputTokenPriceMicrocredits: 0,
-            outputTokenPriceMicrocredits: rate,
-            cachedTokenPriceMicrocredits: 0,
-            referenceVideoOutputTokenPriceMicrocredits: 50_000_000,
-        }));
+        mutate(config);
         for (const theme of [canvasThemes.light, canvasThemes.dark]) {
-            const markup = renderToStaticMarkup(<ModelLabel config={config} model={config.model} capability="video" theme={theme} creationVariant showConfiguredModelName={false} showPrice showDescription />);
-            const visibleText = markup.replace(/<[^>]*>/g, "");
-            expect(visibleText).toContain(expected);
-            expect(visibleText).not.toContain("百万视频 Token");
-            expect(visibleText).not.toContain("参考视频另计费");
-            expect(visibleText).not.toContain("参考视频不计费");
-            expect(markup).toContain('title="系统规格价格：');
-            expect(markup).toContain("积分/百万视频 Token");
-            expect(markup).toContain("优先按有效上游用量结算");
+            const row = renderToStaticMarkup(<ModelLabel config={config} model={config.model} capability="video" theme={theme} creationVariant showConfiguredModelName={false} showDescription />);
+            expect(row).not.toContain("model-picker-price");
+            expect(row).not.toContain("积分");
+            expect(row).not.toContain("/M Token");
+            expect(row).not.toContain("未配置");
+            expect(row).not.toContain("当前规格无报价");
+            expect(row).not.toContain("系统规格价格");
         }
+        const trigger = renderToStaticMarkup(<ModelPicker config={config} value={config.model} capability="video" requirements={requirements} onChange={() => {}} />);
+        expect(trigger).not.toContain("model-picker-price");
+        expect(trigger).not.toContain("积分");
+        expect(trigger).not.toContain("当前规格无报价");
     }
 });
 
-test("model rows omit reference video billing labels for paid and free references", () => {
-    for (const billed of [true, false]) {
-        const config = fixture();
-        const cost = config.channels[0].modelCosts![0];
-        cost.referenceVideoBilling = billed;
-        cost.capabilityConfig = defaultModelCapabilityConfig();
-        cost.capabilityConfig.video!.references.maxVideos = 3;
-        for (const tier of cost.logicalPriceTiers!) tier.referenceVideoUnitPriceMicrocredits = billed ? 2_000_000 : 0;
-        const markup = renderToStaticMarkup(<ModelLabel config={config} model={config.model} capability="video" theme={canvasThemes.light} creationVariant showConfiguredModelName={false} showPrice showDescription />);
-        expect(markup).not.toContain("参考视频另计费");
-        expect(markup).not.toContain("参考视频不计费");
-        expect(markup).toContain("0.1-0.2 积分/秒");
-        expect(markup).toContain("视×3");
-    }
-});
-
-test("unified video Token pricing uses the same compact label and full unit explanation", () => {
+test("model rows omit empty description placeholder and hide availability when there is no data", () => {
     const config = fixture();
+    const emptyMarkup = renderToStaticMarkup(<ModelLabel config={config} model={config.model} capability="video" showDescription />);
+    expect(emptyMarkup).not.toContain("canvas-model-picker-description");
+    expect(emptyMarkup).not.toContain("model-picker-availability");
+    expect(emptyMarkup).not.toContain("暂无数据");
+
     const cost = config.channels[0].modelCosts![0];
-    cost.pricePolicy = "unified";
-    cost.billingMode = "token";
-    cost.outputTokenPriceMicrocredits = 35_240_000;
-    const markup = renderToStaticMarkup(<ModelLabel config={config} model={config.model} capability="video" theme={canvasThemes.dark} creationVariant showConfiguredModelName={false} showPrice showDescription />);
-    expect(markup.replace(/<[^>]*>/g, "")).toContain("35.24 /M Token");
-    expect(markup).toContain('title="35.24 积分/百万视频 Token；');
+    cost.description = "镜头运动稳定";
+    cost.availability = { dataState: "ready", rate24h: 0.94, sampleCount24h: 120, recentResults: [true, true, true, true, true, true, true, true, false, true], trend7d: [] };
+    const populatedMarkup = renderToStaticMarkup(<ModelLabel config={config} model={config.model} capability="video" showDescription />);
+    expect(populatedMarkup).toContain("canvas-model-picker-description");
+    expect(populatedMarkup).toContain("镜头运动稳定");
+    expect(populatedMarkup).toContain("model-picker-availability-dot");
+    expect(populatedMarkup).toContain("94%");
+    expect(populatedMarkup).not.toContain("model-picker-availability-track");
 });
 
-test("candidate rows do not disguise missing prices as zero", () => {
+test("trigger omits default 官方渠道 label while preserving full title and custom channel names", () => {
     const config = fixture();
-    config.channels[0].modelCosts![0].logicalPriceTiers = [];
-    const markup = renderToStaticMarkup(<ModelLabel config={config} model={config.model} capability="video" theme={canvasThemes.dark} creationVariant showConfiguredModelName={false} requirements={requirements} showPrice showDescription />);
-    expect(markup).toContain("未配置");
-    expect(markup).not.toContain("0 积分");
+    const customTrigger = renderToStaticMarkup(<ModelPicker config={config} value={config.model} capability="video" onChange={() => {}} />);
+    expect(customTrigger).toContain("MiniMax H3");
+    expect(customTrigger).toContain("多图一致性");
+
+    config.channels[0].modelCosts![0].channelLabel = "官方渠道";
+    const defaultTrigger = renderToStaticMarkup(<ModelPicker config={config} value={config.model} capability="video" onChange={() => {}} />);
+    expect(defaultTrigger).toContain('title="MiniMax H3 · 官方渠道"');
+    expect(defaultTrigger).not.toContain("canvas-model-picker-trigger-secondary");
 });
 
-test("model rows preserve multiple promotional labels and colors without altering prices", () => {
+test("model rows preserve multiple promotional labels and colors", () => {
     const config = fixture();
     config.channels[0].modelCosts![0].tags = [
         { text: "限时特价", color: "purple" },
         { text: "官方1折", color: "gold" },
     ];
     for (const theme of [canvasThemes.light, canvasThemes.dark]) {
-        const markup = renderToStaticMarkup(<ModelLabel config={config} model={config.model} capability="video" theme={theme} creationVariant showConfiguredModelName={false} showPrice showDescription />);
+        const markup = renderToStaticMarkup(<ModelLabel config={config} model={config.model} capability="video" theme={theme} creationVariant showConfiguredModelName={false} showDescription />);
         expect(markup).toContain('data-color="purple">限时特价');
         expect(markup).toContain('data-color="gold">官方1折');
-        expect(markup).toContain("0.1-0.2 积分/秒");
     }
     config.channels[0].modelCosts![0].tags = [];
     const markup = renderToStaticMarkup(<ModelLabel config={config} model={config.model} capability="video" theme={canvasThemes.light} showDescription />);
@@ -147,14 +125,14 @@ test("video capability tag is derived from limits and precedes editable model ta
     Object.assign(cost.capabilityConfig.video!.references, { maxImages: 30, maxVideos: 10, maxAudios: 10 });
     cost.tags = [
         { text: "限时特价", color: "purple" },
-        { text: "按次收费", color: "blue" },
+        { text: "推荐", color: "blue" },
     ];
 
-    const markup = renderToStaticMarkup(<ModelLabel config={config} model={config.model} capability="video" theme={canvasThemes.light} creationVariant showConfiguredModelName={false} showPrice showDescription />);
+    const markup = renderToStaticMarkup(<ModelLabel config={config} model={config.model} capability="video" theme={canvasThemes.light} creationVariant showConfiguredModelName={false} showDescription />);
 
     expect(markup).toContain('data-color="green">图×30 · 视×10 · 音×10');
     expect(markup.indexOf("图×30 · 视×10 · 音×10")).toBeLessThan(markup.indexOf("限时特价"));
-    expect(markup.indexOf("限时特价")).toBeLessThan(markup.indexOf("按次收费"));
+    expect(markup.indexOf("限时特价")).toBeLessThan(markup.indexOf("推荐"));
 });
 
 test("video capability tag omits zero limits while preserving editable model tags", () => {
@@ -162,25 +140,21 @@ test("video capability tag omits zero limits while preserving editable model tag
     const cost = config.channels[0].modelCosts![0];
     cost.capabilityConfig = defaultModelCapabilityConfig();
     Object.assign(cost.capabilityConfig.video!.references, { maxImages: 0, maxVideos: 0, maxAudios: 0 });
-    cost.tags = [{ text: "按次收费", color: "blue" }];
+    cost.tags = [{ text: "推荐", color: "blue" }];
 
-    const markup = renderToStaticMarkup(<ModelLabel config={config} model={config.model} capability="video" theme={canvasThemes.light} creationVariant showConfiguredModelName={false} showPrice showDescription />);
+    const markup = renderToStaticMarkup(<ModelLabel config={config} model={config.model} capability="video" theme={canvasThemes.light} creationVariant showConfiguredModelName={false} showDescription />);
 
     expect(markup).not.toContain("图×");
     expect(markup).not.toContain("视×");
     expect(markup).not.toContain("音×");
-    expect(markup).toContain('data-color="blue">按次收费');
+    expect(markup).toContain('data-color="blue">推荐');
 });
 
-test("the selected model and request estimate still require an exact specification match", () => {
+test("request credit estimate still requires an exact specification match", () => {
     const config = fixture();
-    const render = (value: ModelRequirements) => renderToStaticMarkup(<ModelPicker config={config} value={config.model} capability="video" requirements={value} onChange={() => {}} />);
-    expect(render(requirements)).toContain("当前规格无报价");
     const cost = (value: ModelRequirements) => requestCreditCost({ channelMode: "remote", modelCosts: config.channels[0].modelCosts, model: "h3-multi", capability: "video", config, requirements: value, seconds: "6" });
     expect(cost(requirements)).toBeNull();
     const matching = { ...requirements, videoSeconds: "6", options: { vquality: "720p" } };
-    expect(render(matching)).toContain("0.2 积分/秒");
-    expect(render(matching)).not.toContain("当前规格无报价");
     expect(cost(matching)).toBeCloseTo(1.2);
 });
 
@@ -200,11 +174,11 @@ test("text models show how many images and videos they can read, like video refe
     const cost = config.channels[0].modelCosts![0];
     cost.capabilityConfig = defaultModelCapabilityConfig();
     Object.assign(cost.capabilityConfig.text!.references, { maxImages: 9, maxVideos: 3 });
-    cost.tags = [{ text: "按次收费", color: "blue" }];
-    const markup = renderToStaticMarkup(<ModelLabel config={config} model={config.model} capability="text" theme={canvasThemes.light} creationVariant showConfiguredModelName={false} showPrice showDescription />);
+    cost.tags = [{ text: "推荐", color: "blue" }];
+    const markup = renderToStaticMarkup(<ModelLabel config={config} model={config.model} capability="text" theme={canvasThemes.light} creationVariant showConfiguredModelName={false} showDescription />);
     expect(markup).toContain('data-color="green">图×9 · 视×3');
     expect(markup).not.toContain("音×");
-    expect(markup.indexOf("图×9 · 视×3")).toBeLessThan(markup.indexOf("按次收费"));
+    expect(markup.indexOf("图×9 · 视×3")).toBeLessThan(markup.indexOf("推荐"));
 });
 
 test("text models without video understanding only show the image limit, and none when vision is off", () => {
@@ -212,7 +186,7 @@ test("text models without video understanding only show the image limit, and non
     const cost = config.channels[0].modelCosts![0];
     cost.capabilityConfig = defaultModelCapabilityConfig();
     Object.assign(cost.capabilityConfig.text!.references, { maxImages: 9, maxVideos: 0 });
-    const render = () => renderToStaticMarkup(<ModelLabel config={config} model={config.model} capability="text" theme={canvasThemes.dark} creationVariant showConfiguredModelName={false} showPrice={false} showDescription />);
+    const render = () => renderToStaticMarkup(<ModelLabel config={config} model={config.model} capability="text" theme={canvasThemes.dark} creationVariant showConfiguredModelName={false} showDescription />);
     expect(render()).toContain('data-color="green">图×9<');
     expect(render()).not.toContain("视×");
     Object.assign(cost.capabilityConfig.text!.references, { maxImages: 0, maxVideos: 0 });

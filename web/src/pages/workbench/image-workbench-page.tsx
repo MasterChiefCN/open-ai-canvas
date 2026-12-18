@@ -1892,8 +1892,6 @@ export function WorkbenchPage({ kind, initialDraft, onDraftChange }: { kind: Wor
             variant="creation"
             fullWidth
             className="creation-model-picker wb-model-picker"
-            showSelectedPrice={false}
-            showOptionPrices
             compactLabel
             onChange={changeModel}
             placeholder={`选择${kindLabel}模型`}

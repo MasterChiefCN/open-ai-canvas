@@ -223,7 +223,7 @@ export function CastVoiceField({ projectId, cast, restyle, voiceInstructions, on
                     <Button block size="small" type="dashed" loading={generate.isPending} disabled={busy} onClick={() => generate.mutate()}>
                         根据声线生成并绑定
                     </Button>
-                    <ModelPicker config={aiConfig} value={audioModel} capability="audio" fullWidth showSelectedPrice={false} showOptionPrices={false} placeholder="选择音频模型" onChange={setAudioModel} />
+                    <ModelPicker config={aiConfig} value={audioModel} capability="audio" fullWidth placeholder="选择音频模型" onChange={setAudioModel} />
                 </div>
             )}
             {recorder.error ? <p className="drama-voice-error">{recorder.error}</p> : null}
@@ -307,7 +307,7 @@ export function CastBatchVoiceDialog({ projectId, casts, restyle, onClose, onCha
             }
         >
             <div className="space-y-3">
-                <ModelPicker config={config} value={audioModel} capability="audio" fullWidth showSelectedPrice={false} showOptionPrices={false} placeholder="选择音频模型" onChange={setAudioModel} />
+                <ModelPicker config={config} value={audioModel} capability="audio" fullWidth placeholder="选择音频模型" onChange={setAudioModel} />
                 <div className="flex items-center justify-between text-xs text-[var(--muted-foreground)]">
                     <span>已有声音样本的角色默认跳过，可重新勾选覆盖。</span>
                     <Button type="link" size="small" onClick={() => setSelected(selected.length === candidates.length ? [] : candidates.map((cast) => cast.id))}>

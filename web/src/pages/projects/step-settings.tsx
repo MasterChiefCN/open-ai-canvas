@@ -46,7 +46,7 @@ function tierLabel(tier: string) {
 function OverridePicker({ capability, value, fallback, onChange }: { capability: "text" | "image"; value?: DramaModelChoice; fallback?: DramaModelChoice; onChange: (choice?: DramaModelChoice) => void }) {
     return (
         <div className="drama-step-model">
-            <DramaModelPicker capability={capability} size="sm" showPrice={false} value={value} placeholder={`跟随默认${fallback?.label ? ` · ${fallback.label}` : ""}`} onChange={onChange} />
+            <DramaModelPicker capability={capability} size="sm" value={value} placeholder={`跟随默认${fallback?.label ? ` · ${fallback.label}` : ""}`} onChange={onChange} />
             {value ? (
                 <Button size="small" type="text" onClick={() => onChange(undefined)}>
                     跟随默认

@@ -704,8 +704,6 @@ export function CanvasNodePromptPanel({
                             capability={mode}
                             requirements={resolvedRequirements}
                             onMissingConfig={() => navigateToSettings({ continueCreation: true })}
-                            showSelectedPrice={false}
-                            showOptionPrices={creditsEnabled}
                             variant="creation"
                             showConfiguredModelName
                             videoDraftMode={mode === "video" && Boolean(node.metadata?.videoDraftMode)}

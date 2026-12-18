@@ -2290,11 +2290,15 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
                                     <header>
                                         <span className="ecs-review-index">{String(index + 1).padStart(2, "0")}</span>
                                         <Select size="small" value={image.imageType} options={options(imageTypes)} disabled={Boolean(image.taskId)} onChange={(value) => updateImage(image.id, { imageType: value })} />
-                                        <Select
-                                            size="small"
+                                        <ModelPicker
+                                            config={config}
+                                            capability="image"
                                             value={image.imageModel}
-                                            options={imageModels.map((value) => ({ value, label: modelOptionName(value) }))}
+                                            modelFilter={(value) => imageModels.includes(value)}
                                             disabled={Boolean(image.taskId)}
+                                            compactLabel
+                                            className="ecs-review-model-picker"
+                                            placeholder="选择图片模型"
                                             onChange={(value) => {
                                                 const profile = modelCapabilityConfigFor(config, value).image;
                                                 updateImage(image.id, {
@@ -2607,8 +2611,6 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
                                 fullWidth
                                 variant="creation"
                                 className="creation-model-picker ecs-model-picker"
-                                showSelectedPrice={false}
-                                showOptionPrices
                                 placeholder="选择图片模型"
                                 onMissingConfig={() => message.warning("当前没有可用于本次商品图片的模型")}
                                 onChange={(model) => {

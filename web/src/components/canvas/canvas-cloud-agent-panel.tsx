@@ -3171,8 +3171,6 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
                                                     // 会盖掉图标档对 pill 的收口（图标被裁），也让宽度不可控。
                                                     className="agent-composer-model-trigger !h-8 !min-w-0 !border-0 !shadow-none"
                                                     popoverClassName="agent-model-picker-popover"
-                                                    showSelectedPrice={false}
-                                                    showOptionPrices
                                                     placeholder="选择文本模型"
                                                 />
                                                 <AgentContextRing view={presentAgentContextUsage(contextUsage)} theme={theme} />

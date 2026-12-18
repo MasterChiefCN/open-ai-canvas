@@ -91,7 +91,6 @@ export function CanvasAgentVideoApprovalSettings({ initial, value, theme, disabl
                     requirements={requirements}
                     variant="creation"
                     fullWidth
-                    showOptionPrices
                     placeholder={t("canvasA.approval.modelPlaceholder")}
                     popoverClassName="agent-model-picker-popover"
                 />

@@ -163,7 +163,6 @@ export function EcommerceStageModels({ embedded = false, onSaved }: { embedded?:
                                     capability="text"
                                     value={draft[stage.key].model}
                                     fullWidth
-                                    showSelectedPrice={false}
                                     className="creation-model-picker"
                                     placeholder="选择主模型"
                                     modelDisabledReason={visionReason}
@@ -177,7 +176,6 @@ export function EcommerceStageModels({ embedded = false, onSaved }: { embedded?:
                                     capability="text"
                                     value={draft[stage.key].fallback}
                                     fullWidth
-                                    showSelectedPrice={false}
                                     className="creation-model-picker"
                                     placeholder="备用模型（可选）"
                                     modelDisabledReason={(value) => (value === draft[stage.key].model ? "已是主模型" : visionReason(value))}

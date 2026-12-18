@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
+import "../src/i18n";
 import { ModelDefaultGrid } from "../src/pages/settings/model-default-grid";
 import { createModelChannel, defaultConfig, modelOptionsFromChannels, type AiConfig, type ModelCapability, type ModelChannel } from "../src/stores/use-config-store";
 
@@ -30,6 +31,10 @@ test("default cards show picker second-level model names alongside their product
     }
     expect(options.find((option) => option.includes('title="GPT-4o"'))).toContain('aria-checked="true"');
     expect(options.filter((option) => option.includes('aria-checked="true"'))).toHaveLength(1);
+    for (const card of options) {
+        expect(card).not.toContain("model-default-price");
+        expect(card).not.toContain("0.1");
+    }
 });
 
 test("system variants in the same product retain distinct second-level labels and selection", () => {

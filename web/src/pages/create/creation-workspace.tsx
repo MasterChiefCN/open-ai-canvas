@@ -618,8 +618,6 @@ export function CreationComposer(props: ComposerProps) {
                         requirements={props.modelRequirements}
                         className="creation-model-picker"
                         placeholder={`选择${modeLabels[props.mode]}模型`}
-                        showSelectedPrice={false}
-                        showOptionPrices
                         variant="creation"
                     />
                     {props.mode === "video" || (props.mode === "image" && imageSettingsSupported) ? <GenerationSettingsMenu {...props} /> : null}

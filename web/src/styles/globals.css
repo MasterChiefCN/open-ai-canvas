@@ -7076,8 +7076,7 @@
     .model-default-option.is-selected .model-default-option-icon {
         background: color-mix(in srgb, var(--workspace-surface-strong) 72%, transparent);
     }
-    .model-default-option-scope,
-    .model-default-price {
+    .model-default-option-scope {
         color: color-mix(in srgb, var(--foreground) 48%, transparent);
         font-size: var(--fs-micro);
         font-variant-numeric: tabular-nums;

@@ -36,7 +36,9 @@ describe("creation library button", () => {
         expect(dockSource).not.toContain('aria-label="从本机上传附件"');
         expect(source).toContain("onClick={props.onOpenLibrary}");
         expect(source).toContain("creation-reference-add-button");
-        expect(compactSource(source)).toContain('showSelectedPrice={false} showOptionPrices variant="creation"');
+        expect(compactSource(source)).not.toContain("showSelectedPrice");
+        expect(compactSource(source)).not.toContain("showOptionPrices");
+        expect(compactSource(source)).toContain('variant="creation"');
         expect(source).toContain("creation-submit-cost");
     });
 

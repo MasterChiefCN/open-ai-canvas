@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 
 import { AppModal } from "@/components/ui/product/app-modal";
-import { Select } from "@/components/ui/base/select";
+import { ModelPicker } from "@/components/model-picker";
 import { listVideoProcessingModels } from "@/lib/canvas/canvas-video-processing";
 import { videoDepthQuoteRequest, videoDepthSourceError, type VideoDepthParams } from "@/lib/canvas/canvas-video-depth";
 import { MEDIAKIT_DEPTH_MAX_SOURCE_SECONDS, modelCapabilityConfigFor } from "@/lib/model-capabilities";
 import { modelQuoteDescription } from "@/lib/model-pricing";
 import { quoteModel, type LogicalModelQuote } from "@/services/api/logical-models";
-import { modelDisplayName, type AiConfig } from "@/stores/use-config-store";
+import type { AiConfig } from "@/stores/use-config-store";
 import { useUserStore } from "@/stores/use-user-store";
 import type { CanvasNodeData } from "@/types/canvas";
 
@@ -66,7 +66,12 @@ function DepthEditor({ node, config, onClose, onConfirm }: Props) {
             <p className="mb-4 text-sm text-muted-foreground">逐帧生成相对深度视频，用于动作与运镜参考。确认后创建连接原视频的结果节点，原视频保留。</p>
             <p className="mb-4 text-sm text-muted-foreground">源视频最长 {maxSeconds} 秒，分辨率不超过 2K。输出为 HEVC 视频，部分浏览器可能无法直接播放，可下载使用。</p>
             {node.metadata?.durationMs ? <p className="mb-4 text-sm">源视频：{(node.metadata.durationMs / 1000).toFixed(1)} 秒</p> : null}
-            {models.length > 1 ? <Select aria-label="深度处理模型" className="mb-4 w-full" value={model} onChange={setModel} options={models.map((value) => ({ value, label: modelDisplayName(config, value) }))} /> : null}
+            {models.length > 1 ? (
+                <div className="mb-4">
+                    {/* 不传 capability：filterModelsByCapability 会过滤 video.processing 处理模型，由 modelFilter 精确限定。 */}
+                    <ModelPicker config={config} value={model} onChange={setModel} fullWidth placeholder="深度处理模型" modelFilter={(item) => models.includes(item)} />
+                </div>
+            ) : null}
             {!models.length ? (
                 <p role="alert" className="text-sm text-destructive">
                     管理员尚未配置可用的相对深度模型。

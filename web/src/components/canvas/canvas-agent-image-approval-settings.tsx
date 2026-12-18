@@ -101,7 +101,6 @@ export function CanvasAgentImageApprovalSettings({
                     requirements={requirements}
                     variant="creation"
                     fullWidth
-                    showOptionPrices
                     placeholder={t("canvasA.approval.modelPlaceholder")}
                     popoverClassName="agent-model-picker-popover"
                 />

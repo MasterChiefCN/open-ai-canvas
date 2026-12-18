@@ -152,7 +152,6 @@ export function StudioModelMenu({ projectId, summary, onChanged }: { projectId: 
                                                         placeholder={label}
                                                         size="sm"
                                                         adaptiveTrigger
-                                                        showPrice={false}
                                                         aspectRatio={settings.aspectRatio}
                                                         onChange={(choice) => change(key, choice)}
                                                         popoverClassName="studio-model-options"
@@ -178,7 +177,6 @@ export function StudioModelMenu({ projectId, summary, onChanged }: { projectId: 
                                                             placeholder={`${label}图片模型`}
                                                             size="sm"
                                                             adaptiveTrigger
-                                                            showPrice={false}
                                                             onChange={(choice) => change(key, choice)}
                                                             popoverClassName="studio-model-options"
                                                         />

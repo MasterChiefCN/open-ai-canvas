@@ -731,7 +731,6 @@ function DramaCreateForm({ draft, recommendation }: { draft: DramaDraft; recomme
                                     <DramaModelPicker
                                         capability={capability}
                                         size="sm"
-                                        showPrice={false}
                                         aspectRatio={aspectRatio}
                                         value={resolvedModels?.[capability]}
                                         placeholder={`选择${CAPABILITY_LABEL[capability]}模型`}

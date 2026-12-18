@@ -66,7 +66,6 @@ async function mount(initial = "picker-test::image-a", settings: { config?: type
                 config={settings.live ? storedConfig : settings.config || config}
                 value={value}
                 capability="image"
-                showSelectedPrice={false}
                 onMissingConfig={() => missingConfigurations++}
                 modelFilter={settings.modelFilter}
                 catalogSource={settings.catalogSource}
@@ -121,13 +120,20 @@ test("目录加载失败提供重试而不误跳配置，恢复后可选择模�
     await click("重新加载");
     expect(reloads).toBe(1);
     await click("分组B");
-    await click("线路B");
     expect(changes).toEqual(["picker-test::image-b"]);
 });
 
-test("目录刷新失败保留缓存模型的正常选择", async () => {
+test("目录刷新失败保留缓存模型的正常选择（多渠道保持双栏）", async () => {
+    const multiChannel = createModelChannel({
+        id: "picker-multi",
+        name: "备用测试",
+        scope: "system",
+        models: ["image-a-alt"],
+        modelCosts: [{ model: "image-a-alt", displayName: "分组A", channelLabel: "线路A2", capability: "image", unitPriceMicrocredits: 0, capabilityConfig: defaultModelCapabilityConfig("openai-image", "image-a-alt") }],
+    });
+    const multiConfig = normalizeConfigSnapshot({ config: { ...defaultConfig, channels: [channel, multiChannel], imageModel: "picker-test::image-a" } }).config;
     useModelCatalogStore.setState({ status: "error" });
-    const { changes } = await mount();
+    const { changes } = await mount("picker-test::image-a", { config: multiConfig });
     expect(menu().textContent).toContain("仍可选择已加载模型");
     await act(async () => menu().dispatchEvent(new dom.KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }) as unknown as KeyboardEvent));
     await click("分组B");
@@ -179,14 +185,13 @@ test("模型菜单仅在打开时计算目录，键盘重新打开定位到新�
     expect(otherModelLabelReads).toBe(0);
     await act(async () => trigger.click());
     expect(otherModelLabelReads).toBeGreaterThan(0);
-    expect(button("线路A").getAttribute("aria-selected")).toBe("true");
+    expect(button("分组A").getAttribute("aria-selected")).toBe("true");
     await click("分组B");
-    await click("线路B");
     expect(changes).toEqual(["picker-test::image-b"]);
     expect(document.querySelector(".canvas-model-picker-menu")).toBeNull();
 
     await act(async () => trigger.dispatchEvent(new dom.KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }) as unknown as KeyboardEvent));
-    expect(button("线路B").getAttribute("aria-selected")).toBe("true");
+    expect(button("分组B").getAttribute("aria-selected")).toBe("true");
     await act(async () => menu().dispatchEvent(new dom.KeyboardEvent("keydown", { key: "Escape", bubbles: true }) as unknown as KeyboardEvent));
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
     expect(document.activeElement).toBe(trigger);

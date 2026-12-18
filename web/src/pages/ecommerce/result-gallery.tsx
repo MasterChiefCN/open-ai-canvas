@@ -112,7 +112,6 @@ export function SingleImageEditor({
                     modelFilter={(value) => imageModels.includes(value) && (modelCapabilityConfigFor(config, value).image?.references.maxImages || 0) >= refs.length}
                     requirements={{ input: { textCount: 1, imageCount: refs.length, referenceImageCount: refs.length, videoCount: 0, audioCount: 0, characterCount: 0 } }}
                     fullWidth
-                    showOptionPrices
                     onChange={(value) => {
                         const next = modelCapabilityConfigFor(config, value).image;
                         setEdited({ ...edited, imageModel: value, ratio: next?.size.default || "1:1", resolution: next?.resolution.supported ? next.resolution.default : next?.quality.default || "auto" });

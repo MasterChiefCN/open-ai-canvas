@@ -26,7 +26,6 @@ export function DramaModelPicker({
     aspectRatio,
     requirements,
     size = "md",
-    showPrice = true,
     adaptiveTrigger,
     className,
     popoverClassName,
@@ -39,7 +38,6 @@ export function DramaModelPicker({
     /** 当前剧情段实际生成规格，用于价格档匹配和服务端报价。 */
     requirements?: ModelRequirements;
     size?: "sm" | "md";
-    showPrice?: boolean;
     adaptiveTrigger?: boolean;
     className?: string;
     popoverClassName?: string;
@@ -82,8 +80,6 @@ export function DramaModelPicker({
             variant="creation"
             fullWidth
             adaptiveTrigger={adaptiveTrigger}
-            showSelectedPrice={showPrice}
-            showOptionPrices
             modelDisabledReason={modelDisabledReason}
             className={cn("drama-model-picker", size === "sm" && "is-sm", className)}
             popoverClassName={popoverClassName}

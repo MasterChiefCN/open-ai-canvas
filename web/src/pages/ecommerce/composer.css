@@ -985,6 +985,14 @@
 .ecs-review .ecommerce-plan-list section > header .ant-select {
     min-width: 140px;
 }
+.ecs-review .ecommerce-plan-list section > header .ecs-review-model-picker.canvas-composer-model-picker {
+    height: 24px;
+    min-width: 140px;
+    max-width: 220px;
+    padding: 0 8px;
+    border-radius: var(--r-sm, 6px);
+    font-size: var(--fs-caption);
+}
 .ecs-review-actions {
     display: flex;
     flex-wrap: wrap;
