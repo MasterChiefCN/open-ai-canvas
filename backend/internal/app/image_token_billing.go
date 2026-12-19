@@ -11,10 +11,12 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"yingce/backend/internal/model"
 )
 
 // ImageTokenEstimate describes the conservative pre-authorization token breakdown
-// for OpenAI-compatible image models before upstream returns exact usage.
+// for image models before upstream returns exact usage.
 // It never measures raw base64 reference image bytes as text.
 type ImageTokenEstimate struct {
 	InputImages       int64 `json:"inputImages"`
@@ -103,18 +105,27 @@ func estimateImageTokenUsage(input map[string]any) (*ImageTokenEstimate, error) 
 	imageInput := inputImages * estimatedTokensPerInputImage
 
 	quality := strings.ToLower(option("quality"))
-	perImageOutput := baseImageOutputTokens(quality)
-	scalePercent := imageOutputSizeScalePercent(option("size"), option("imageResolution", "resolution"))
-	perImageOutput = (perImageOutput*scalePercent + 99) / 100
+	resolution := strings.ToLower(option("imageResolution", "resolution"))
+	var perImageOutput int64
+	if stringValue(config["interfaceType"]) == string(model.ChannelInterfaceGeminiImage) {
+		// Match the plugin's imageSize mapping. Aspect ratio does not multiply Gemini tokens.
+		resolution = firstNonEmpty(imageResolutionTier(quality), imageResolutionTier(resolution), resolution)
+		modelKey := firstNonEmpty(stringValue(config["providerModelKey"]), stringValue(config["model"]))
+		perImageOutput = geminiImageOutputTokens(modelKey, resolution)
+	} else {
+		perImageOutput = baseImageOutputTokens(quality)
+		scalePercent := imageOutputSizeScalePercent(option("size"), resolution)
+		perImageOutput = (perImageOutput*scalePercent + 99) / 100
 
-	if strings.EqualFold(option("outputFormat", "output_format"), "gif") {
-		frames := int64(9)
-		if raw := option("frameCount", "frame_count"); raw != "" {
-			if parsed, err := strconv.ParseInt(raw, 10, 64); err == nil && parsed >= 2 && parsed <= 16 {
-				frames = parsed
+		if strings.EqualFold(option("outputFormat", "output_format"), "gif") {
+			frames := int64(9)
+			if raw := option("frameCount", "frame_count"); raw != "" {
+				if parsed, err := strconv.ParseInt(raw, 10, 64); err == nil && parsed >= 2 && parsed <= 16 {
+					frames = parsed
+				}
 			}
+			perImageOutput *= frames
 		}
-		perImageOutput *= frames
 	}
 
 	if perImageOutput > math.MaxInt64/outputImages {

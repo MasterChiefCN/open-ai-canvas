@@ -15,9 +15,9 @@ const completeSale = { ...openAIGptImage26OfficialPricing(), textOutputPrice: 10
 const completeCost = { textInputPrice: 2.5, imageInputPrice: 4, textOutputPrice: 5, imageOutputPrice: 15, cachedTextInputPrice: 0.625, cachedImageInputPrice: 1 };
 
 describe("image token pricing", () => {
-    test("allows token billing only for openai-image among image protocols", () => {
+    test("allows token billing for OpenAI and Gemini image protocols", () => {
         expect(modelProtocolSupportsTokenBilling("image", "openai-image")).toBe(true);
-        expect(modelProtocolSupportsTokenBilling("image", "gemini-image")).toBe(false);
+        expect(modelProtocolSupportsTokenBilling("image", "gemini-image")).toBe(true);
         expect(modelProtocolSupportsTokenBilling("image", "volcengine-ark-image")).toBe(false);
         expect(modelProtocolSupportsTokenBilling("image", "grok-image")).toBe(false);
         expect(modelProtocolSupportsTokenBilling("image", undefined)).toBe(false);
@@ -95,7 +95,8 @@ describe("image token pricing", () => {
             priceTiers: [{ ...defaultPriceTier(), billingMode: "token" as const, imageTokenPricing: completeSale }],
         };
         expect(() => validateChannelModelPrices(base)).not.toThrow();
-        expect(() => validateChannelModelPrices({ ...base, protocol: "gemini-image" })).toThrow();
+        expect(() => validateChannelModelPrices({ ...base, protocol: "gemini-image" })).not.toThrow();
+        expect(() => validateChannelModelPrices({ ...base, protocol: "grok-image" })).toThrow();
         expect(() => validateChannelModelPrices({ ...base, priceTiers: [{ ...defaultPriceTier(), billingMode: "token", imageTokenPricing: emptyImageTokenPricingForm() }] })).toThrow();
         expect(() =>
             validateChannelModelPrices({
@@ -105,10 +106,21 @@ describe("image token pricing", () => {
         ).toThrow();
     });
 
+    test("Gemini token pricing starts blank and requires all four manual prices", () => {
+        const gemini = { capability: "image" as const, protocol: "gemini-image", capabilityConfig: { image: defaultImageCapabilityConfig("gemini-image", "gemini-nano-banana-3") } };
+        expect(pricingTemplateReason("tokens", gemini)).toBe("");
+        const [tier] = buildPricingTemplate("tokens", [], gemini);
+        expect(tier.imageTokenPricing).toEqual(emptyImageTokenPricingForm());
+        expect(() => validateChannelModelPrices({ ...gemini, priceTiers: [tier] })).toThrow();
+        const manual = { ...tier.imageTokenPricing!, textInputPrice: 1, imageInputPrice: 2, textOutputPrice: 0, imageOutputPrice: 4 };
+        const filled = { ...tier, imageTokenPricing: manual };
+        expect(() => validateChannelModelPrices({ ...gemini, priceTiers: [filled] })).not.toThrow();
+        expect(priceTierPayloadFromForm("image", filled, "custom-name").imageTokenPricing).toEqual(imageTokenPricingPayload(manual));
+    });
+
     test("pricing templates support openai-image tokens and deep-clone snapshots", () => {
         const capabilityConfig = { image: defaultImageCapabilityConfig("openai-image", "gpt-image-2.6-sunburst") };
         expect(pricingTemplateReason("tokens", { capability: "image", protocol: "openai-image", capabilityConfig })).toBe("");
-        expect(pricingTemplateReason("tokens", { capability: "image", protocol: "gemini-image", capabilityConfig })).not.toBe("");
         const built = buildPricingTemplate("tokens", [], { capability: "image", protocol: "openai-image", capabilityConfig });
         expect(built[0].billingMode).toBe("token");
         expect(built[0].imageTokenPricing).toEqual(emptyImageTokenPricingForm());

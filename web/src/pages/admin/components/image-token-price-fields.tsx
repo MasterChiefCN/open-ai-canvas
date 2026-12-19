@@ -2,7 +2,8 @@ import { Button, Form, InputNumber, type FormInstance } from "antd";
 import type { ChannelModelFormValues } from "./channel-model-editor-form";
 import { openAIGptImage26OfficialPricing } from "@/lib/image-token-pricing";
 
-export function ImageTokenPriceFields({ index, form, unit, cost = false }: { index: number; form: FormInstance<ChannelModelFormValues>; unit: string; cost?: boolean }) {
+export function ImageTokenPriceFields({ index, form, unit, protocol, cost = false }: { index: number; form: FormInstance<ChannelModelFormValues>; unit: string; protocol?: string; cost?: boolean }) {
+    const gemini = protocol === "gemini-image";
     const key = cost ? "costImageTokenPricing" : "imageTokenPricing";
     const gridClass = cost ? "admin-price-tier-cost-grid admin-price-tier-cost-token-grid" : "admin-price-tier-token-grid";
     return (
@@ -15,7 +16,7 @@ export function ImageTokenPriceFields({ index, form, unit, cost = false }: { ind
                     className="mb-0"
                     name={[index, key, "imageInputPrice"]}
                     label={`图片输入 ${unit} / 百万 Token`}
-                    tooltip="参考图、编辑源图与蒙版等输入图片消耗的 Token（input_tokens_details.image_tokens）。"
+                    tooltip={gemini ? "参考图等输入图片消耗的 Token。" : "参考图、编辑源图与蒙版等输入图片消耗的 Token（input_tokens_details.image_tokens）。"}
                     rules={[{ required: true, message: "请输入图片输入单价，免费请填 0" }]}
                 >
                     <InputNumber className="w-full" min={0} max={1_000_000} precision={6} step={0.1} />
@@ -23,8 +24,8 @@ export function ImageTokenPriceFields({ index, form, unit, cost = false }: { ind
                 <Form.Item
                     className="mb-0"
                     name={[index, key, "textOutputPrice"]}
-                    label={`文本输出 ${unit} / 百万 Token`}
-                    tooltip="模型输出的辅助或规划文本 Token（output_tokens_details.text_tokens）。历史 gpt-image-1.5 为 10 USD / 百万；不单独计费请填 0。"
+                    label={`文本输出${gemini ? "（含思考）" : ""} ${unit} / 百万 Token`}
+                    tooltip={gemini ? "回复文本和思考 Token 共用此单价。" : "模型输出的辅助或规划文本 Token（output_tokens_details.text_tokens）。历史 gpt-image-1.5 为 10 USD / 百万；不单独计费请填 0。"}
                     rules={[{ required: true, message: "请输入文本输出单价，免费请填 0" }]}
                 >
                     <InputNumber className="w-full" min={0} max={1_000_000} precision={6} step={0.1} />
@@ -33,31 +34,40 @@ export function ImageTokenPriceFields({ index, form, unit, cost = false }: { ind
                     className="mb-0"
                     name={[index, key, "imageOutputPrice"]}
                     label={`图片输出 ${unit} / 百万 Token`}
-                    tooltip="生成图片消耗的 Token（output_tokens_details.image_tokens）；未返回 output_tokens_details 时按总 output_tokens 计费。"
+                    tooltip={gemini ? "按 Gemini 返回的图片输出 Token 明细计费。" : "生成图片消耗的 Token（output_tokens_details.image_tokens）；未返回 output_tokens_details 时按总 output_tokens 计费。"}
                     rules={[{ required: true, message: "请输入图片输出单价，免费请填 0" }]}
                 >
                     <InputNumber className="w-full" min={0} max={1_000_000} precision={6} step={0.1} />
                 </Form.Item>
-                <Form.Item
-                    className="mb-0"
-                    name={[index, key, "cachedTextInputPrice"]}
-                    label={`缓存文本输入 ${unit} / 百万（可选）`}
-                    tooltip="OpenAI 独立 Images API 不适用缓存折扣，仅 Responses API 或返回缓存明细的网关会触发。留空或填 0 表示 0。"
-                    initialValue={0}
-                >
-                    <InputNumber className="w-full" min={0} max={1_000_000} precision={6} step={0.1} placeholder="0" />
-                </Form.Item>
-                <Form.Item
-                    className="mb-0"
-                    name={[index, key, "cachedImageInputPrice"]}
-                    label={`缓存图片输入 ${unit} / 百万（可选）`}
-                    tooltip="OpenAI 独立 Images API 不适用缓存折扣，仅 Responses API 或返回缓存明细的网关会触发。留空或填 0 表示 0。"
-                    initialValue={0}
-                >
-                    <InputNumber className="w-full" min={0} max={1_000_000} precision={6} step={0.1} placeholder="0" />
-                </Form.Item>
+                {!gemini && (
+                    <>
+                        <Form.Item
+                            className="mb-0"
+                            name={[index, key, "cachedTextInputPrice"]}
+                            label={`缓存文本输入 ${unit} / 百万（可选）`}
+                            tooltip="OpenAI 独立 Images API 不适用缓存折扣，仅 Responses API 或返回缓存明细的网关会触发。留空或填 0 表示 0。"
+                            initialValue={0}
+                        >
+                            <InputNumber className="w-full" min={0} max={1_000_000} precision={6} step={0.1} placeholder="0" />
+                        </Form.Item>
+                        <Form.Item
+                            className="mb-0"
+                            name={[index, key, "cachedImageInputPrice"]}
+                            label={`缓存图片输入 ${unit} / 百万（可选）`}
+                            tooltip="OpenAI 独立 Images API 不适用缓存折扣，仅 Responses API 或返回缓存明细的网关会触发。留空或填 0 表示 0。"
+                            initialValue={0}
+                        >
+                            <InputNumber className="w-full" min={0} max={1_000_000} precision={6} step={0.1} placeholder="0" />
+                        </Form.Item>
+                    </>
+                )}
             </div>
-            {!cost ? (
+            {!cost && gemini ? (
+                <div className="admin-price-tier-helper col-span-full" role="note">
+                    <strong>Google Gemini 图片 Token 计费</strong>
+                    <span>提交时预留积分，完成后按上游返回的实际用量多退少补。无法核实用量时进入待核对。</span>
+                </div>
+            ) : !cost ? (
                 <div className="admin-price-tier-helper col-span-full" role="note">
                     <strong>OpenAI 图片 Token 计费</strong>
                     <span>

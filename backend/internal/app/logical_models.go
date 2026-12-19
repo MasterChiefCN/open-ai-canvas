@@ -585,7 +585,7 @@ func (s *Service) logicalModelBundle(actor *model.User, id string, req LogicalMo
 	}
 	if pricePolicy == "unified" && billingMode == "token" {
 		if !supportsLogicalModelTokenBilling(capability, enabledRouteProtocols) {
-			return nil, nil, nil, false, BadAuthRequest("Token 计费仅支持文本、视频和 OpenAI Images 图片前台模型")
+			return nil, nil, nil, false, BadAuthRequest("Token 计费仅支持文本、视频和使用 OpenAI Images 或 Google Gemini Image 的图片前台模型")
 		}
 	}
 	if capability == "image" && len(structuralRouteSpecs) > 0 {

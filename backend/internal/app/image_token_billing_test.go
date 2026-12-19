@@ -31,8 +31,16 @@ func TestImageTokenBillingProtocolAllowlistAndValidation(t *testing.T) {
 	if !ValidatePriceTierPrice(&tier, "image", model.ChannelInterfaceOpenAIImage) {
 		t.Fatal("openai-image token tier should be valid")
 	}
+	if !ValidatePriceTierPrice(&tier, "image", model.ChannelInterfaceGeminiImage) || !supportsLogicalModelTokenBilling("image", []model.ChannelInterfaceType{model.ChannelInterfaceGeminiImage, model.ChannelInterfaceOpenAIImage}) {
+		t.Fatal("Gemini image Token prices should be available on channel and logical models")
+	}
+	if err := validateChannelModelTierPricing("image", model.ChannelInterfaceGeminiImage, "token", ChannelModelPriceTierRequest{ImageTokenPricing: pricing}); err != nil {
+		t.Fatal(err)
+	}
+	if validateChannelModelTierPricing("image", model.ChannelInterfaceGeminiImage, "token", ChannelModelPriceTierRequest{}) == nil {
+		t.Fatal("missing Gemini image prices accepted")
+	}
 	for _, disallowed := range []model.ChannelInterfaceType{
-		model.ChannelInterfaceGeminiImage,
 		model.ChannelInterfaceVolcengineArkImage,
 		model.ChannelInterfaceGrokImage,
 	} {

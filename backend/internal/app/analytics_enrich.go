@@ -108,15 +108,25 @@ func (s *Service) enrichAPICallLogPayload(log *model.ApiCallLog, payload map[str
 	if message, ok := payload["message"].(map[string]any); ok && usage == nil {
 		usage, _ = message["usage"].(map[string]any)
 	}
+	metadata, hasMetadata := payload["usageMetadata"]
+	geminiImage := log.Capability == "image" && (log.ProtocolProviderID == string(model.ChannelInterfaceGeminiImage) ||
+		(log.ProtocolProviderID == "" && (hasMetadata || log.APIFormat == "gemini")))
 	if log.Capability == "video" {
 		log.InputTokens, log.CachedTokens, log.CacheWriteTokens = 0, 0, 0
 		log.OutputTokens, log.UsageAvailable = videoCompletionTokens(payload, arkVideo)
+	} else if geminiImage {
+		// Gemini bills candidate text, thought and image tokens separately from input.
+		// Do not let a relay's generic usage overwrite missing or invalid Gemini details.
+		if hasMetadata {
+			gemini, _ := metadata.(map[string]any)
+			applyGeminiImageTokenUsage(log, gemini)
+		}
 	} else if log.Capability == "image" && usage != nil {
 		applyImageTokenUsage(log, usage)
 	} else if usage != nil {
 		applyTextTokenUsage(log, usage)
 	}
-	if usageMetadata, ok := payload["usageMetadata"].(map[string]any); ok && log.Capability != "video" {
+	if usageMetadata, ok := metadata.(map[string]any); ok && log.Capability != "video" && !geminiImage {
 		inputTokens, inputAvailable := firstInt64Value(usageMetadata, "promptTokenCount")
 		outputTokens, outputAvailable := firstInt64Value(usageMetadata, "candidatesTokenCount")
 		if inputAvailable {

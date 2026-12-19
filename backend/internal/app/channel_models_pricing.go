@@ -101,7 +101,7 @@ func (s *Service) syncLogicalModelsFromChannelModel(actor *model.User, channelMo
 func supportsTokenBilling(capability string, protocol model.ChannelInterfaceType) bool {
 	return capability == "text" || capability == "video" ||
 		(capability == "audio" && protocol == model.ChannelInterfaceEvoLinkQwenAudioTTS) ||
-		(capability == "image" && protocol == model.ChannelInterfaceOpenAIImage)
+		(capability == "image" && (protocol == model.ChannelInterfaceOpenAIImage || protocol == model.ChannelInterfaceGeminiImage))
 }
 
 func (s *Service) normalizeChannelModelPriceTiers(req ChannelModelRequest, capability string, protocol model.ChannelInterfaceType, fallbackProviderModelKey string) ([]model.ChannelModelPriceTier, error) {
@@ -419,7 +419,7 @@ func validateChannelModelTierPricing(capability string, protocol model.ChannelIn
 		return BadAuthRequest("只有视频或音频模型可以按秒计费")
 	}
 	if billingMode == "token" && !supportsTokenBilling(capability, protocol) {
-		return BadAuthRequest("Token 计费仅支持文本、视频、OpenAI Images 图片和 EvoLink Qwen TTS 音频模型")
+		return BadAuthRequest("Token 计费仅支持文本、视频、OpenAI Images 或 Google Gemini Image 图片和 EvoLink Qwen TTS 音频模型")
 	}
 	if billingMode == "token" && capability == "image" {
 		if err := imagebilling.ValidateTokenPricing(input.ImageTokenPricing); err != nil {

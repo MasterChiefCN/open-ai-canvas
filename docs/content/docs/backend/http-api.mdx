@@ -128,7 +128,9 @@ description: 信封、错误码与 OpenAPI
 
 `openai-image` 协议的图片模型另支持 `billingMode=token` 与 `imageTokenPricing={textInputPriceMicrocredits,imageInputPriceMicrocredits,textOutputPriceMicrocredits,imageOutputPriceMicrocredits,cachedTextInputPriceMicrocredits,cachedImageInputPriceMicrocredits}`（单位为每百万 Token）。核心四项必填且拒绝 `null`；缓存输入两项可选（默认 0，拒绝 `null`），因为 OpenAI 独立 Images API（`/v1/images/generations`、`/v1/images/edits`）不适用缓存折扣，仅 Responses API 或返回缓存明细的网关会触发。独立成本规则为 `costPricing.imageTokenPricing`；标量按成本批量加价接口不处理图片 Token 档。
 
-`POST /model-catalog/quote` 与逻辑模型报价沿用 `intent` 合同，图片拆分选项包含 `layerDecomposition`、`maxImages`。图片用量报价增加 `imageUsage={inputImages,maxOutputImages}`，`amountMicrocredits` 为预留上限，`estimated=true`。图片 Token 报价增加 `imageTokenEstimate={inputImages,outputImages,textInputTokens,imageInputTokens,textOutputTokens,imageOutputTokens,totalTokens}`，为基于提示词、参考图张数、画质/尺寸与数量的保守预估（不计入 base64 原始字节），完成后按上游真实 `usage` 明细多退少补；缺失用量或明细冲突时进入待核对。订单返回实际 `imageUsage` 或 `imageTokenUsage`；内部成本快照不进入用户响应。详见[图片用量计费](/docs/backend/image-usage-billing)。
+`gemini-image` 同样支持 `billingMode=token`。管理员填写 `imageTokenPricing` 的四项核心单价，可另填 `costPricing.imageTokenPricing`。后端按 `usageMetadata.promptTokensDetails` 和 `candidatesTokensDetails` 区分文本与图片，将 `thoughtsTokenCount` 计入文本输出一次。缺少输入明细时，纯文本输入或两种输入同价可按输入总量结算。缺少图片输出明细、总量冲突或出现未支持的用量类型时转待核对。
+
+`POST /model-catalog/quote` 与逻辑模型报价沿用 `intent` 合同，图片拆分选项包含 `layerDecomposition`、`maxImages`。图片用量报价增加 `imageUsage={inputImages,maxOutputImages}`，`amountMicrocredits` 为预留上限，`estimated=true`。图片 Token 报价增加 `imageTokenEstimate={inputImages,outputImages,textInputTokens,imageInputTokens,textOutputTokens,imageOutputTokens,totalTokens}`，按模型、提示词、参考图张数、画质或分辨率与数量预估（不计入 base64 原始字节），完成后按上游真实用量明细多退少补。缺失用量或明细冲突时进入待核对。订单返回实际 `imageUsage` 或 `imageTokenUsage`，内部成本快照不进入用户响应。详见[图片用量计费](/docs/backend/image-usage-billing)。
 
 ## 短信认证与密码找回
 

@@ -49,7 +49,7 @@ func (p *ImageTokenPricing) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
-// ImageTokenUsage captures modality-level token counts from OpenAI-compatible image responses.
+// ImageTokenUsage captures image generation usage. Gemini text output includes thinking tokens.
 // CachedTextInputTokens and CachedImageInputTokens are subsets of TextInputTokens and ImageInputTokens.
 // CachedTokensUnassigned is populated only when upstream returned a flat cached_tokens value alongside
 // both text and image inputs without modality breakdown.

@@ -892,10 +892,10 @@ func (s *Service) ReserveProxyBilling(userID string, channelID string, modelKey 
 }
 
 func (s *Service) ReserveProxyBillingWithBody(userID string, channelID string, modelKey string, capability string, scene string, idempotencyKey string, quantity int64, requestBody []byte) (*model.BillingOrder, error) {
-	return s.ReserveProxyBillingWithContentType(userID, channelID, modelKey, capability, scene, idempotencyKey, quantity, "", requestBody)
+	return s.ReserveProxyBillingWithContentType(userID, channelID, modelKey, capability, scene, idempotencyKey, quantity, "", requestBody, "")
 }
 
-func (s *Service) ReserveProxyBillingWithContentType(userID string, channelID string, modelKey string, capability string, scene string, idempotencyKey string, quantity int64, contentType string, requestBody []byte) (*model.BillingOrder, error) {
+func (s *Service) ReserveProxyBillingWithContentType(userID string, channelID string, modelKey string, capability string, scene string, idempotencyKey string, quantity int64, contentType string, requestBody []byte, protocol model.ChannelInterfaceType) (*model.BillingOrder, error) {
 	enabled, err := s.FeatureEnabled(FeatureCredits)
 	if err != nil {
 		return nil, err
@@ -908,7 +908,13 @@ func (s *Service) ReserveProxyBillingWithContentType(userID string, channelID st
 	}
 	var intents []ModelRequestIntent
 	var estimate tokenBillingEstimate
-	if capability == "image" {
+	if capability == "image" && protocol == model.ChannelInterfaceGeminiImage {
+		intent, imgEstimate, parseErr := geminiImageProxyRequest(modelKey, requestBody)
+		if parseErr != nil {
+			return nil, parseErr
+		}
+		intents, estimate = append(intents, intent), imgEstimate
+	} else if capability == "image" {
 		intent, hasIntent, imgEstimate, parseErr := imageProxyRequest(contentType, requestBody)
 		if parseErr != nil {
 			return nil, parseErr
@@ -1013,7 +1019,7 @@ func (s *Service) newBillingOrderWithPriceTierAt(pricedAt time.Time, userID stri
 			return nil, tokenEstimate.Err
 		}
 		if !supportsTokenBilling(item.Capability, item.Protocol) || item.Capability != capability {
-			return nil, BadAuthRequest("Token 计费仅支持文本、视频、OpenAI Images 图片和 EvoLink Qwen TTS 音频生成")
+			return nil, BadAuthRequest("Token 计费仅支持文本、视频、OpenAI Images 或 Google Gemini Image 图片和 EvoLink Qwen TTS 音频生成")
 		}
 		if capability == "text" && (tokenEstimate.InputTokens <= 0 || tokenEstimate.OutputTokens <= 0) {
 			return nil, BadAuthRequest("无法估算文本 Token 用量")

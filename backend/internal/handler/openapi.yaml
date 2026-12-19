@@ -6884,7 +6884,7 @@ components:
                         type: array
                         minItems: 1
                         maxItems: 48
-                        description: 完整替换价格档；与模型编辑的 ChannelModelPriceTierRequest 相同。每档必填 billingMode、priceConfigured、enabled，以及对应计费模式的全部金额字段；缺失金额不能视为免费，所有字段拒绝 null。支持 selector、resolution、videoSeconds、providerModelKey、costPricing、Token 规则、参考视频价、image_usage 的 imagePricing，以及图片模型（openai-image）token 计费的 imageTokenPricing。
+                        description: 完整替换价格档，与模型编辑的 ChannelModelPriceTierRequest 相同。每档必填 billingMode、priceConfigured、enabled，以及对应计费模式的全部金额字段。缺失金额不能视为免费，所有字段拒绝 null。支持 selector、resolution、videoSeconds、providerModelKey、costPricing、Token 规则、参考视频价、image_usage 的 imagePricing，以及图片模型（openai-image、gemini-image）token 计费的 imageTokenPricing。
                         items:
                           type: object
                           required: [billingMode, priceConfigured, enabled]
@@ -7216,7 +7216,7 @@ components:
               unitPriceMicrocredits: {type: integer, format: int64, minimum: 0}
     ImageTokenPricing:
       type: object
-      description: 图片模型（openai-image）按每百万 Token 配置的分模态单价；核心四项必填，缓存输入两项可选（默认 0，拒绝 null）。
+      description: 图片模型（openai-image、gemini-image）按每百万 Token 配置的分项单价。文本和图片的输入、输出四项必填。Gemini 的思考用量计入文本输出。OpenAI 的两项缓存输入单价可选（默认 0，拒绝 null）。
       required:
         [
           textInputPriceMicrocredits,

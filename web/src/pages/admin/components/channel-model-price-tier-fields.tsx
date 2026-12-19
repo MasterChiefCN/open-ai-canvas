@@ -209,7 +209,7 @@ export function PriceTierFields({
                                 <ImageUsagePriceFields index={index} form={form} unit={priceUnit} />
                             ) : billingMode === "token" ? (
                                 isImage ? (
-                                    <ImageTokenPriceFields index={index} form={form} unit={priceUnit} />
+                                    <ImageTokenPriceFields index={index} form={form} unit={priceUnit} protocol={protocol} />
                                 ) : isVideo ? (
                                     <Form.Item className="admin-price-tier-unit-price mb-0" name={[index, "outputTokenPrice"]} label={`${priceUnit} / 百万视频 Token`} rules={[{ required: requirePrice, message: "请输入视频 Token 价格" }]}>
                                         <InputNumber className="w-full" min={0} max={1_000_000} precision={6} step={0.1} />
@@ -269,7 +269,7 @@ export function PriceTierFields({
                                 </span>
                             </div>
                         ) : null}
-                        <CreditCostFields index={index} form={form} billingMode={billingMode} isVideo={isVideo} isImage={isImage} referenceVideoBilling={referenceVideoBilling} />
+                        <CreditCostFields index={index} form={form} billingMode={billingMode} isVideo={isVideo} isImage={isImage} protocol={protocol} referenceVideoBilling={referenceVideoBilling} />
                     </section>
                 </div>
                 {staleTierUpstream ? (

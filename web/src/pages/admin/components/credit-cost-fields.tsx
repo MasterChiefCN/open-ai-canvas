@@ -9,6 +9,7 @@ export function CreditCostFields({
     billingMode,
     isVideo,
     isImage = false,
+    protocol,
     referenceVideoBilling = false,
 }: {
     index: number;
@@ -16,6 +17,7 @@ export function CreditCostFields({
     billingMode: string;
     isVideo: boolean;
     isImage?: boolean;
+    protocol?: string;
     /** 视频模型开启参考视频计费时，按秒档和视频 Token 档另填一套带参考视频的成本价；按次档不需要。 */
     referenceVideoBilling?: boolean;
 }) {
@@ -49,7 +51,7 @@ export function CreditCostFields({
             {configured && billingMode === "image_usage" ? (
                 <ImageUsagePriceFields index={index} form={form} unit="积分" cost />
             ) : configured && billingMode === "token" && isImage ? (
-                <ImageTokenPriceFields index={index} form={form} unit="积分" cost />
+                <ImageTokenPriceFields index={index} form={form} unit="积分" protocol={protocol} cost />
             ) : configured ? (
                 <div className={billingMode === "token" && !isVideo ? "admin-price-tier-cost-grid admin-price-tier-cost-token-grid" : "admin-price-tier-cost-grid"}>
                     {fields.map(([field, label]) => (

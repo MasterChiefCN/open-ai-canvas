@@ -173,8 +173,11 @@ func (s *Service) QuoteLogicalModel(userID string, logicalModelID string, intent
 	if routed.PriceTier != nil {
 		providerModelKey = firstNonEmpty(routed.PriceTier.ProviderModelKey, providerModelKey)
 	}
-	input["config"].(map[string]any)["providerModelKey"] = providerModelKey
-	config, _ := input["config"].(map[string]any)
+	config := input["config"].(map[string]any)
+	config["providerModelKey"] = providerModelKey
+	if capability == "image" {
+		config["interfaceType"] = string(routed.ChannelModel.Protocol)
+	}
 	quantity := requestedBillingQuantity(capability, config)
 	if capability != "video" && capability != "audio" {
 		quantity = 1
