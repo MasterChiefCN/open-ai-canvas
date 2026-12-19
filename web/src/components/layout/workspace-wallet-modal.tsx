@@ -504,9 +504,9 @@ export function WorkspaceWalletModal({
                                                 <span>
                                                     {hasRestrictedCredits && account
                                                         ? [
-                                                              t("account.wallet.generalCredits", { amount: formatCredits(account.availableMicrocredits, 6) }),
-                                                              (account.imageAvailableMicrocredits || 0) > 0 ? t("account.wallet.imageCredits", { amount: formatCredits(account.imageAvailableMicrocredits || 0, 6) }) : null,
-                                                              (account.videoAvailableMicrocredits || 0) > 0 ? t("account.wallet.videoCredits", { amount: formatCredits(account.videoAvailableMicrocredits || 0, 6) }) : null,
+                                                              t("account.wallet.generalCredits", { amount: formatCredits(account.availableMicrocredits, 2) }),
+                                                              (account.imageAvailableMicrocredits || 0) > 0 ? t("account.wallet.imageCredits", { amount: formatCredits(account.imageAvailableMicrocredits || 0, 2) }) : null,
+                                                              (account.videoAvailableMicrocredits || 0) > 0 ? t("account.wallet.videoCredits", { amount: formatCredits(account.videoAvailableMicrocredits || 0, 2) }) : null,
                                                           ]
                                                               .filter(Boolean)
                                                               .join(" · ")

@@ -582,7 +582,7 @@ function VideoWorkspace({ operation, tool, userId }: { operation: VideoToolOpera
                                 预计预扣 <strong>{formatCredits(q.maxChargeMicrocredits)}</strong> 积分
                             </p>
                             <p className="mt-2 text-xs text-muted-foreground">
-                                {q.billingMode ? `可用积分 ${formatCredits(q.balanceMicrocredits)}` : "平台未启用积分计费"}
+                                {q.billingMode ? `可用积分 ${formatCredits(q.balanceMicrocredits, 2)}` : "平台未启用积分计费"}
                                 {q.billingMode && q.balanceMicrocredits < q.maxChargeMicrocredits ? " · 余额不足" : ""}
                             </p>
                         </div>

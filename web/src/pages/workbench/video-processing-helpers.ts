@@ -72,9 +72,9 @@ export function sceneLabel(scene?: string) {
     return ENHANCE_SCENES.find((item) => item.value === scene)?.label || scene || "AIGC";
 }
 
-export function formatCredits(microcredits: number) {
+export function formatCredits(microcredits: number, maximumFractionDigits = 6) {
     if (!Number.isFinite(microcredits) || microcredits <= 0) return "0.00";
-    return (microcredits / 1e6).toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 6 });
+    return (microcredits / 1e6).toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits });
 }
 
 export function formatFileSize(bytes: number) {

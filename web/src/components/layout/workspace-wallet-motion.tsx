@@ -33,7 +33,7 @@ export function AnimatedCreditNumber({ value }: { value: number | null }) {
     }, [reduced, value]);
 
     if (value === null) return <>--</>;
-    return <>{formatCredits(display, 6)}</>;
+    return <>{formatCredits(display, 2)}</>;
 }
 
 export function AnimatedAmount({ amountFen, currency }: { amountFen: number; currency: string }) {

@@ -59,7 +59,7 @@ function SpaceRows({ spaces, personalBalance, filter = "", activeId, onChoose }:
                             {space.availableMicrocredits !== undefined ? (
                                 <span className="space-directory-amount">
                                     <strong>
-                                        {teamCredits(space.availableMicrocredits)} <small>积分</small>
+                                        {teamCredits(space.availableMicrocredits, 2)} <small>积分</small>
                                     </strong>
                                     {space.poolAvailableMicrocredits !== undefined ? <small>公共待分配 {teamCredits(space.poolAvailableMicrocredits)}</small> : null}
                                 </span>
