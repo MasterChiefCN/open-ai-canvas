@@ -71,8 +71,8 @@ func TestReferralBindAndCommissionIsIdempotent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(invitees.Invitees) != 1 || invitees.Invitees[0].Name != "新**" {
-		t.Fatalf("invitee name must be masked: %#v", invitees.Invitees)
+	if len(invitees.Invitees) != 1 || invitees.Invitees[0].Name != "新**" || !invitees.Invitees[0].Paid || invitees.Invitees[0].CommissionCount != 1 {
+		t.Fatalf("invitee must be masked with aggregated paid state: %#v", invitees.Invitees)
 	}
 	var ledger model.CreditLedgerEntry
 	if err := db.First(&ledger, "user_id = ? AND type = ?", inviter.ID, model.CreditLedgerReferral).Error; err != nil {
@@ -121,5 +121,60 @@ func TestReferralCommissionAmountAvoidsOverflow(t *testing.T) {
 	}
 	if got := referralCommissionAmount(12_345, 1_000); got != 1_234 {
 		t.Fatalf("got %d", got)
+	}
+}
+
+func TestReferralInviteesAggregatePaidStateWithoutMaskedCollision(t *testing.T) {
+	s, db := newReferralTestService(t)
+	saveReferralTestSetting(t, db, ReferralSetting{Enabled: true, Mode: ReferralModeAll, CommissionRateBasisPoints: 1_000})
+	inviter := &model.User{ID: "inviter-a", Username: "inviter-a", DisplayName: "推广者A", Role: model.UserRoleUser, Status: model.UserStatusActive}
+	paidUser := &model.User{ID: "u-paid", Username: "u-paid", DisplayName: "张一", Role: model.UserRoleUser, Status: model.UserStatusActive}
+	unpaidUser := &model.User{ID: "u-unpaid", Username: "u-unpaid", DisplayName: "张二", Role: model.UserRoleUser, Status: model.UserStatusActive}
+	if err := db.Create([]*model.User{inviter, paidUser, unpaidUser}).Error; err != nil {
+		t.Fatal(err)
+	}
+	overview, err := s.ReferralOverview(inviter)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.bindReferral(paidUser.ID, overview.Code)
+	s.bindReferral(unpaidUser.ID, overview.Code)
+	// 两笔真实充值 + 一笔存储空间订单（不返佣）+ 一笔归属其他推广人的脏记录（不应串算）。
+	s.grantReferralCommission(&model.PaymentOrder{ID: "ord-a1", UserID: paidUser.ID, Status: model.PaymentOrderCredited, ProductKind: model.TopupProductKindCredits, AmountFen: 1000, CreditsMicrocredits: 100 * CreditScale})
+	s.grantReferralCommission(&model.PaymentOrder{ID: "ord-a2", UserID: paidUser.ID, Status: model.PaymentOrderCredited, ProductKind: model.TopupProductKindCredits, AmountFen: 2000, CreditsMicrocredits: 200 * CreditScale})
+	s.grantReferralCommission(&model.PaymentOrder{ID: "ord-storage", UserID: unpaidUser.ID, Status: model.PaymentOrderCredited, ProductKind: model.TopupProductKindStorage, AmountFen: 500})
+	if err := db.Create(&model.ReferralCommission{
+		ID: "other-comm", InviterUserID: "inviter-other", InviteeUserID: unpaidUser.ID, PaymentOrderID: "ord-other",
+		OrderAmountFen: 500, OrderCreditsMicrocredits: 50 * CreditScale, RateBasisPoints: 1_000, CommissionMicrocredits: 5 * CreditScale,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	page, err := s.ReferralInvitees(inviter, 1, 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page.Total != 2 || len(page.Invitees) != 2 {
+		t.Fatalf("unexpected total/len: %#v", page)
+	}
+	var paidCount, unpaidCount int
+	for _, item := range page.Invitees {
+		if item.Name != "张**" {
+			t.Fatalf("expected masked name, got %q", item.Name)
+		}
+		if item.Paid {
+			if item.CommissionCount != 2 {
+				t.Fatalf("paid invitee commissionCount = %d, want 2", item.CommissionCount)
+			}
+			paidCount++
+		} else {
+			if item.CommissionCount != 0 {
+				t.Fatalf("unpaid invitee commissionCount = %d, want 0", item.CommissionCount)
+			}
+			unpaidCount++
+		}
+	}
+	if paidCount != 1 || unpaidCount != 1 {
+		t.Fatalf("expected 1 paid and 1 unpaid invitee, got %#v", page.Invitees)
 	}
 }

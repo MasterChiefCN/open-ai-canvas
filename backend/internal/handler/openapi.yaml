@@ -5046,7 +5046,8 @@ paths:
   /referral/invitees:
     get:
       tags: [referral]
-      summary: 我邀请的用户（名称脱敏）
+      summary: 我邀请的用户（名称脱敏，含是否已充值与返佣笔数）
+      description: 每条记录返回 name（首字脱敏）、paid（是否已有返佣订单）、commissionCount（返佣笔数）与 createdAt。
       parameters:
         - { name: page, in: query, schema: { type: integer, minimum: 1 } }
         - {

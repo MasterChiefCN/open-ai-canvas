@@ -23,10 +23,11 @@ type ReferralStats struct {
 }
 
 type ReferralInviteeRow struct {
-	UserID      string    `json:"-"`
-	Username    string    `json:"-"`
-	DisplayName string    `json:"-"`
-	CreatedAt   time.Time `json:"createdAt"`
+	UserID          string    `json:"-"`
+	Username        string    `json:"-"`
+	DisplayName     string    `json:"-"`
+	CommissionCount int64     `json:"commissionCount"`
+	CreatedAt       time.Time `json:"createdAt"`
 }
 
 type ReferralCommissionRow struct {
@@ -122,9 +123,15 @@ func (r *Repository) ReferralInvitees(inviterID string, limit, offset int) ([]Re
 		return nil, 0, err
 	}
 	var rows []ReferralInviteeRow
+	// 先按 inviter_user_id 子查询聚合返佣笔数，兼容 SQLite 与 PostgreSQL 且口径与 PaidInviteeCount 一致。
+	commissionCounts := r.db.Model(&model.ReferralCommission{}).
+		Select("invitee_user_id, COUNT(*) AS commission_count").
+		Where("inviter_user_id = ?", inviterID).
+		Group("invitee_user_id")
 	err := r.db.Table("referral_bindings AS b").
-		Select("b.invitee_user_id AS user_id, u.username, u.display_name, b.created_at").
+		Select("b.invitee_user_id AS user_id, u.username, u.display_name, COALESCE(c.commission_count, 0) AS commission_count, b.created_at").
 		Joins("LEFT JOIN users AS u ON u.id = b.invitee_user_id").
+		Joins("LEFT JOIN (?) AS c ON c.invitee_user_id = b.invitee_user_id", commissionCounts).
 		Where("b.inviter_user_id = ?", inviterID).
 		Order("b.created_at DESC").Limit(limit).Offset(offset).Scan(&rows).Error
 	return rows, total, err

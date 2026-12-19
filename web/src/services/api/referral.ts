@@ -25,7 +25,12 @@ export type ReferralOverview = {
     stats: ReferralStats;
 };
 
-export type ReferralInvitee = { name: string; createdAt: string };
+export type ReferralInvitee = {
+    name: string;
+    paid: boolean;
+    commissionCount: number;
+    createdAt: string;
+};
 
 export type ReferralCommission = {
     id: string;
@@ -71,14 +76,14 @@ export function referralLink(code: string, origin = window.location.origin) {
     return `${origin}/register?ref=${encodeURIComponent(code)}`;
 }
 
-export function formatReferralRate(basisPoints: number) {
-    return `${(basisPoints / 100).toLocaleString("zh-CN", { maximumFractionDigits: 2 })}%`;
+export function formatReferralRate(basisPoints: number, locale = "zh-CN") {
+    return `${(basisPoints / 100).toLocaleString(locale, { maximumFractionDigits: 2 })}%`;
 }
 
-export function formatReferralCredits(microcredits: number) {
-    return (microcredits / 1_000_000).toLocaleString("zh-CN", { maximumFractionDigits: 2 });
+export function formatReferralCredits(microcredits: number, locale = "zh-CN") {
+    return (microcredits / 1_000_000).toLocaleString(locale, { maximumFractionDigits: 2 });
 }
 
-export function formatReferralYuan(fen: number) {
-    return `¥${(fen / 100).toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+export function formatReferralYuan(fen: number, locale = "zh-CN") {
+    return `¥${(fen / 100).toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }

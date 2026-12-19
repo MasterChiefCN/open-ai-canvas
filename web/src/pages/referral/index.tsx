@@ -1,28 +1,89 @@
-import { useQuery } from "@tanstack/react-query";
-import { App, Button, Input, Skeleton } from "antd";
-import { Copy, RefreshCw } from "lucide-react";
-import { useState } from "react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { App, Button, QRCode } from "antd";
+import { Coins, RefreshCw } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Navigate } from "react-router";
-import { PageHeader, PaginationBar, WorkspacePage } from "@/components/layout/workspace-page";
-import { SegmentedControl } from "@/components/ui/base/segmented-control";
+
+import { PageHeader, WorkspacePage } from "@/components/layout/workspace-page";
+import { WorkspaceErrorState } from "@/components/layout/workspace-state";
+import { StatusBadge } from "@/components/ui/base/badges/status-badge";
+import { currentLocale } from "@/i18n";
+import { openWorkspaceWallet } from "@/lib/workspace-wallet";
+import { localizedApiErrorMessage } from "@/services/api/error-codes";
+import { getReferralOverview, listReferralCommissions, listReferralInvitees, referralLink } from "@/services/api/referral";
 import { ApiError } from "@/services/api/request";
-import { formatReferralCredits, formatReferralRate, formatReferralYuan, getReferralOverview, listReferralCommissions, listReferralInvitees, referralLink } from "@/services/api/referral";
+import { useAppearanceStore } from "@/stores/use-appearance-store";
 import { useUserStore } from "@/stores/use-user-store";
+
+import { ReferralHero, type ReferralCopiedKey } from "./referral-hero";
+import { buildReferralExportFilename, copyTextWithFallback, downloadCanvasPng, drawReferralExportCanvas, type ReferralExportMode } from "./referral-poster";
+import { ReferralQrModal } from "./referral-qr-modal";
+import { ReferralRecords, ReferralRules, type ReferralRecordTab } from "./referral-records";
+import { ReferralStatsRow } from "./referral-stats";
 import "./referral-page.css";
 
-type RecordTab = "invitees" | "commissions";
-
 const PAGE_SIZE = 20;
+const EXPORT_QR_SOURCE_SIZE = 384;
+const COPY_FEEDBACK_MS = 1800;
+
+function formatError(error: unknown, fallback: string) {
+    if (error instanceof ApiError) return localizedApiErrorMessage(error.reason, error.message);
+    return error instanceof Error && error.message ? error.message : fallback;
+}
 
 export default function ReferralPage() {
     const { message } = App.useApp();
+    const { t } = useTranslation();
+    const locale = currentLocale();
+    const brandName = useAppearanceStore((state) => state.appearance.brandName);
     const referralAvailable = useUserStore((state) => state.referralAvailable);
     const hydrated = useUserStore((state) => state.hydrated);
-    const [tab, setTab] = useState<RecordTab>("invitees");
-    const [page, setPage] = useState(1);
-    const overview = useQuery({ queryKey: ["referral", "overview"], queryFn: getReferralOverview, enabled: referralAvailable });
-    const invitees = useQuery({ queryKey: ["referral", "invitees", page], queryFn: () => listReferralInvitees({ page, pageSize: PAGE_SIZE }), enabled: referralAvailable && tab === "invitees" });
-    const commissions = useQuery({ queryKey: ["referral", "commissions", page], queryFn: () => listReferralCommissions({ page, pageSize: PAGE_SIZE }), enabled: referralAvailable && tab === "commissions" });
+    const creditsEnabled = useUserStore((state) => state.features.creditsEnabled);
+
+    const [tab, setTab] = useState<ReferralRecordTab>("invitees");
+    const [inviteePage, setInviteePage] = useState(1);
+    const [commissionPage, setCommissionPage] = useState(1);
+    const [copiedKey, setCopiedKey] = useState<ReferralCopiedKey>(null);
+    const [modalOpen, setModalOpen] = useState(false);
+    const [modalMode, setModalMode] = useState<ReferralExportMode>("poster");
+    const copiedTimerRef = useRef<number | null>(null);
+    const qrSourceRef = useRef<HTMLDivElement | null>(null);
+
+    const overview = useQuery({
+        queryKey: ["referral", "overview"],
+        queryFn: getReferralOverview,
+        enabled: referralAvailable,
+    });
+    const invitees = useQuery({
+        queryKey: ["referral", "invitees", inviteePage],
+        queryFn: () => listReferralInvitees({ page: inviteePage, pageSize: PAGE_SIZE }),
+        enabled: referralAvailable && tab === "invitees",
+        placeholderData: keepPreviousData,
+    });
+    const commissions = useQuery({
+        queryKey: ["referral", "commissions", commissionPage],
+        queryFn: () => listReferralCommissions({ page: commissionPage, pageSize: PAGE_SIZE }),
+        enabled: referralAvailable && tab === "commissions",
+        placeholderData: keepPreviousData,
+    });
+
+    useEffect(() => {
+        return () => {
+            if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current);
+        };
+    }, []);
+
+    const getQrCanvas = useCallback(() => qrSourceRef.current?.querySelector<HTMLCanvasElement>("canvas") ?? null, []);
+
+    const notify = useCallback(
+        (kind: "success" | "warning" | "error", text: string) => {
+            if (kind === "success") message.success(text);
+            else if (kind === "warning") message.warning(text);
+            else message.error(text);
+        },
+        [message],
+    );
 
     // 入口不可见时直接访问 URL 也不展示页面；后端同样会拒绝。
     if (hydrated && !referralAvailable) return <Navigate to="/" replace />;
@@ -31,132 +92,209 @@ export default function ReferralPage() {
 
     const data = overview.data;
     const link = data ? referralLink(data.code) : "";
-    const copy = async (value: string, label: string) => {
-        try {
-            await navigator.clipboard.writeText(value);
-            message.success(`${label}已复制`);
-        } catch {
-            message.error("复制失败，请手动选择后复制");
+    const shareText = data ? t("referral.share.template", { brand: brandName, code: data.code, link }) : "";
+
+    const handleCopy = async (value: string, key: Exclude<ReferralCopiedKey, null>, successText: string) => {
+        const ok = await copyTextWithFallback(value);
+        if (!ok) {
+            message.error(t("referral.feedback.copyFailed"));
+            return;
         }
+        setCopiedKey(key);
+        if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current);
+        copiedTimerRef.current = window.setTimeout(() => setCopiedKey(null), COPY_FEEDBACK_MS);
+        message.success(successText);
     };
-    const refresh = () => {
+
+    const handleDownloadQr = async () => {
+        if (!data) return;
+        const source = getQrCanvas();
+        if (!source) {
+            message.error(t("referral.feedback.exportFailed"));
+            return;
+        }
+        const target = document.createElement("canvas");
+        const drawn = drawReferralExportCanvas(target, source, {
+            mode: "qr",
+            theme: "light",
+            brandName,
+            studioLabel: "",
+            headline: "",
+            subtitle: "",
+            codeBadge: "",
+            footerHint: "",
+        });
+        if (!drawn) {
+            message.error(t("referral.feedback.exportFailed"));
+            return;
+        }
+        const filename = buildReferralExportFilename(t("referral.poster.qrFilePrefix"), data.code);
+        const ok = await downloadCanvasPng(target, filename);
+        if (ok) message.success(t("referral.feedback.exportedFile", { filename }));
+        else message.error(t("referral.feedback.exportFailed"));
+    };
+
+    const openModal = (mode: ReferralExportMode) => {
+        if (!data) return;
+        setModalMode(mode);
+        setModalOpen(true);
+    };
+
+    const activeQuery = tab === "invitees" ? invitees : commissions;
+    const currentPage = tab === "invitees" ? inviteePage : commissionPage;
+    const total = activeQuery.data?.total ?? 0;
+    const refreshing = overview.isFetching || (activeQuery.isFetching && !activeQuery.isPending);
+
+    const handleRefresh = () => {
         void overview.refetch();
-        void (tab === "invitees" ? invitees.refetch() : commissions.refetch());
+        void activeQuery.refetch();
     };
-    const records = tab === "invitees" ? invitees : commissions;
-    const total = records.data?.total ?? 0;
+
+    const openWallet = () => openWorkspaceWallet({ tab: "income" });
 
     return (
-        <WorkspacePage className="referral-page">
-            <PageHeader
-                title="推广中心"
-                description="分享专属链接邀请新用户注册。被邀请用户在线充值积分后，你将按比例获得积分返佣。"
-                actions={
-                    <Button icon={<RefreshCw className="size-3.5" />} loading={overview.isFetching} onClick={refresh}>
-                        刷新
-                    </Button>
-                }
-            />
-            <div className="mt-4 grid gap-4">
-                {overview.isPending ? (
-                    <Skeleton active paragraph={{ rows: 4 }} />
-                ) : overview.error ? (
-                    <div className="referral-page-link-card">
-                        <p>{overview.error instanceof Error ? overview.error.message : "读取推广信息失败"}</p>
-                        <div>
-                            <Button onClick={() => void overview.refetch()}>重试</Button>
-                        </div>
-                    </div>
-                ) : data ? (
-                    <>
-                        <section className="referral-page-link-card" aria-label="我的推广链接">
-                            <h2>我的推广链接</h2>
-                            <div className="referral-page-link-row">
-                                <Input readOnly value={link} aria-label="推广链接" onFocus={(event) => event.currentTarget.select()} />
-                                <Button type="primary" icon={<Copy className="size-3.5" />} onClick={() => void copy(link, "推广链接")}>
-                                    复制链接
+        <WorkspacePage className="referral-page" fluid>
+            <div className="referral-backdrop">
+                <div className="referral-shell">
+                    <PageHeader
+                        title={t("referral.title")}
+                        description={t("referral.description")}
+                        meta={data ? <StatusBadge className="referral-mode-badge" tone="success" variant="outline" label={data.mode === "assigned" ? t("referral.mode.assigned") : t("referral.mode.all")} /> : undefined}
+                        actions={
+                            <>
+                                {creditsEnabled ? (
+                                    <Button icon={<Coins className="size-3.5" aria-hidden />} onClick={openWallet}>
+                                        {t("referral.actions.wallet")}
+                                    </Button>
+                                ) : null}
+                                <Button icon={<RefreshCw className="size-3.5" aria-hidden />} loading={refreshing} onClick={handleRefresh}>
+                                    {t("referral.actions.refresh")}
                                 </Button>
-                            </div>
-                            <p>
-                                推广码 <span className="referral-page-code font-semibold">{data.code}</span>
-                                <Button type="link" size="small" onClick={() => void copy(data.code, "推广码")}>
-                                    复制
-                                </Button>
-                                · 当前返佣比例 {formatReferralRate(data.commissionRateBasisPoints)}，按被邀请用户每笔积分充值到账数量计算，返佣以积分发放到你的账户。
-                            </p>
-                        </section>
-                        <section className="referral-page-stats" aria-label="推广收益">
-                            <Stat label="邀请注册" value={`${data.stats.inviteeCount} 人`} />
-                            <Stat label="已充值用户" value={`${data.stats.paidInviteeCount} 人`} />
-                            <Stat label="邀请充值金额" value={formatReferralYuan(data.stats.orderAmountFen)} />
-                            <Stat label="累计返佣积分" value={formatReferralCredits(data.stats.commissionMicrocredits)} />
-                        </section>
-                    </>
-                ) : null}
-                <section className="referral-page-records" aria-label="推广记录">
-                    <SegmentedControl<RecordTab>
-                        ariaLabel="推广记录类型"
-                        size="sm"
-                        value={tab}
-                        options={[
-                            { value: "invitees", label: "邀请记录" },
-                            { value: "commissions", label: "返佣记录" },
-                        ]}
-                        onChange={(next) => {
-                            setTab(next);
-                            setPage(1);
-                        }}
+                            </>
+                        }
                     />
-                    <div className="mt-2">
-                        {records.isPending ? (
-                            <Skeleton active paragraph={{ rows: 3 }} title={false} />
-                        ) : records.error ? (
-                            <div className="referral-page-empty">{records.error instanceof Error ? records.error.message : "读取记录失败"}</div>
-                        ) : tab === "invitees" ? (
-                            invitees.data?.invitees.length ? (
-                                invitees.data.invitees.map((item, index) => (
-                                    <div key={`${item.createdAt}-${index}`} className="referral-page-record-row">
-                                        <div>
-                                            {item.name}
-                                            <small>注册于 {formatTime(item.createdAt)}</small>
-                                        </div>
-                                    </div>
-                                ))
-                            ) : (
-                                <div className="referral-page-empty">还没有用户通过你的链接注册</div>
-                            )
-                        ) : commissions.data?.commissions.length ? (
-                            commissions.data.commissions.map((item) => (
-                                <div key={item.id} className="referral-page-record-row">
-                                    <div>
-                                        {item.inviteeName} 充值 {formatReferralYuan(item.orderAmountFen)}（{formatReferralCredits(item.orderCreditsMicrocredits)} 积分）
-                                        <small>
-                                            {formatTime(item.createdAt)} · 返佣比例 {formatReferralRate(item.rateBasisPoints)}
-                                        </small>
-                                    </div>
-                                    <b>+{formatReferralCredits(item.commissionMicrocredits)}</b>
+
+                    <div className="referral-content">
+                        {overview.isPending ? (
+                            <ReferralOverviewSkeleton />
+                        ) : overview.error ? (
+                            <div className="referral-error-card">
+                                <WorkspaceErrorState
+                                    compact
+                                    title={t("referral.error.overviewTitle")}
+                                    description={formatError(overview.error, t("referral.error.overviewFallback"))}
+                                    actionLabel={t("referral.actions.retry")}
+                                    onRetry={() => void overview.refetch()}
+                                />
+                            </div>
+                        ) : data ? (
+                            <>
+                                <div ref={qrSourceRef} className="referral-qr-source" aria-hidden="true">
+                                    <QRCode type="canvas" value={link} size={EXPORT_QR_SOURCE_SIZE} errorLevel="M" bordered={false} color="#111111" bgColor="#ffffff" />
                                 </div>
-                            ))
-                        ) : (
-                            <div className="referral-page-empty">暂无返佣记录</div>
-                        )}
+                                <ReferralHero
+                                    code={data.code}
+                                    link={link}
+                                    commissionRateBasisPoints={data.commissionRateBasisPoints}
+                                    locale={locale}
+                                    copiedKey={copiedKey}
+                                    onCopyLink={() => void handleCopy(link, "link", t("referral.feedback.copiedLink"))}
+                                    onCopyCode={() => void handleCopy(data.code, "code", t("referral.feedback.copiedCode"))}
+                                    onCopyShareText={() => void handleCopy(shareText, "share", t("referral.feedback.copiedShareText"))}
+                                    onDownloadQr={() => void handleDownloadQr()}
+                                    onOpenQrModal={() => openModal("qr")}
+                                    onOpenPosterModal={() => openModal("poster")}
+                                />
+                                <ReferralStatsRow stats={data.stats} locale={locale} creditsEnabled={creditsEnabled} onOpenWallet={openWallet} />
+                            </>
+                        ) : null}
+
+                        {!overview.error ? (
+                            <>
+                                <ReferralRecords
+                                    tab={tab}
+                                    onTabChange={setTab}
+                                    inviteeTotalBadge={data?.stats.inviteeCount}
+                                    commissionTotalBadge={data?.stats.commissionCount}
+                                    loading={activeQuery.isPending}
+                                    fetchingPlaceholder={activeQuery.isPlaceholderData && activeQuery.isFetching}
+                                    errorMessage={activeQuery.error ? formatError(activeQuery.error, t("referral.records.loadErrorFallback")) : null}
+                                    onRetry={() => void activeQuery.refetch()}
+                                    invitees={invitees.data?.invitees ?? []}
+                                    commissions={commissions.data?.commissions ?? []}
+                                    page={currentPage}
+                                    pageSize={PAGE_SIZE}
+                                    total={total}
+                                    onPageChange={(next) => (tab === "invitees" ? setInviteePage(next) : setCommissionPage(next))}
+                                    locale={locale}
+                                    hasLink={Boolean(link)}
+                                    onCopyLink={() => void handleCopy(link, "link", t("referral.feedback.copiedLink"))}
+                                    onOpenPoster={() => openModal("poster")}
+                                />
+                                <ReferralRules />
+                            </>
+                        ) : null}
                     </div>
-                    {total > PAGE_SIZE ? <PaginationBar current={page} pageSize={PAGE_SIZE} total={total} pageSizeOptions={[PAGE_SIZE]} onChange={(next) => setPage(next)} /> : null}
-                </section>
+                </div>
             </div>
+
+            {data ? (
+                <ReferralQrModal
+                    open={modalOpen}
+                    mode={modalMode}
+                    code={data.code}
+                    link={link}
+                    getQrCanvas={getQrCanvas}
+                    onModeChange={setModalMode}
+                    onClose={() => setModalOpen(false)}
+                    onCopyShareText={() => void handleCopy(shareText, "share", t("referral.feedback.copiedShareText"))}
+                    onNotify={notify}
+                />
+            ) : null}
         </WorkspacePage>
     );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+function ReferralOverviewSkeleton() {
     return (
-        <div className="referral-page-stat">
-            <span>{label}</span>
-            <strong>{value}</strong>
-        </div>
+        <>
+            <div className="referral-hero-grid" aria-busy="true">
+                <div className="referral-hero-console">
+                    <div className="referral-hero-main">
+                        <div className="grid gap-2">
+                            <div className="referral-skel h-4 w-24" />
+                            <div className="referral-skel h-9 w-44" />
+                        </div>
+                        <div className="referral-skel h-10 w-full" />
+                        <div className="flex flex-wrap gap-2">
+                            <div className="referral-skel h-8 w-40" />
+                            <div className="referral-skel h-8 w-28" />
+                        </div>
+                    </div>
+                    <div className="referral-steps">
+                        <div className="referral-skel h-10 w-full" />
+                        <div className="referral-skel h-10 w-full" />
+                        <div className="referral-skel h-10 w-full" />
+                    </div>
+                </div>
+                <div className="referral-skel-pass">
+                    <div className="referral-skel size-40 rounded-xl" />
+                    <div className="referral-skel h-4 w-32" />
+                    <div className="grid w-full grid-cols-2 gap-2">
+                        <div className="referral-skel h-8" />
+                        <div className="referral-skel h-8" />
+                    </div>
+                </div>
+            </div>
+            <div className="referral-stats-grid" aria-busy="true">
+                {Array.from({ length: 4 }, (_, index) => (
+                    <div key={index} className="referral-stat-card">
+                        <div className="referral-skel h-3.5 w-20" />
+                        <div className="referral-skel h-7 w-24" />
+                        <div className="referral-skel h-3 w-28" />
+                    </div>
+                ))}
+            </div>
+        </>
     );
-}
-
-function formatTime(value: string) {
-    return new Date(value).toLocaleString("zh-CN", { hour12: false });
 }

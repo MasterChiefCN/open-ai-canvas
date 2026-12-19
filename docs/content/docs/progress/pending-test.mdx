@@ -2440,10 +2440,11 @@ description: 当前项目已实现功能的手工验证清单与未确认边界
 ## 推广中心
 
 - 已实现：系统设置 `referral` 控制推广开关、开放方式（全民 / 指定推广人）和返佣比例；`users.is_promoter` 标记推广人，后台用户编辑抽屉可切换，用户列表显示「推广人」标签。`/auth/session` 返回 `referralAvailable` 决定账户菜单是否显示「推广中心」入口。用户接口 `GET /api/referral`、`/api/referral/invitees`、`/api/referral/commissions`；后台接口 `GET/PATCH /api/admin/settings/referral`、`GET /api/admin/referral/commissions`。注册页读取 `?ref=` 并在会话内保留，注册成功后绑定归属。积分充值订单入账后（支付回调、主动查询、对账补发）按订单 ID 幂等发放返佣积分，流水类型 `referral_commission`。
-- 已验证：`go test ./internal/app -run Referral`（绑定、返佣幂等、被邀请人脱敏、指定推广人模式、取消资格后不返佣、大额不溢出）与后端 `go test ./...`、前端 `bun run build`、`bun run lint` 通过；SQLite → PostgreSQL 迁移工具已加入三张新表。未做浏览器验证。
-- [ ] 浏览器验收：全民模式下普通用户账户菜单出现「推广中心」，复制链接后用无痕窗口注册，邀请记录出现脱敏名称；指定推广人模式下非推广人看不到入口，直接访问 `/referral` 被带回首页。
+- 已实现（重构）：`/referral` 改为「流光资产风」独立作用域样式（对齐积分中心 `d3895d55`，浅色流光 / 深色曜石，隔离自定义皮肤覆盖），含居中版心、Hero 邀请控制台、3D 微倾二维码通行证（复用 `antd QRCode`，不嵌入品牌图标且无图标开关）、`AppModal flush` 放大预览与 3 套品牌邀请海报（极简白 / 曜石黑 / 流光紫）高清 PNG 下载与剪贴板图片复制、一键复制推广文案与 HTTP `copy-to-clipboard` 降级、4 等分 KPI 与付费转化率进度条、双 Tab 独立页码与 `keepPreviousData`、积分中心收入流水联动、折叠规则条与 6 语言 i18n（`web/src/i18n/messages/areas/referral/`）。后端 `GET /api/referral/invitees` 增补按 `inviter_user_id` 聚合的 `paid` 与 `commissionCount` 字段，邀请记录展示「已充值 · N 笔 / 待充值」。
+- 已验证：后端 `go test -v ./internal/app -run Referral` 4/4 通过（含同首字脱敏下 `paid` / `commissionCount` 聚合与跨推广人隔离）、`go vet ./internal/repository ./internal/app ./internal/handler` 与 `gofmt`（LF 归一化后）通过、`go build ./cmd/server` 通过；前端变更文件 Prettier、`bun test test/i18n-catalogs.test.ts test/referral-center-redesign.test.tsx`（13/13 通过）、`bun run typecheck`、`bun run lint`、`bun run build` 通过。未做浏览器验证，未在真实 PostgreSQL 实例验证。
+- [ ] 浏览器验收：全民模式下普通用户账户菜单出现「推广中心」，明/暗双主题与移动端（390px）布局正常，二维码可扫码直达注册页且不含品牌图标；3 套海报 PNG 下载、复制图片、复制链接/推广码/文案反馈正常；邀请记录按真实归属显示「已充值 · N 笔 / 待充值」，点击积分中心/流水可打开积分中心收入页签；指定推广人模式下非推广人看不到入口，直接访问 `/referral` 被带回首页。
 - [ ] 支付联调：被邀请用户完成一笔积分充值，推广人余额增加对应比例积分，钱包流水显示「推广返佣」；重复支付通知不重复返佣。
-- [ ] PostgreSQL：升级到 Schema 72 后既有用户 `is_promoter` 为 `false`，推广统计与列表查询正常。
+- [ ] PostgreSQL：升级到 Schema 72 后既有用户 `is_promoter` 为 `false`，推广统计与 `GET /api/referral/invitees` 聚合查询正常。
 ## 短剧：剧情段弹窗卡顿、参考图调整、卡在生成视频中、头部压缩与 MiniMax H3 首尾帧
 
 - 已修复（卡顿）：制作台弹窗不再使用全屏磨砂遮罩（集显上被遮住的卡片加载动画会让 backdrop-filter 每帧重算），改为纯色遮罩，弹窗打开时暂停下层分镜卡片动画；分镜卡片改为 memo 组件，轮询刷新与打开弹窗时只重绘有变化的段。

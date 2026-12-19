@@ -46,8 +46,10 @@ type ReferralOverview struct {
 }
 
 type ReferralInvitee struct {
-	Name      string    `json:"name"`
-	CreatedAt time.Time `json:"createdAt"`
+	Name            string    `json:"name"`
+	Paid            bool      `json:"paid"`
+	CommissionCount int64     `json:"commissionCount"`
+	CreatedAt       time.Time `json:"createdAt"`
 }
 
 type ReferralInviteePage struct {
@@ -203,7 +205,12 @@ func (s *Service) ReferralInvitees(user *model.User, page, limit int) (*Referral
 	}
 	invitees := make([]ReferralInvitee, 0, len(rows))
 	for _, row := range rows {
-		invitees = append(invitees, ReferralInvitee{Name: maskReferralName(row.DisplayName, row.Username), CreatedAt: row.CreatedAt})
+		invitees = append(invitees, ReferralInvitee{
+			Name:            maskReferralName(row.DisplayName, row.Username),
+			Paid:            row.CommissionCount > 0,
+			CommissionCount: row.CommissionCount,
+			CreatedAt:       row.CreatedAt,
+		})
 	}
 	return &ReferralInviteePage{Invitees: invitees, Total: total, Page: page, PageSize: limit}, nil
 }
