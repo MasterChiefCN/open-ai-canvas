@@ -49,7 +49,7 @@ export type ThemePack = {
         presets?: Partial<Record<"light" | "dark", { label: string; values: CanvasPresetValues }>>;
     };
     copy?: {
-        /** 创作首页大标题，替换「和{品牌}聊聊创作想法」。 */
+        /** 创作首页大标题，替换「电商视觉，一句话生成」。 */
         homeHeading?: string;
         /** 登录面板标题，替换「欢迎来到{品牌}」。 */
         loginTitle?: string;
