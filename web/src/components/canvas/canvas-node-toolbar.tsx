@@ -89,6 +89,7 @@ type CanvasNodeToolbarProps = {
 type CanvasAssetCategory = NonNullable<NonNullable<CanvasNodeData["metadata"]>["assetCategory"]>;
 
 const assetCategoryOptions: Array<{ value: CanvasAssetCategory; label: string }> = ASSET_ASSIGNABLE_CATEGORY_OPTIONS;
+export const NARROW_PRIMARY_NODE_TOOL_IDS: ReadonlySet<string> = new Set(["rotateClockwise", "rotateCounterclockwise", "remakeVideo", "trimRegenerate", "replace", "uploadVideo", "uploadAudio"]);
 
 type ToolbarTool = {
     section?: string;
@@ -403,7 +404,7 @@ export function CanvasNodeToolbar({
     const narrow = layoutLevel >= 2;
     const inGroup = (group: NodeToolbarGroup) => allTools.filter((tool) => tool.group === group).sort(compareToolbarTools);
     const primary = inGroup("primary");
-    const primaryTools = narrow ? primary.filter((tool, index) => index === 0 || tool.id === "rotateClockwise" || tool.id === "rotateCounterclockwise" || tool.id === "remakeVideo" || tool.id === "trimRegenerate") : primary;
+    const primaryTools = narrow ? primary.filter((tool, index) => index === 0 || NARROW_PRIMARY_NODE_TOOL_IDS.has(tool.id)) : primary;
     const adjustTools = compact ? [] : inGroup("adjust");
     const cameraTools = compact ? [] : inGroup("camera");
     const showImagePresets = hasImage && !simpleMode;

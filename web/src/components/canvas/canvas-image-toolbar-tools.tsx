@@ -231,7 +231,7 @@ const imageToolDefinitions: ImageToolDefinition[] = [
         label: "canvasB.imageTools.replaceLabel",
         description: "canvasB.imageTools.replaceDesc",
         icon: () => <Upload className="size-3.5" />,
-        group: "more",
+        group: "primary",
         section: "canvasB.imageTools.sectionAssets",
         order: 45,
         run: (node, handlers) => handlers.onUpload(node),

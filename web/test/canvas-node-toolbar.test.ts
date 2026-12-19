@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { buildImageToolbarTools, getNineGridMenuItems } from "@/components/canvas/canvas-image-toolbar-tools";
+import { NARROW_PRIMARY_NODE_TOOL_IDS } from "@/components/canvas/canvas-node-toolbar";
 import { resolveNodeToolbarPlacement, resolveToolbarTools, type ToolContext, type ToolbarHandlers } from "@/lib/canvas/tool-registry";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 
@@ -135,7 +136,7 @@ describe("canvas node toolbar model", () => {
         const groups = new Map(tools.map((tool) => [tool.id, resolveNodeToolbarPlacement(tool, ctx).group]));
 
         const primary = tools.filter((tool) => groups.get(tool.id) === "primary").sort((left, right) => resolveNodeToolbarPlacement(left, ctx).order - resolveNodeToolbarPlacement(right, ctx).order);
-        expect(primary.map((tool) => tool.id)).toEqual(["remakeVideo", "trimRegenerate"]);
+        expect(primary.map((tool) => tool.id)).toEqual(["remakeVideo", "trimRegenerate", "uploadVideo"]);
         expect(primary[0].displayLabel).toBe("视频复刻");
         expect(received).toEqual([]);
         primary[0].run(ctx);
@@ -144,7 +145,7 @@ describe("canvas node toolbar model", () => {
         expect(groups.get("download")).toBe("utility");
         expect(groups.has("timeline")).toBe(false);
         expect(groups.has("subtitles")).toBe(false);
-        expect(groups.get("uploadVideo")).toBe("more");
+        expect(groups.get("uploadVideo")).toBe("primary");
         expect(groups.get("delete")).toBe("more");
         expect(groups.get("node-lock")).toBe("more");
     });
@@ -206,8 +207,44 @@ describe("canvas node toolbar model", () => {
         expect(tools.find((tool) => tool.id === "upscale")?.description).toContain("不是 AI 超分");
         expect(tools.find((tool) => tool.id === "crop")?.section).toBe("构图与尺寸");
         expect(tools.find((tool) => tool.id === "resize")?.active).toBe(true);
+        expect(tools.find((tool) => tool.id === "replace")?.group).toBe("primary");
         expect(tools.find((tool) => tool.id === "copyPrompt")?.group).toBe("more");
         expect(tools.find((tool) => tool.id === "previs")?.group).toBe("camera");
         expect(tools.find((tool) => tool.id === "previs")?.description).toContain("Agent");
+    });
+
+    test("keeps media replace actions in the primary toolbar across image, video, audio and narrow layouts", () => {
+        const uploaded: CanvasNodeData[] = [];
+        const imageNode: CanvasNodeData = { id: "image", type: CanvasNodeType.Image, title: "图片", position: { x: 0, y: 0 }, width: 320, height: 180, metadata: { content: "image.png" } };
+        const replaceImage = buildImageToolbarTools(imageNode, { onUpload: (target: CanvasNodeData) => uploaded.push(target) } as never).find((tool) => tool.id === "replace")!;
+        expect(replaceImage.group).toBe("primary");
+        expect(replaceImage.label).toBe("替换图片");
+        replaceImage.onClick();
+
+        const videoNode: CanvasNodeData = { id: "video", type: CanvasNodeType.Video, title: "视频", position: { x: 0, y: 0 }, width: 320, height: 180, metadata: { content: "video.mp4" } };
+        const videoCtx = createNodeContext(videoNode);
+        videoCtx.handlers.onNodeUpload = (target) => uploaded.push(target);
+        const replaceVideo = resolveToolbarTools("node-hover", videoCtx, null).find((tool) => tool.id === "uploadVideo")!;
+        expect(resolveNodeToolbarPlacement(replaceVideo, videoCtx).group).toBe("primary");
+        expect(typeof replaceVideo.displayLabel === "function" ? replaceVideo.displayLabel(videoCtx) : replaceVideo.displayLabel).toBe("替换视频");
+        replaceVideo.run(videoCtx);
+
+        const audioNode: CanvasNodeData = { id: "audio", type: CanvasNodeType.Audio, title: "音频", position: { x: 0, y: 0 }, width: 320, height: 180, metadata: { storageKey: "resource:audio" } };
+        const audioCtx = createNodeContext(audioNode);
+        audioCtx.handlers.onNodeUpload = (target) => uploaded.push(target);
+        const replaceAudio = resolveToolbarTools("node-hover", audioCtx, null).find((tool) => tool.id === "uploadAudio")!;
+        expect(resolveNodeToolbarPlacement(replaceAudio, audioCtx).group).toBe("primary");
+        expect(typeof replaceAudio.displayLabel === "function" ? replaceAudio.displayLabel(audioCtx) : replaceAudio.displayLabel).toBe("替换音频");
+        replaceAudio.run(audioCtx);
+
+        const emptyAudioCtx = createNodeContext({ ...audioNode, metadata: {} });
+        const uploadAudio = resolveToolbarTools("node-hover", emptyAudioCtx, null).find((tool) => tool.id === "uploadAudio")!;
+        expect(resolveNodeToolbarPlacement(uploadAudio, emptyAudioCtx).group).toBe("primary");
+        expect(typeof uploadAudio.displayLabel === "function" ? uploadAudio.displayLabel(emptyAudioCtx) : uploadAudio.displayLabel).toBe("上传音频");
+
+        expect(uploaded).toEqual([imageNode, videoNode, audioNode]);
+        expect(NARROW_PRIMARY_NODE_TOOL_IDS.has("replace")).toBe(true);
+        expect(NARROW_PRIMARY_NODE_TOOL_IDS.has("uploadVideo")).toBe(true);
+        expect(NARROW_PRIMARY_NODE_TOOL_IDS.has("uploadAudio")).toBe(true);
     });
 });
