@@ -5,7 +5,7 @@ import type { CreationMode } from "./creation-assets";
 import { ArrowRight, ArrowUp, ChevronDown, Clapperboard, FileText, Image as ImageIcon, Blocks, Bookmark } from "lucide-react";
 import { Button } from "antd";
 import { useState } from "react";
-import { Link } from "react-router";
+import { WorkspaceEntryLink } from "@/components/auth/auth-login-link";
 import { curatedInspirations, inspirationSourceOf, inspirationSources } from "@/lib/inspirations/catalog";
 import { workspacePath } from "@/lib/workspace-routes";
 import { useUserStore } from "@/stores/use-user-store";
@@ -115,7 +115,7 @@ export function CreationStudioNav() {
     return (
         <nav className="creation-studio-nav" aria-label={t("create.empty.suggestLabel")}>
             {visibleCards.map((card) => (
-                <Link key={card.id} to={workspacePath(card.to)} className="creation-studio-card" data-studio={card.id} aria-label={t(card.label)}>
+                <WorkspaceEntryLink key={card.id} to={workspacePath(card.to)} className="creation-studio-card" data-studio={card.id} aria-label={t(card.label)}>
                     <div className="creation-studio-card-copy">
                         <h2>{t(card.label)}</h2>
                         <p>{t(`create.empty.studios.${card.id}`)}</p>
@@ -127,7 +127,7 @@ export function CreationStudioNav() {
                     <span className="creation-studio-art" aria-hidden="true">
                         <img src={`/images/create/${card.id}.webp`} width={480} height={480} alt="" />
                     </span>
-                </Link>
+                </WorkspaceEntryLink>
             ))}
         </nav>
     );

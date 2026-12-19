@@ -43,6 +43,12 @@ test("已登录用户正常打开素材库", () => {
     expect(env.events).toEqual([["library", true]]);
 });
 
+test("游客查看历史对话先登录，保留首页地址和抽屉目标", () => {
+    const { events, scope } = environment();
+    callback("index.tsx", "openHistory", { ...scope, userId: null, pathname: "/create", search: "?tab=image" })();
+    expect(events).toEqual([["auth", { next: "/create?tab=image&showHistory=1", preferDialog: true }]]);
+});
+
 test("游客启动 Agent 先登录，不创建画布或进入错误状态", async () => {
     const env = environment();
     await callback("creation-agent-entry.tsx", "start", { ...env.scope, lock: { current: false } })();

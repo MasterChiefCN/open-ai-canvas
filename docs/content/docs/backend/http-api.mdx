@@ -14,6 +14,7 @@ description: 信封、错误码与 OpenAPI
 | 方法和路径 | 合同 |
 | --- | --- |
 | `GET /workbench/video-tools` | 返回已登录用户可使用的操作、版本和限制，排除渠道和模型 ID |
+| `GET /public/video-tool-shortcuts` | 游客仅获取默认用户组可用且配置在首页展示的操作名数组，可包含 `subtitle_erase`、`watermark_remove`、`enhance`。视频工作台关闭时返回空数组。响应带 `Cache-Control: no-store` |
 | `POST /workbench/video-tools/quote` | 提交 `{input}`，包含 `operation`、`resourceId`。擦除传 `regions`，增强传 `version`、`resolution`、`scene`、`fps`。报价和建单均要求增强目标短边大于原片短边。返回报价、余额、实际规格和有效期 |
 | `POST /workbench/video-tools/tasks` | 提交相同的 `input` 和报价返回的 `quoteId`、`expires`、`signature`、`maxChargeMicrocredits`，返回任务 |
 | `GET /workbench/tasks?kind=video&operation=subtitle_erase` | 按用户和操作筛选历史，也支持 `watermark_remove` 和 `enhance`。省略操作时仅返回普通生成作品 |
@@ -49,6 +50,8 @@ description: 信封、错误码与 OpenAPI
 ## 发现广场与首页展示模式
 
 `GET /api/public/home-hall` 可匿名读取首页展示模式，返回 `homeHallMode`（`inspirations`、`discover` 或 `both`）和 `inspirationSourcesVisible`。响应带 `Cache-Control: no-store`。旧配置没有该字段时按 `inspirations` 处理。
+
+同一响应还包含 `imageWorkbenchEnabled`、`videoWorkbenchEnabled`、`shortDramaEnabled`、`pluginCenterEnabled`、`taskCenterEnabled`、`teamsEnabled`、`ecommerceEnabled` 和 `creditsEnabled`，供游客首页、侧栏与参考积分展示使用。完整配置、工作台模板、报价和生成任务仍要求登录。
 
 管理员通过 `GET/PATCH /api/admin/settings/features` 读取或更新 `homeHallMode`。PATCH 使用完整功能配置对象，省略字段保留当前值，非法模式返回 400。`GET /api/features` 的 `data.features.homeHallMode` 供已登录首页选择布局。
 

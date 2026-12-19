@@ -7,7 +7,7 @@ import { Link, useLocation, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 
-import { AuthLoginLink } from "@/components/auth/auth-login-link";
+import { AuthLoginLink, WorkspaceEntryLink } from "@/components/auth/auth-login-link";
 import { BrandLogoFrame } from "@/components/brand/brand-logo";
 import { UserAvatar } from "@/components/layout/user-avatar";
 import { UserGroupAvatarRing } from "@/components/layout/user-group-badge";
@@ -61,7 +61,7 @@ function toolItem(slug: NavigationToolSlug, to: string, t: TFunction): Workspace
     return { id: slug, title: tool ? t(tool.labelKey) : slug, icon: tool?.icon, to };
 }
 
-function buildNav(features: FeatureAvailability, t: TFunction, canUseSkills: boolean, teamBase: string, tutorialUrl: string): WorkspaceNavItem[] {
+function buildNav(features: FeatureAvailability, t: TFunction, showSkills: boolean, teamBase: string, tutorialUrl: string): WorkspaceNavItem[] {
     const home = { ...toolItem("create", "/", t), id: "home", title: t("nav.sidebar.home") };
     const canvas = { ...toolItem("canvas", "/canvas", t), title: t("nav.sidebar.canvas") };
     const assets = { ...toolItem("assets", "/assets", t), title: t("nav.sidebar.assets") };
@@ -83,7 +83,7 @@ function buildNav(features: FeatureAvailability, t: TFunction, canUseSkills: boo
         { id: "director", title: t("nav.sidebar.director"), icon: Clapperboard, to: "/director" },
         canvas,
         assets,
-        ...(canUseSkills ? [{ ...toolItem("skills", "/skills", t), title: t("nav.sidebar.skills") }] : []),
+        ...(showSkills ? [{ ...toolItem("skills", "/skills", t), title: t("nav.sidebar.skills") }] : []),
         ...(features.teamsEnabled ? [{ id: "teams", title: "公司与团队", collapsedTitle: "团队", icon: UsersRound, to: "/teams" }] : []),
         ...(features.shortDramaEnabled ? [{ ...toolItem("projects", "/projects", t), title: t("nav.sidebar.projects") }] : []),
         ...(features.ecommerceEnabled ? [{ id: "ecommerce", title: t("nav.sidebar.ecommerce"), icon: Store, to: "/ecommerce" }] : []),
@@ -280,7 +280,7 @@ function NavItem({
                     {rowContent}
                 </a>
             ) : linkTo ? (
-                <Link
+                <WorkspaceEntryLink
                     to={linkTo}
                     viewTransition
                     aria-current={isActive ? "page" : undefined}
@@ -296,7 +296,7 @@ function NavItem({
                 >
                     {activePill}
                     {rowContent}
-                </Link>
+                </WorkspaceEntryLink>
             ) : (
                 <button
                     type="button"
@@ -344,6 +344,8 @@ export function WorkspaceSidebarNav({ collapsed, onNavigate, onOpenSearch, onExp
     const { handleLogout } = useWorkspaceLogout();
     const { t, i18n } = useTranslation();
     const canUseSkills = useSkillLibraryAccess();
+    // 游客能看见入口，技能库路由和技能内容仍要求有效账号。
+    const showSkills = !user || canUseSkills;
     const teamId = features.teamsEnabled ? teamIdFromPath(pathname) : undefined;
     const base = teamId ? `/teams/${encodeURIComponent(teamId)}` : "";
     const { data: tutorial } = useQuery({
@@ -355,12 +357,12 @@ export function WorkspaceSidebarNav({ collapsed, onNavigate, onOpenSearch, onExp
     });
     const tutorialUrl = tutorial?.url ?? "";
     const items = useMemo(() => {
-        const entries = buildNav(features, t, canUseSkills, base, tutorialUrl);
+        const entries = buildNav(features, t, showSkills, base, tutorialUrl);
         if (pathname !== "/toolbox/video") return entries;
         const params = new URLSearchParams(searchParams);
         params.set("director", "1");
         return entries.map((item) => (item.id === "director" ? { ...item, to: `/toolbox/video?${params}` } : item));
-    }, [features, t, i18n.language, canUseSkills, base, tutorialUrl, pathname, searchParams]);
+    }, [features, t, i18n.language, showSkills, base, tutorialUrl, pathname, searchParams]);
     const section = pathname.slice(base.length).split("/")[1];
     const activeId =
         pathname === "/toolbox/video" && searchParams.get("director") === "1"

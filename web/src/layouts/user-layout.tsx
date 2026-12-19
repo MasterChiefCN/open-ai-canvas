@@ -13,7 +13,7 @@ import { useUserStore } from "@/stores/use-user-store";
 import { TeamInvitationCenter } from "@/components/layout/team-invitation-center";
 import { TeamSpaceDirectoryHost } from "@/components/layout/team-space-directory";
 import { AgentPageActivity } from "@/components/layout/agent-page-activity";
-import { getFeatureAvailability } from "@/services/api/auth";
+import { getFeatureAvailability, getPublicHomeHallConfig } from "@/services/api/auth";
 import "@/styles/workspace-product.css";
 import "@/styles/workspace-menus.css";
 
@@ -48,20 +48,26 @@ export default function UserLayout({ children }: { children: ReactNode }) {
     }, [pathname, userId, admin, features, referralAvailable]);
     const teamsEnabled = useUserStore((state) => state.features.teamsEnabled);
     useEffect(() => {
-        if (!userId || adminWorkspace) return;
-        let active = true;
+        if (adminWorkspace) return;
+        let request: AbortController | undefined;
         const refresh = async () => {
             if (document.visibilityState !== "visible") return;
+            request?.abort();
+            request = new AbortController();
+            const { signal } = request;
             try {
-                const { features } = await getFeatureAvailability();
-                if (active && useUserStore.getState().user?.id === userId) useUserStore.getState().setFeatures(features);
+                const features = userId ? (await getFeatureAvailability(signal)).features : await getPublicHomeHallConfig(signal);
+                const session = useUserStore.getState();
+                if (!signal.aborted && session.user?.id === userId) session.setFeatures(features);
             } catch (error) {
-                if (active) console.warn("工作台功能开放状态刷新失败", error);
+                if (!signal.aborted) console.warn("工作台功能开放状态刷新失败", error);
             }
         };
+        // 登录会话已携带功能开关。游客在进入工作区时取一次公开配置，两者回到页面时都刷新。
+        if (!userId) void refresh();
         document.addEventListener("visibilitychange", refresh);
         return () => {
-            active = false;
+            request?.abort();
             document.removeEventListener("visibilitychange", refresh);
         };
     }, [userId, adminWorkspace]);

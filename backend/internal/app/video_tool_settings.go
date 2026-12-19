@@ -118,18 +118,44 @@ func (s *Service) videoToolModel(binding VideoToolBinding, protocol string, acce
 }
 
 func (s *Service) PublicVideoTools(userID string) (VideoToolSettings, error) {
-	result := VideoToolSettings{}
 	if err := s.RequireFeature(FeatureVideoWorkbench); err != nil {
-		return result, nil
-	}
-	settings, err := s.loadVideoTools()
-	if err != nil {
-		return nil, err
+		return VideoToolSettings{}, nil
 	}
 	access, err := s.userGroupAccess(userID)
 	if err != nil {
 		return nil, err
 	}
+	return s.visibleVideoTools(access)
+}
+
+// GuestVideoToolShortcuts 只返回允许在首页展示的操作名，不公开模型绑定和处理参数。
+func (s *Service) GuestVideoToolShortcuts() ([]string, error) {
+	shortcuts := []string{}
+	if err := s.RequireFeature(FeatureVideoWorkbench); err != nil {
+		return shortcuts, nil
+	}
+	access, err := s.guestCatalogAccess()
+	if err != nil {
+		return nil, err
+	}
+	tools, err := s.visibleVideoTools(access)
+	if err != nil {
+		return nil, err
+	}
+	for _, op := range []string{subtitleOp, watermarkOp, VideoProcessingOperationEnhance} {
+		if tools[op].Home {
+			shortcuts = append(shortcuts, op)
+		}
+	}
+	return shortcuts, nil
+}
+
+func (s *Service) visibleVideoTools(access *userGroupAccess) (VideoToolSettings, error) {
+	settings, err := s.loadVideoTools()
+	if err != nil {
+		return nil, err
+	}
+	result := VideoToolSettings{}
 	for op, tool := range settings {
 		for _, pro := range []bool{false, true} {
 			b := &tool.Standard

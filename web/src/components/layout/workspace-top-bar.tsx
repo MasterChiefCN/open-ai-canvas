@@ -107,9 +107,9 @@ export function WorkspaceTopBar({ sidebarOpen, onToggleSidebar }: { sidebarOpen:
             </nav>
             <WorkspaceTopBarExtensionSlot />
             <div className="app-workspace-topbar-actions">
-                {creditsEnabled && !compact && (
+                {user && creditsEnabled && !compact && (
                     <div className="app-workspace-topbar-wallet">
-                        {teamsEnabled && user ? (
+                        {teamsEnabled ? (
                             <button type="button" className="app-workspace-topbar-credit-pill space-credit-pill" aria-haspopup="dialog" aria-label={spaceLabel} title={spaceLabel} onClick={openSpaceDirectory}>
                                 <BalanceMark aria-hidden />
                                 <span>{spaceTitle}</span>

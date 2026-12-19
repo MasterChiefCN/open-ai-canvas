@@ -26,9 +26,18 @@ func RegisterFeatureAvailabilityRoutes(r *gin.RouterGroup, svc *service.Service)
 			failService(c, err)
 			return
 		}
+		// 只公开首页和侧栏的展示开关，不返回管理员信息或完整功能配置。
 		ok(c, gin.H{
 			"homeHallMode":              setting.HomeHallMode,
 			"inspirationSourcesVisible": setting.InspirationSourcesVisible,
+			"imageWorkbenchEnabled":     setting.ImageWorkbenchEnabled,
+			"videoWorkbenchEnabled":     setting.VideoWorkbenchEnabled,
+			"shortDramaEnabled":         setting.ShortDramaEnabled,
+			"pluginCenterEnabled":       setting.PluginCenterEnabled,
+			"taskCenterEnabled":         setting.TaskCenterEnabled,
+			"teamsEnabled":              setting.TeamsEnabled,
+			"ecommerceEnabled":          setting.EcommerceEnabled,
+			"creditsEnabled":            setting.CreditsEnabled,
 		})
 	})
 

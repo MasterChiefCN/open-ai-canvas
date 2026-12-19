@@ -5,7 +5,7 @@ import { App, Button, Spin } from "antd";
 import { Tooltip } from "@/components/ui/base/tooltip";
 import { History, Maximize2, PenLine } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 
 import type { AssetLibraryPickerItem } from "@/components/assets/asset-library-picker-modal";
@@ -101,8 +101,6 @@ import { useCreationConversationRoute } from "./use-creation-conversation-route"
 import { creationVideoConfig, creationVideoSettings } from "./creation-generation-config";
 import { trackSiteTrafficAction } from "@/services/site-traffic";
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
-import { getPublicHomeHallConfig } from "@/services/api/auth";
-import type { HomeHallMode } from "@/stores/use-user-store";
 
 const AssetLibraryPickerModal = lazy(() => import("@/components/assets/asset-library-picker-modal").then((module) => ({ default: module.AssetLibraryPickerModal })));
 const InspirationHall = lazy(() => import("@/pages/inspirations"));
@@ -188,31 +186,9 @@ export default function CreatePage() {
     const historyTimerRef = useRef<number | null>(null);
     const remoteHistorySnapshots = useRef(new WeakSet<CreationConversation[]>());
     const [historySync, setHistorySync] = useState<HistorySyncStatus>({ phase: "local" });
-    const storeInspirationSourcesVisible = useUserStore((state) => state.features.inspirationSourcesVisible);
-    const storeHomeHallMode = useUserStore((state) => state.features.homeHallMode);
-    const [publicHomeHall, setPublicHomeHall] = useState<{ homeHallMode: HomeHallMode; inspirationSourcesVisible: boolean } | null>(null);
+    const inspirationSourcesVisible = useUserStore((state) => state.features.inspirationSourcesVisible);
+    const effectiveHomeHallMode = useUserStore((state) => state.features.homeHallMode);
     const [bothActiveHall, setBothActiveHall] = useState<"discover" | "inspirations">("discover");
-
-    useEffect(() => {
-        if (workspaceTeamId || userId) {
-            setPublicHomeHall(null);
-            return;
-        }
-        let active = true;
-        void getPublicHomeHallConfig()
-            .then((res) => {
-                if (active) setPublicHomeHall(res);
-            })
-            .catch(() => {
-                // 保持默认配置兜底
-            });
-        return () => {
-            active = false;
-        };
-    }, [userId]);
-
-    const effectiveHomeHallMode: HomeHallMode = userId ? storeHomeHallMode : publicHomeHall?.homeHallMode || storeHomeHallMode;
-    const inspirationSourcesVisible = userId ? storeInspirationSourcesVisible : (publicHomeHall?.inspirationSourcesVisible ?? storeInspirationSourcesVisible);
     const [conversationScope, setConversationScope] = useState<string | null>(() => (initialConversationSnapshot ? activeConversationScope : null));
     const [mode, setMode] = useState<CreationMode>(() => (workspaceTeamId ? "text" : initialComposerPreferences.mode || defaultCreationMode));
     const [prompt, setPrompt] = useState("");
@@ -238,6 +214,24 @@ export default function CreatePage() {
     const referenceDropLock = useRef(false);
     const [historyOpen, setHistoryOpen] = useState(false);
     const { openAuth } = useAuthEntry();
+    const { pathname, search } = useLocation();
+    const openHistory = () => {
+        if (userId) {
+            setHistoryOpen(true);
+            return;
+        }
+        const params = new URLSearchParams(search);
+        params.set("showHistory", "1");
+        openAuth({ next: `${pathname}?${params}`, preferDialog: true });
+    };
+    useEffect(() => {
+        if (!userId || workspaceTeamId) return;
+        const params = new URLSearchParams(search);
+        if (params.get("showHistory") !== "1") return;
+        setHistoryOpen(true);
+        params.delete("showHistory");
+        navigate({ pathname, search: params.toString() }, { replace: true });
+    }, [userId, pathname, search, navigate]);
     const [libraryOpen, setLibraryOpen] = useState(false);
     const requireCreationLogin = useCallback(() => {
         if (useUserStore.getState().user) return true;
@@ -1730,7 +1724,7 @@ export default function CreatePage() {
 
     const showHistorySyncBanner = historySync.phase === "error" || historySync.phase === "conflict" || Boolean(historySync.unresolvedCount) || Boolean(historySync.message);
     const historyTrigger = (
-        <button type="button" className="creation-history-entry" aria-label={t("create.page.viewHistory")} aria-expanded={historyOpen} onClick={() => setHistoryOpen(true)}>
+        <button type="button" className="creation-history-entry" aria-label={t("create.page.viewHistory")} aria-expanded={historyOpen} onClick={openHistory}>
             <History aria-hidden="true" />
             <span>{t("create.history.title")}</span>
         </button>
@@ -1824,7 +1818,7 @@ export default function CreatePage() {
                                 </div>
                             </section>
                             {!workspaceTeamId && <CreationStudioNav />}
-                            {!workspaceTeamId && userId && <VideoToolShortcuts key={userId} />}
+                            {!workspaceTeamId && <VideoToolShortcuts />}
                             {workspaceTeamId ? <CreationRecentCanvases onRequireLogin={() => openAuth()} /> : null}
                             {!workspaceTeamId && effectiveHomeHallMode === "both" ? (
                                 <div className="mx-auto mt-8 flex w-[min(1180px,100%)] items-center justify-between gap-3">
@@ -1878,7 +1872,7 @@ export default function CreatePage() {
                     <div className="creation-thread-workbench">
                         <CreationWorkspaceToolbar
                             onNewConversation={startNewConversationFromHistory}
-                            onOpenHistory={() => setHistoryOpen(true)}
+                            onOpenHistory={openHistory}
                             shots={videoShots}
                             onJumpToShot={jumpToShot}
                             onContinueCanvas={() => void continueOnCanvas()}

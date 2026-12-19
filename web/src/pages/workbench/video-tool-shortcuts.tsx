@@ -1,7 +1,7 @@
 import { CaptionsOff, ChevronRight, Eraser, Sparkles } from "lucide-react";
-import { useEffect, useState } from "react";
-import { Link } from "react-router";
-import { loadVideoTools, videoTools, type VideoToolSettings } from "@/services/api/video-tools";
+import { useQuery } from "@tanstack/react-query";
+import { WorkspaceEntryLink } from "@/components/auth/auth-login-link";
+import { loadGuestVideoToolShortcuts, loadVideoTools, videoTools } from "@/services/api/video-tools";
 import { useUserStore } from "@/stores/use-user-store";
 import "./video-tool-shortcuts.css";
 
@@ -13,26 +13,27 @@ const TOOL_ICONS = {
 
 export function VideoToolShortcuts() {
     const enabled = useUserStore((state) => state.features.videoWorkbenchEnabled);
-    const [settings, setSettings] = useState<Partial<VideoToolSettings>>({});
-
-    useEffect(() => {
-        if (!enabled) return;
-        const controller = new AbortController();
-        void loadVideoTools(controller.signal)
-            .then(setSettings)
-            .catch(() => {});
-        return () => controller.abort();
-    }, [enabled]);
-
-    if (!enabled || !videoTools.some((tool) => settings[tool.operation]?.home)) return null;
+    const userId = useUserStore((state) => state.user?.id);
+    const { data: shortcuts } = useQuery({
+        queryKey: ["workbench", "video-tool-shortcuts", userId ?? null],
+        enabled,
+        staleTime: 0,
+        refetchOnWindowFocus: true,
+        queryFn: async ({ signal }) => {
+            if (!userId) return loadGuestVideoToolShortcuts(signal);
+            const settings = await loadVideoTools(signal);
+            return videoTools.filter(({ operation }) => settings[operation]?.home).map(({ operation }) => operation);
+        },
+    });
+    const visibleTools = videoTools.filter(({ operation }) => shortcuts?.includes(operation));
+    if (!enabled || !visibleTools.length) return null;
 
     return (
         <nav aria-label="视频处理工具" className="vp-shortcuts-nav">
-            {videoTools.map(({ operation, title, description, path }) => {
-                if (!settings[operation]?.home) return null;
+            {visibleTools.map(({ operation, title, description, path }) => {
                 const Icon = TOOL_ICONS[operation];
                 return (
-                    <Link key={operation} to={path} className="vp-shortcut-pill">
+                    <WorkspaceEntryLink key={operation} to={path} className="vp-shortcut-pill">
                         <span className="vp-shortcut-icon" data-tone={operation} aria-hidden="true">
                             <Icon />
                         </span>
@@ -41,7 +42,7 @@ export function VideoToolShortcuts() {
                             <span>{description}</span>
                         </span>
                         <ChevronRight className="vp-shortcut-arrow" aria-hidden="true" />
-                    </Link>
+                    </WorkspaceEntryLink>
                 );
             })}
         </nav>

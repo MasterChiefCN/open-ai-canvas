@@ -37,6 +37,7 @@ export type VideoQuote = {
 const adminPath = "/admin/workbench/video-tools";
 const path = "/workbench/video-tools";
 export const loadVideoTools = (signal?: AbortSignal) => http.get<Partial<VideoToolSettings>>(path, { signal });
+export const loadGuestVideoToolShortcuts = (signal?: AbortSignal) => http.get<VideoToolOperation[]>("/public/video-tool-shortcuts", { session: "public", signal });
 export const loadVideoAdmin = () => http.get<AdminVideoTools>(adminPath);
 export const saveVideoAdmin = (settings: VideoToolSettings) => http.put<VideoToolSettings>(adminPath, settings);
 export const importVideoModels = (channelId: string) => http.post<{ added: number }>(adminPath + "/import", { channelId });

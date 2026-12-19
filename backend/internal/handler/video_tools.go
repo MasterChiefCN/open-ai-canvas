@@ -8,6 +8,15 @@ import (
 )
 
 func registerVideoToolRoutes(r *gin.RouterGroup, svc *service.Service) {
+	r.GET("/public/video-tool-shortcuts", func(c *gin.Context) {
+		c.Header("Cache-Control", "no-store")
+		shortcuts, err := svc.GuestVideoToolShortcuts()
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		ok(c, shortcuts)
+	})
 	r.GET("/workbench/video-tools", func(c *gin.Context) {
 		u, err := currentUser(c, svc)
 		if err != nil {

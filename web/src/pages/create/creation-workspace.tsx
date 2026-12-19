@@ -277,6 +277,7 @@ export function CreationComposer(props: ComposerProps) {
     }, [creditsEnabled, quoteRequest, userId]);
     const generationCredits = routeQuote ? batchQuoteTotal(routeQuote.amountMicrocredits, props.mode === "image" ? imageTaskCount : 1) : credits;
     const showCost = creditsEnabled && generationCredits !== null && generationCredits !== undefined;
+    const showLoginQuote = !userId && creditsEnabled && !showCost && props.model && priceChannel.scope === "system";
     const formattedCredits = generationCredits?.toLocaleString("zh-CN", { maximumFractionDigits: 6 });
     const actionLabel = props.referenceReplacementBusy ? "正在替换参考图" : interactionBusy || (props.generationActive && !canSubmit) ? "生成中" : showCost ? `${!userId || routeQuote?.estimated ? "预估" : "消耗"} ${formattedCredits} 积分，发送` : "发送";
     // Send-button working state must span the WHOLE generation (not just the
@@ -655,8 +656,10 @@ export function CreationComposer(props: ComposerProps) {
                     {showCost ? (
                         <span className="creation-submit-cost" title={routeQuote ? modelQuoteDescription(routeQuote) : undefined}>
                             <CreditSymbol />
-                            <span>{routeQuote?.estimated ? `预估:${formattedCredits}` : formattedCredits}</span>
+                            <span>{!userId || routeQuote?.estimated ? `预估:${formattedCredits}` : formattedCredits}</span>
                         </span>
+                    ) : showLoginQuote ? (
+                        <span className="creation-submit-cost">登录后估价</span>
                     ) : null}
                     <span className="creation-submit-action" aria-hidden>
                         {showWorkingSpinner ? <LoaderCircle className="size-4 animate-spin" /> : <ArrowUp className="size-4" />}

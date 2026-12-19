@@ -1,6 +1,6 @@
 import { Popover } from "antd";
 import { Switch } from "@/components/ui/base/switch";
-import { CircleUserRound, Moon, Sun } from "lucide-react";
+import { Moon, Sun } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -11,6 +11,7 @@ import { UserAvatar } from "./user-avatar";
 import { UserGroupAvatarRing } from "./user-group-badge";
 import { openWorkspaceWallet } from "@/lib/workspace-wallet";
 import { useThemeStore } from "@/stores/use-theme-store";
+import { useAuthSettingsStore } from "@/stores/use-auth-settings-store";
 import { useUserStore } from "@/stores/use-user-store";
 import { openSpaceDirectory } from "./team-space-directory";
 
@@ -81,9 +82,17 @@ export function WorkspaceAccountMenu({ showSpaceCredits = false, showChangelog =
             </Popover>
         </>
     ) : (
-        <AuthLoginLink className="inline-flex items-center gap-2 px-2 text-xs text-foreground/55" aria-label={t("shell.login")} title={t("shell.login")}>
-            <CircleUserRound className="size-5" />
-            <span className="hidden sm:inline">{t("shell.guestShort")}</span>
+        <GuestLoginButton />
+    );
+}
+
+function GuestLoginButton() {
+    const { t } = useTranslation();
+    const settings = useAuthSettingsStore((state) => state.settings);
+    const canRegister = settings?.firstUser || settings?.registrationEnabled;
+    return (
+        <AuthLoginLink className="inline-flex h-8 items-center rounded-full bg-foreground px-4 text-xs font-medium whitespace-nowrap text-background transition-opacity hover:opacity-85">
+            {canRegister ? t("auth.login.submitOrRegister") : t("shell.login")}
         </AuthLoginLink>
     );
 }

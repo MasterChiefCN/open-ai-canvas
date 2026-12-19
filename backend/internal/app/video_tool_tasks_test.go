@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -87,6 +88,46 @@ func TestVideoToolsAdminAndQuote(t *testing.T) {
 	if err != nil || len(public) != 3 || public[subtitleOp].Standard.ModelID != "" {
 		t.Fatalf("public catalog: %v %v", public, err)
 	}
+	t.Run("guestShortcuts", func(t *testing.T) {
+		check := func(want ...string) {
+			t.Helper()
+			got, err := s.GuestVideoToolShortcuts()
+			if err != nil || !slices.Equal(got, want) {
+				t.Fatalf("guest shortcuts: got %v, want %v, error %v", got, want, err)
+			}
+		}
+		check(subtitleOp, watermarkOp, VideoProcessingOperationEnhance)
+		if _, err := s.PublicVideoTools(""); err == nil {
+			t.Fatal("anonymous caller received authenticated tool settings")
+		}
+		hidden := settings[subtitleOp]
+		hidden.Home = false
+		limited := VideoToolSettings{subtitleOp: hidden, watermarkOp: settings[watermarkOp], VideoProcessingOperationEnhance: settings[VideoProcessingOperationEnhance]}
+		if err := s.SaveVideoTools(actor, limited); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			if err := s.SaveVideoTools(actor, settings); err != nil {
+				t.Error(err)
+			}
+		})
+		check(watermarkOp, VideoProcessingOperationEnhance)
+		group, err := s.repo.UserGroupByCode(model.DefaultUserGroupCode)
+		if err != nil {
+			t.Fatal(err)
+		}
+		request := UserGroupRequest{Name: group.Name, RatioBasisPoints: group.RatioBasisPoints, PointsPerUSD: group.PointsPerUSD, PointsPerCNY: group.PointsPerCNY}
+		if _, err := s.UpdateUserGroup(actor, group.ID, request); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			request.AllChannels = group.AllChannels
+			if _, err := s.UpdateUserGroup(actor, group.ID, request); err != nil {
+				t.Error(err)
+			}
+		})
+		check()
+	})
 	t.Run("sourceAndBilling", func(t *testing.T) {
 		if _, err := exec.LookPath("ffmpeg"); err != nil || !mediaProbeAvailable() {
 			t.Skip("needs ffmpeg and ffprobe")

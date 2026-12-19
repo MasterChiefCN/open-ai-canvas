@@ -2983,9 +2983,17 @@ paths:
     get:
       tags: [meta]
       security: []
-      summary: 匿名读取首页灵感大厅与发现广场展示模式
+      summary: 匿名读取首页大厅、工作台卡片和侧栏展示开关
       responses:
-        '200': { description: 'data={homeHallMode,inspirationSourcesVisible}；homeHallMode 为 inspirations、discover 或 both；Cache-Control 为 no-store' }
+        '200': { description: 'data={homeHallMode,inspirationSourcesVisible,imageWorkbenchEnabled,videoWorkbenchEnabled,shortDramaEnabled,pluginCenterEnabled,taskCenterEnabled,teamsEnabled,ecommerceEnabled,creditsEnabled}。homeHallMode 为 inspirations、discover 或 both，其余字段为布尔值。Cache-Control 为 no-store' }
+        '500': { $ref: '#/components/responses/Error' }
+  /public/video-tool-shortcuts:
+    get:
+      tags: [meta]
+      security: []
+      summary: 匿名读取默认分组可见的首页视频工具入口
+      responses:
+        '200': { description: 'data 为操作名数组，支持 subtitle_erase、watermark_remove、enhance。视频工作台关闭或无可用入口时返回空数组。Cache-Control 为 no-store' }
         '500': { $ref: '#/components/responses/Error' }
   /public/discover/canvases:
     get:
