@@ -67,6 +67,16 @@
   {"key":"environment-reveal","kind":"video","name":"环境空间揭示视频","from":"从门边起镜","to":"露出庭院全景"},
   {"key":"camera-motion-study","kind":"video","name":"镜头运动测试","from":"起始机位","to":"横移后机位"},
   {"key":"abstract-transition","kind":"video","name":"短片氛围转场","from":"起始画面","to":"叠化到下一幕"},
+  {"key":"poster-sale","kind":"image","name":"电商大促海报","from":"商品原图","to":"大促海报"},
+  {"key":"poster-launch","kind":"image","name":"新品发布海报","from":"商品原图","to":"新品发布"},
+  {"key":"poster-social","kind":"image","name":"小红书种草海报","from":"商品原图","to":"种草笔记"},
+  {"key":"poster-festival","kind":"image","name":"国潮节日海报","from":"节日素材","to":"国潮海报"},
+  {"key":"poster-food","kind":"image","name":"餐饮美食海报","from":"餐品原图","to":"美食海报"},
+  {"key":"poster-luxury","kind":"image","name":"轻奢品牌海报","from":"商品原图","to":"品牌海报"},
+  {"key":"poster-tech","kind":"image","name":"科技未来海报","from":"产品原图","to":"科技海报"},
+  {"key":"poster-event","kind":"image","name":"活动宣传海报","from":"文字描述","to":"活动海报","prompt":"设计一张周末市集海报"},
+  {"key":"poster-creative","kind":"image","name":"创意概念海报","from":"主体素材","to":"概念海报"},
+  {"key":"poster-live","kind":"image","name":"直播预告海报","from":"主播原图","to":"直播预告"},
   {"key":"free-image","kind":"image","name":"自由创作","from":"文字描述","to":"生成图片","prompt":"画一只晒太阳的橘猫"},
   {"key":"free-video","kind":"video","name":"自由创作","from":"文字描述","to":"生成视频","prompt":"雨停后，屋檐的水滴落下"}
 ]

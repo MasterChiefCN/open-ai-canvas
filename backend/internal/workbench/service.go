@@ -492,7 +492,7 @@ func normalizeTool(req ToolInput) (*model.WorkbenchTool, error) {
 	if !validKind(item.Kind) {
 		return nil, kernel.BadAuthRequest("工作台类型只能是 image 或 video")
 	}
-	if !validCategoryID(item.CategoryID) {
+	if !validCategoryID(item.CategoryID) || (item.CategoryID == "poster" && item.Kind != KindImage) {
 		return nil, kernel.BadAuthRequest("工具分类无效")
 	}
 	if item.Name == "" || utf8.RuneCountInString(item.Name) > 120 || utf8.RuneCountInString(item.CategoryID) > 64 || utf8.RuneCountInString(item.Subtitle) > 240 || utf8.RuneCountInString(item.Description) > 12000 {

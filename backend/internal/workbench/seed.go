@@ -13,20 +13,29 @@ import (
 	"github.com/google/uuid"
 )
 
-// This resource-free snapshot comes from scripts/workbench-catalog-seed.ts.
+// The original catalog came from scripts/workbench-catalog-seed.ts.
+// Poster entries also define their own style presets in this embedded catalog.
 // Keep keys stable; display text and ordering are not part of record identity.
 //
 //go:embed seed/catalog.json
 var builtinCatalogJSON []byte
 
 type builtinToolSeed struct {
-	Key        string `json:"key"`
-	Kind       string `json:"kind"`
-	CategoryID string `json:"categoryId"`
-	Name       string `json:"name"`
-	Focus      string `json:"focus"`
-	InputOne   string `json:"inputOne"`
-	InputTwo   string `json:"inputTwo"`
+	Key          string               `json:"key"`
+	Kind         string               `json:"kind"`
+	CategoryID   string               `json:"categoryId"`
+	Name         string               `json:"name"`
+	Focus        string               `json:"focus"`
+	InputOne     string               `json:"inputOne"`
+	InputTwo     string               `json:"inputTwo"`
+	OptionalMain bool                 `json:"optionalMain"`
+	Styles       []builtinPosterStyle `json:"styles"`
+}
+
+type builtinPosterStyle struct {
+	Key       string `json:"key"`
+	Name      string `json:"name"`
+	Direction string `json:"direction"`
 }
 
 // EnsureBuiltinCatalog seeds missing records without changing administrator
@@ -116,16 +125,32 @@ func builtinToolConfig(entry builtinToolSeed, index int) (json.RawMessage, json.
 		key, minCount := "reference-main", 1
 		if i == 1 {
 			key, minCount = "reference-support", 0
+		} else if entry.OptionalMain {
+			minCount = 0
 		}
 		mediaType := KindImage
 		if strings.Contains(name, "视频") {
 			mediaType = KindVideo
 		}
-		contract.Slots = append(contract.Slots, ReferenceSlot{Key: key, Name: name, MediaTypes: []string{mediaType}, ResourceKind: "asset", MinCount: minCount, MaxCount: 4, Required: i == 0})
+		contract.Slots = append(contract.Slots, ReferenceSlot{Key: key, Name: name, MediaTypes: []string{mediaType}, ResourceKind: "asset", MinCount: minCount, MaxCount: 4, Required: minCount > 0})
+	}
+	keywords := []string{entry.Name, entry.CategoryID, entry.Focus}
+	if entry.CategoryID == "poster" {
+		if len(entry.Styles) != 3 {
+			return nil, nil, fmt.Errorf("poster %s needs three styles", entry.Key)
+		}
+		keys := make(map[string]bool)
+		for _, style := range entry.Styles {
+			if style.Key == "" || keys[style.Key] || strings.TrimSpace(style.Name) == "" || strings.TrimSpace(style.Direction) == "" {
+				return nil, nil, fmt.Errorf("invalid or duplicate style %q for poster %s", style.Key, entry.Key)
+			}
+			keys[style.Key] = true
+			keywords = append(keywords, style.Name)
+		}
 	}
 	capability, err := json.Marshal(map[string]any{
 		"builtinCoverKey": entry.Key,
-		"supportedModes":  []string{entry.Kind}, "searchKeywords": []string{entry.Name, entry.CategoryID, entry.Focus},
+		"supportedModes":  []string{entry.Kind}, "searchKeywords": keywords,
 		"surfaces": []string{"workbench"}, "recommended": index < 12 || entry.Key == "product-hero-motion", "recommendationOrder": index + 1,
 		"inputContract": contract,
 	})
@@ -133,23 +158,31 @@ func builtinToolConfig(entry builtinToolSeed, index int) (json.RawMessage, json.
 		return nil, nil, err
 	}
 	inputs := entry.InputOne
+	if entry.OptionalMain {
+		inputs += "（可选）"
+	}
 	if entry.InputTwo != "" {
 		inputs += "；可补充" + entry.InputTwo
 	}
-	guide, err := json.Marshal(map[string]any{
-		"inputHint": inputs + "。" + entry.Focus,
-		"lines": []string{
-			"准备：提供" + inputs + "。文字描述填写在提示词中，图像或视频作为参考素材上传。",
-			"生成：" + entry.Focus + "。每次只改一个变量；涉及同一商品、角色或场景时，复用相同参考与身份锚点。",
-			"验收：检查主体轮廓、颜色、服装、道具、比例、视线、空间轴线与光影连续性；未确认的规格、卖点和文字留给后期核实。",
-		},
-	})
+	lines := []string{
+		"准备：提供" + inputs + "。文字描述填写在提示词中，图像或视频作为参考素材上传。",
+		"生成：" + entry.Focus + "。每次只改一个变量；涉及同一商品、角色或场景时，复用相同参考与身份锚点。",
+		"验收：检查主体轮廓、颜色、服装、道具、比例、视线、空间轴线与光影连续性；未确认的规格、卖点和文字留给后期核实。",
+	}
+	if entry.CategoryID == "poster" {
+		lines = []string{
+			"准备：" + inputs + "。在描述中说明主题，按需补充品牌色和风格偏好。",
+			"生成：选择海报风格，在描述末尾写明需要排印的原文。不填写文案时为后期排版留白。",
+			"验收：核对主体、标识和每一处文字、数字，确保没有额外的品牌或宣传信息。",
+		}
+	}
+	guide, err := json.Marshal(map[string]any{"inputHint": inputs + "。" + entry.Focus, "lines": lines})
 	return capability, guide, err
 }
 
 func builtinTextInput(name string) bool {
 	switch name {
-	case "剧本/分镜文字", "镜头描述", "剧本片段", "分镜脚本", "角色/音色说明":
+	case "剧本/分镜文字", "镜头描述", "剧本片段", "分镜脚本", "角色/音色说明", "活动描述":
 		return true
 	default:
 		return false
@@ -162,6 +195,15 @@ type builtinPromptVariant struct {
 }
 
 func builtinPromptVariants(entry builtinToolSeed) []builtinPromptVariant {
+	if entry.CategoryID == "poster" {
+		const copyRule = "保留主体原有标识与标签，不照搬风格参考图中的品牌或文字。新增文字只用用户明确提供的品牌名和海报文案，逐字排印，保留数字、符号和单位。没有文案就留白，不写占位字。不得虚构品牌、卖点、价格、折扣或日期，不加水印。"
+		variants := make([]builtinPromptVariant, 0, len(entry.Styles))
+		for order, style := range entry.Styles {
+			prompt := "设计一张" + style.Name + "风格的" + entry.Name + "。" + entry.Focus + "。" + style.Direction + "。" + copyRule
+			variants = append(variants, builtinPromptVariant{style.Key, style.Name, style.Direction, prompt, order})
+		}
+		return variants
+	}
 	if entry.Kind == KindVideo {
 		prompt := "单镜头短片，" + entry.Focus + "。" + entry.InputOne + "决定主体身份与首帧构图；若有第二参考，只用于对应动作或风格。按“起始状态→一个清晰动作→稳定结束状态”连续演完，镜头运动克制且明确，主体脸、服装、商品结构、道具手别、空间轴线与光源方向全程一致。动作幅度真实，背景不跳变，不新增人物、物件或文字，不发生形变、闪烁或瞬移；结尾停留约1秒，便于剪辑。"
 		return []builtinPromptVariant{

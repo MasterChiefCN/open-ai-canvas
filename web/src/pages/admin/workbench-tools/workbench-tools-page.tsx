@@ -516,11 +516,12 @@ export default function WorkbenchToolsPage() {
                                         inputContract: { ...current.inputContract, slots: value === "image" ? current.inputContract.slots.map((slot) => ({ ...slot, mediaTypes: ["image"] })) : current.inputContract.slots },
                                     }));
                                     form.setFieldValue("supportedModes", [value]);
+                                    if (value === "video" && form.getFieldValue("categoryId") === "poster") form.setFieldValue("categoryId", "recommended");
                                 }}
                             />
                         </Form.Item>
                         <Form.Item name="categoryId" label="业务分类" rules={[{ required: true }]}>
-                            <Select options={workbenchCategories} />
+                            <Select options={workbenchCategories.filter((category) => draft.kind === "image" || category.value !== "poster")} />
                         </Form.Item>
                         <Form.Item name="name" label="工具名称" rules={[{ required: true, whitespace: true, max: 80 }]}>
                             <Input maxLength={80} />

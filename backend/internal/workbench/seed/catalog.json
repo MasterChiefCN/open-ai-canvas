@@ -66,5 +66,267 @@
   {"key": "flower-motion-study", "kind": "video", "categoryId": "scene", "name": "花植轻风运镜", "focus": "以花朵近景为主体，微风带动花瓣和叶片轻轻摆动，镜头缓慢侧移并保持柔和自然光", "inputOne": "花植首帧", "inputTwo": "运动参考视频"},
   {"key": "environment-reveal", "kind": "video", "categoryId": "scene", "name": "环境空间揭示视频", "focus": "从局部平稳移动到完整空间全景，建筑结构、地标、透视和光源方向保持连贯", "inputOne": "环境首帧", "inputTwo": "空间参考图"},
   {"key": "camera-motion-study", "kind": "video", "categoryId": "short-video", "name": "镜头运动测试", "focus": "对同一静态主体测试一种明确机位运动，主体不变形，背景透视连续，不叠加多余动作", "inputOne": "测试首帧", "inputTwo": "机位参考图"},
-  {"key": "abstract-transition", "kind": "video", "categoryId": "short-video", "name": "短片氛围转场", "focus": "在两个给定画面之间用一种克制的光线/焦点转场连接，保留主体轮廓与色彩关系", "inputOne": "转场首帧", "inputTwo": "目标帧"}
+  {"key": "abstract-transition", "kind": "video", "categoryId": "short-video", "name": "短片氛围转场", "focus": "在两个给定画面之间用一种克制的光线/焦点转场连接，保留主体轮廓与色彩关系", "inputOne": "转场首帧", "inputTwo": "目标帧"},
+  {
+    "key": "poster-sale",
+    "kind": "image",
+    "categoryId": "poster",
+    "name": "电商大促海报",
+    "focus": "以商品图为准保留外形、材质、配色和包装，辅助图只参考版式与色彩，按主标题、优惠、活动时间安排信息层级",
+    "inputOne": "商品图",
+    "inputTwo": "风格参考图",
+    "styles": [
+      {
+        "key": "red-gold",
+        "name": "红金狂欢",
+        "direction": "用暖金轮廓光从红色背景中勾出商品，弧形光带环绕展台，立体标题与优惠区错开，避免遮挡商品"
+      },
+      {
+        "key": "pop",
+        "name": "潮流撞色",
+        "direction": "从商品配色中提取对比色，用斜切色块和撕纸边缘形成动势，粗体标题沿对角线排列，优惠信息集中在一侧"
+      },
+      {
+        "key": "black-gold",
+        "name": "黑金特卖",
+        "direction": "用哑黑背景和窄边金色展台承托商品，聚光压暗四周，主标题疏排，优惠信息置于高对比色块内"
+      }
+    ]
+  },
+  {
+    "key": "poster-launch",
+    "kind": "image",
+    "categoryId": "poster",
+    "name": "新品发布海报",
+    "focus": "完整呈现新品的轮廓、比例与材质，用光线突出原图可见的设计细节，品牌参考图仅用于色彩与氛围",
+    "inputOne": "商品图",
+    "inputTwo": "品牌风格参考图",
+    "styles": [
+      {
+        "key": "minimal",
+        "name": "极简高级",
+        "direction": "选择与新品色调协调的无缝背景，侧面柔光形成自然投影，主体位于画面下半部，上方以简洁细字排布标题和发布信息"
+      },
+      {
+        "key": "spotlight",
+        "name": "聚光舞台",
+        "direction": "让新品居于舞台中央，一束顶光照亮材质，边缘与暗部清晰分离，发布标题沿光束上缘居中排列"
+      },
+      {
+        "key": "floating",
+        "name": "悬浮空间",
+        "direction": "用错落的几何面构建纵深，主体悬浮于前景，柔和投影交代距离，标题沿背景透视线展开"
+      }
+    ]
+  },
+  {
+    "key": "poster-social",
+    "kind": "image",
+    "categoryId": "poster",
+    "name": "小红书种草海报",
+    "focus": "围绕商品原貌和用户描述的使用场景设计易读的笔记封面，参考图仅借鉴版式，不编写体验评价或功效",
+    "inputOne": "商品图",
+    "inputTwo": "版式参考图",
+    "styles": [
+      {
+        "key": "journal",
+        "name": "奶油手账",
+        "direction": "使用暖色纸张、撕边相纸和少量半透明胶带，保留主体轮廓，以手写体和细线引导视线到商品细节"
+      },
+      {
+        "key": "collage",
+        "name": "杂志拼贴",
+        "direction": "将商品全貌与来自同一原图的局部特写错落拼贴，用醒目的刊头式标题和有节奏的留白形成阅读顺序"
+      },
+      {
+        "key": "daylight",
+        "name": "清新日系",
+        "direction": "以柔和窗光、低饱和浅色背景和生活化取景衬托商品，留出一块素净亮部排放短标题，画面轻盈自然"
+      }
+    ]
+  },
+  {
+    "key": "poster-festival",
+    "kind": "image",
+    "categoryId": "poster",
+    "name": "国潮节日海报",
+    "focus": "从用户指定的节日和主题提取对应意象，以文字描述为主，可融入提供的节日素材，风格图仅供配色与笔触参考",
+    "inputOne": "节日素材图",
+    "inputTwo": "风格参考图",
+    "optionalMain": true,
+    "styles": [
+      {
+        "key": "ink",
+        "name": "东方水墨",
+        "direction": "利用宣纸肌理、墨色浓淡和虚实层次突出主题，借留白引导视线，祝福语沿景物走势竖排"
+      },
+      {
+        "key": "papercut",
+        "name": "红金剪纸",
+        "direction": "以朱红剪纸叠出与节令相符的纹样，镂空边缘透出暖金底色，中心构图对称，题字避开繁复区域"
+      },
+      {
+        "key": "modern",
+        "name": "新中式",
+        "direction": "将传统意象简化为几何轮廓和细描金线，以克制的色块组织远近层次，标题与落款沿同一轴线对齐"
+      }
+    ]
+  },
+  {
+    "key": "poster-food",
+    "kind": "image",
+    "categoryId": "poster",
+    "name": "餐饮美食海报",
+    "focus": "依据餐品图还原食材、份量、色泽和容器，只借鉴场景参考图的布光与环境，不增添原图没有的配料",
+    "inputOne": "餐品图",
+    "inputTwo": "场景参考图",
+    "styles": [
+      {
+        "key": "macro",
+        "name": "食欲特写",
+        "direction": "以近景和侧逆光展现真实质地，焦点落在最具食欲的细节上，背景柔化，品名与价格区保持清晰"
+      },
+      {
+        "key": "fresh",
+        "name": "清爽果饮",
+        "direction": "用明亮透光的背景、轻盈折射和自然水光营造清爽感，以原有食材颜色作点缀，标题置于画面上方"
+      },
+      {
+        "key": "retro",
+        "name": "复古食堂",
+        "direction": "采用暖色斜光、低饱和桌面与轻微胶片颗粒，模拟老式菜单的边框和招牌字形，突出餐品与点单信息"
+      }
+    ]
+  },
+  {
+    "key": "poster-luxury",
+    "kind": "image",
+    "categoryId": "poster",
+    "name": "轻奢品牌海报",
+    "focus": "以商品图为主体，保留真实造型、材质、颜色及品牌标识，根据商品特性选择背景与光影，辅助图只借鉴配色和构图",
+    "inputOne": "商品图",
+    "inputTwo": "品牌风格参考图",
+    "styles": [
+      {
+        "key": "space",
+        "name": "高级留白",
+        "direction": "将单品置于画面一侧，用低饱和背景、细腻侧光和干净投影刻画质感，另一侧大面积留白，标题采用疏朗的细衬线字"
+      },
+      {
+        "key": "chiaroscuro",
+        "name": "暗调光影",
+        "direction": "让深色背景融入阴影，用窄幅轮廓光勾出主体边缘，以局部高光强调工艺，在暗部布置精简的浅色标题"
+      },
+      {
+        "key": "romance",
+        "name": "法式浪漫",
+        "direction": "以柔和晨光、自然的曲线与细腻织物肌理烘托单品，保留柔软光影层次，采用优雅的非对称构图与纤细字形"
+      }
+    ]
+  },
+  {
+    "key": "poster-tech",
+    "kind": "image",
+    "categoryId": "poster",
+    "name": "科技未来海报",
+    "focus": "依据产品图准确还原结构、比例、材质和可见细节，氛围参考仅影响环境光，避免虚构功能、界面或性能参数",
+    "inputOne": "产品图",
+    "inputTwo": "氛围参考图",
+    "styles": [
+      {
+        "key": "neon",
+        "name": "霓虹赛博",
+        "direction": "用青紫霓虹沿产品边缘布光，斜向光轨穿过背景，标题采用有速度感的几何字形，避免光效掩盖结构"
+      },
+      {
+        "key": "silver",
+        "name": "银色未来",
+        "direction": "以银灰曲面、通透空间与柔和镜面反射塑造洁净展厅，保持产品本色，标题与参数沿精确网格对齐"
+      },
+      {
+        "key": "blue",
+        "name": "深蓝科技",
+        "direction": "以深蓝渐变拉开空间层次，冷色轮廓光与环形光波围绕产品，标题居上，参数区与主体分离"
+      }
+    ]
+  },
+  {
+    "key": "poster-event",
+    "kind": "image",
+    "categoryId": "poster",
+    "name": "活动宣传海报",
+    "focus": "根据用户描述提炼活动主题与氛围，按活动名称、时间、地点和参与方式组织阅读顺序，未提供的信息留空",
+    "inputOne": "活动描述",
+    "inputTwo": "",
+    "styles": [
+      {
+        "key": "shapes",
+        "name": "创意几何",
+        "direction": "从主题中提取简洁的几何形状，以大色块和强对比突出活动名称，时间地点在下方分行对齐"
+      },
+      {
+        "key": "illustration",
+        "name": "潮流插画",
+        "direction": "围绕活动内容绘制有代表性的场景，以富有节奏的线条和明快配色表达现场氛围，避开标题区和信息区"
+      },
+      {
+        "key": "grid",
+        "name": "极简排版",
+        "direction": "以宽阔留白和单一强调色建立层级，主标题放大，次要信息沿同一边线排列，保证缩小后仍清晰易读"
+      }
+    ]
+  },
+  {
+    "key": "poster-creative",
+    "kind": "image",
+    "categoryId": "poster",
+    "name": "创意概念海报",
+    "focus": "从用户描述中提取一个核心意象，若有主体图则保留其标志性外观，辅助图只参考表现手法，用一个清晰的视觉隐喻表达主题",
+    "inputOne": "主体参考图",
+    "inputTwo": "风格参考图",
+    "optionalMain": true,
+    "styles": [
+      {
+        "key": "miniature",
+        "name": "微缩世界",
+        "direction": "让主体的形态成为微缩世界的空间骨架，用符合主题的小尺度细节建立比例，以浅景深突出主场景，远景留白"
+      },
+      {
+        "key": "surreal",
+        "name": "超现实巨物",
+        "direction": "将核心意象放大至超常尺度，以周围环境形成尺度反差，统一透视与投影，让巨物轮廓成为标题区的自然边界"
+      },
+      {
+        "key": "dream",
+        "name": "梦幻漂浮",
+        "direction": "让主题元素分层悬浮于柔雾中，通过散射光、远近虚实和轻盈的弧线组织视线，在明净区域安放标题"
+      }
+    ]
+  },
+  {
+    "key": "poster-live",
+    "kind": "image",
+    "categoryId": "poster",
+    "name": "直播预告海报",
+    "focus": "以主播图锁定五官、发型与服装，仅在提供商品参考图时展示对应商品，主题、开播时间与频道信息避开人物面部",
+    "inputOne": "主播图",
+    "inputTwo": "商品参考图",
+    "styles": [
+      {
+        "key": "portrait",
+        "name": "主播写真",
+        "direction": "采用自然的半身人像与柔和棚拍光，让主播视线朝向观众，侧边安放主题，下方用醒目色带突出开播时间"
+      },
+      {
+        "key": "promo",
+        "name": "爆款促销",
+        "direction": "用高对比色块区分人物和信息，主播占据主要画面，活动权益集中排列，若有商品则在前景独立展示"
+      },
+      {
+        "key": "editorial",
+        "name": "时尚杂志",
+        "direction": "以时装杂志封面构图突出人物姿态，用低饱和背景、大幅刊头与侧边信息栏体现精致的编辑感"
+      }
+    ]
+  }
 ]

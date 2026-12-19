@@ -17,7 +17,7 @@ func TestEnsureBuiltinCatalogPublishesImageAndVideoPresets(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		expected := map[string]int{KindImage: 40, KindVideo: 28}
+		expected := map[string]int{KindImage: 50, KindVideo: 28}
 		if len(tools) != expected[kind]+1 {
 			t.Fatalf("builtin %s tools=%d, want %d plus the free entry", kind, len(tools), expected[kind])
 		}

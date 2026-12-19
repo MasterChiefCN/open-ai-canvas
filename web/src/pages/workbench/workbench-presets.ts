@@ -65,6 +65,7 @@ export function isCommerceWorkbenchCategory(category?: string) {
 }
 
 export function isCommerceWorkbenchTool(tool: WorkbenchTool) {
+    if (tool.categoryId === "poster") return false;
     return isCommerceWorkbenchCategory(tool.categoryId) || Boolean(tool.inputContract?.slots.some((slot) => (slot.required || slot.minCount > 0) && slot.name.startsWith("商品")));
 }
 
@@ -123,6 +124,7 @@ export function filterWorkbenchTools(tools: WorkbenchTool[], category: string, q
 const PAGE_USE_CASES = new Map([
     ["edit-photo", "改照片"],
     ["cover", "做封面"],
+    ["poster", workbenchCategoryLabel("poster")],
     ["character", "人物与角色"],
     ["scene", "做场景"],
     ["animate-photo", "让照片动起来"],

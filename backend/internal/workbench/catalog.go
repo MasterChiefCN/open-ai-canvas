@@ -147,7 +147,7 @@ func normalizeCatalogConfig(config catalogConfig) (catalogConfig, error) {
 
 func validCategoryID(categoryID string) bool {
 	switch categoryID {
-	case "recommended", "people", "ecommerce", "product", "drama-character", "drama-scene", "storyboard", "short-video", "scene", "enhancement":
+	case "recommended", "people", "ecommerce", "product", "poster", "drama-character", "drama-scene", "storyboard", "short-video", "scene", "enhancement":
 		return true
 	default:
 		return false

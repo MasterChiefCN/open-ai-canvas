@@ -5,6 +5,7 @@ export const workbenchCategories = [
     { value: "people", label: "人物" },
     { value: "ecommerce", label: "电商" },
     { value: "product", label: "商品" },
+    { value: "poster", label: "海报设计" },
     { value: "short-video", label: "短视频" },
     { value: "scene", label: "场景" },
     { value: "enhancement", label: "增强" },
