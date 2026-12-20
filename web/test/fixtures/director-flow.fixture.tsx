@@ -73,7 +73,6 @@ function Destination() {
             <DirectorImport
                 draft={state.director}
                 profile={defaultModelCapabilityConfig().video}
-                occupied={false}
                 onApply={(items) => {
                     imported = items;
                 }}
@@ -124,6 +123,7 @@ for (const mode of ["config", "reference"] as const) {
     await click("带到视频生成");
     assert.deepEqual(JSON.parse(mount.querySelector("pre")?.textContent || ""), { userId: "tester", prompt: answers.script, images, ratio: "9:16", seconds: 15 });
     assert.deepEqual(imported, [{ resourceId: "product", kind: "image", name: "图片1", previewUrl: "thumbnail" }]);
+    assert.doesNotMatch(mount.textContent || "", /替换当前内容|保留当前|要用编导脚本和素材替换吗/);
     imported = undefined;
     assert.deepEqual(stages, mode === "reference" ? ["analyze", "breakdown", "script"] : ["analyze", "script"]);
 }

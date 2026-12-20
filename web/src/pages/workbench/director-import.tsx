@@ -25,7 +25,6 @@ type DirectorItem = { name: string; resourceId: string; previewUrl: string; kind
 export function DirectorImport({
     draft,
     profile,
-    occupied,
     otherMedia,
     onApply,
     onDismiss,
@@ -36,7 +35,6 @@ export function DirectorImport({
 }: {
     draft: DirectorTransfer;
     profile?: VideoCapabilityConfig;
-    occupied: boolean;
     otherMedia?: OtherMedia;
     modelIssue?: string;
     onApply: (items: DirectorItem[]) => void;
@@ -69,15 +67,15 @@ export function DirectorImport({
     const ready = result && !result.missing.length && !issue;
     // 等模型偏好和全部缩略图就绪，再一次性写入。严格模式和父级重渲染都不能重复应用。
     useEffect(() => {
-        if (!ready || !result || occupied || applied.current) return;
+        if (!ready || !result || applied.current) return;
         applied.current = true;
         onApply(result.items);
-    }, [ready, result, occupied, onApply]);
+    }, [ready, result, onApply]);
     const missing = Boolean(result?.missing.length);
     return (
         <div className="wb-handoff-status wb-director-status">
             <span role="status">
-                {missing ? `图片 ${result?.missing.join("、")} 暂时无法读取` : issue || (occupied ? "当前有其他创作内容，要用编导脚本和素材替换吗？" : "正在填入脚本和素材…")}
+                {missing ? `图片 ${result?.missing.join("、")} 暂时无法读取` : issue || "正在填入脚本和素材…"}
                 <small>
                     {draft.images.length} 张图 · {draft.seconds} 秒 · {draft.ratio}
                 </small>
@@ -97,21 +95,8 @@ export function DirectorImport({
                     调整脚本
                 </Button>
             )}
-            {ready && occupied && (
-                <Button
-                    size="small"
-                    type="primary"
-                    onClick={() => {
-                        if (!result || applied.current) return;
-                        applied.current = true;
-                        onApply(result.items);
-                    }}
-                >
-                    替换当前内容
-                </Button>
-            )}
             <Button size="small" type="text" onClick={onDismiss}>
-                {occupied ? "保留当前" : "取消"}
+                取消
             </Button>
         </div>
     );

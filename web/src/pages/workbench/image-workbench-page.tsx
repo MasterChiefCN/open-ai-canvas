@@ -1851,7 +1851,6 @@ export function WorkbenchPage({ kind, initialDraft, onDraftChange }: { kind: Wor
         const source = referenceSources.find((item) => slotKey === "__starter_" + item.key);
         return [{ resourceId, name, ...(source?.media === "image" ? { role: source.label } : {}) }];
     });
-    const incomingConflict = Boolean(director && (tool || (!sameSource && ((prompt.trim() && prompt.trim() !== director.prompt.trim()) || references.some((item, i) => item.kind !== "image" || item.resourceId !== director.images[i]?.resourceId)))));
 
     const modelSlot = models.length ? (
         <ModelPicker
@@ -2010,7 +2009,6 @@ export function WorkbenchPage({ kind, initialDraft, onDraftChange }: { kind: Wor
                                 key={location.key}
                                 draft={director}
                                 profile={settingsReady && selectedModel && settingsModel === selectedModel ? videoProfile : undefined}
-                                occupied={incomingConflict}
                                 otherMedia={retainedMedia}
                                 modelIssue={pendingModelIssue}
                                 onDismiss={dismissDirector}

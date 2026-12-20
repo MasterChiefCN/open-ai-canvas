@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, test } from "bun:test";
 import { workspacePageTitleKey } from "../src/lib/workspace-page-title";
 import { checkDuration, directorInput, directorTransfer, freshDraft, openDirectorDraft, scriptInputs, type DirectorDraft } from "../src/pages/director/director-draft";
@@ -41,4 +42,12 @@ test("从视频工作台原样重开当前脚本时不触发重复归档，修�
     const preview = { idea: current.script, images, ratio: current.ratio, seconds: current.seconds, preview: true };
     expect(openDirectorDraft(current, preview)).toBe(current);
     expect(openDirectorDraft(current, { ...preview, seconds: 8 })).toEqual({ ...current, seconds: 8 });
+});
+test("应用编导脚本到视频工作台时直接替换，不再弹出覆盖确认提示", () => {
+    const importSource = readFileSync(new URL("../src/pages/workbench/director-import.tsx", import.meta.url), "utf8");
+    const workbenchSource = readFileSync(new URL("../src/pages/workbench/image-workbench-page.tsx", import.meta.url), "utf8");
+    expect(importSource).not.toContain("当前有其他创作内容，要用编导脚本和素材替换吗？");
+    expect(importSource).not.toContain("替换当前内容");
+    expect(importSource).not.toContain("保留当前");
+    expect(workbenchSource).not.toContain("incomingConflict");
 });
