@@ -174,7 +174,7 @@ export const zhCN = {
             dialogLabel: "登录或注册",
             tagline: "AI 驱动的影视与短剧创作平台",
             features: {
-                drama: { title: "AI 短剧", description: "剧本、分镜到成片，一站完成" },
+                drama: { title: "AI 视频创作", description: "文字、图片生成视频，让创意动起来" },
                 ecommerce: { title: "电商广告", description: "Agent 协作产出商品图与广告视频" },
                 canvas: { title: "无限画布", description: "节点自由编排，多模型协同创作" },
                 agent: { title: "创作 Agent", description: "对话驱动，自动拆解多步任务" },
