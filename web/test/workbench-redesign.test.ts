@@ -165,12 +165,11 @@ describe("workbench stage and visual queue defaults", () => {
         };
     };
 
-    test("image multi-output defaults to 2x2 comparison grid with matte backdrop, while single/video renders single canvas", () => {
-        const multiBatch = makeBatch("image", 4);
-        const multiHtml = renderToStaticMarkup(
+    function renderPreview(kind: "image" | "video", batch: GalleryBatch) {
+        return renderToStaticMarkup(
             createElement(WorkbenchStage, {
                 guide,
-                kind: "image",
+                kind,
                 stageTab: "preview",
                 onStageTabChange: () => {},
                 tools: [],
@@ -179,9 +178,9 @@ describe("workbench stage and visual queue defaults", () => {
                 directoryError: "",
                 onRetryDirectory: () => {},
                 onChooseTool: () => {},
-                batches: [multiBatch],
-                selectedBatch: multiBatch,
-                selectedOutputKey: multiBatch.outputs[0]!.key,
+                batches: [batch],
+                selectedBatch: batch,
+                selectedOutputKey: batch.outputs[0]?.key ?? null,
                 onSelectBatch: () => {},
                 onSelectOutputKey: () => {},
                 favoriteKeys: new Set(),
@@ -191,64 +190,50 @@ describe("workbench stage and visual queue defaults", () => {
                 onNewDraft: () => {},
             }),
         );
+    }
+
+    for (const kind of ["image", "video"] as const) {
+        test(`${kind} waits with Snake until the first preview, cancellation or failure`, () => {
+            const batch = makeBatch(kind, 0);
+            for (const status of ["queued", "running", "failed", "cancelled"] as const) {
+                const task = { ...batch.tasks[0], status, progress: 42 };
+                batch.tasks = [task];
+                const active = status === "running" || status === "queued";
+                batch.tiles = [active ? { type: "active", task, key: task.id, slot: 0 } : { type: "failed", task, key: task.id }];
+                batch.counts = { done: 0, active: active ? 1 : 0, failed: active ? 0 : 1, pending: 0, total: 1 };
+                const html = renderPreview(kind, batch);
+                if (!active) {
+                    expect(html).not.toContain("贪吃蛇");
+                    expect(html).toContain(status === "cancelled" ? "任务已取消" : "本次生成未完成");
+                    continue;
+                }
+                expect(html).toContain("开始游戏");
+                expect(html).toContain("取消任务");
+                expect(html).toContain(status === "running" ? "42%" : "排队中");
+
+                const partial = makeBatch(kind, 1);
+                partial.counts.active = 1;
+                partial.counts.total = 2;
+                partial.tiles.push(...batch.tiles);
+                const preview = renderPreview(kind, partial);
+                expect(preview).not.toContain("贪吃蛇");
+                expect(preview).toContain(kind === "image" ? "<img" : "<video");
+            }
+        });
+    }
+
+    test("image multi-output defaults to 2x2 comparison grid with matte backdrop, while single/video renders single canvas", () => {
+        const multiHtml = renderPreview("image", makeBatch("image", 4));
         expect(multiHtml).toContain('class="wb-stage-grid-wrap" data-backdrop="matte"');
         expect(multiHtml).toContain('class="wb-stage-grid"');
         expect((multiHtml.match(/class="wb-stage-grid-item/g) || []).length).toBe(4);
         expect(multiHtml).toContain("wb-stage-view-toggle");
 
-        const singleImageBatch = makeBatch("image", 1);
-        const singleHtml = renderToStaticMarkup(
-            createElement(WorkbenchStage, {
-                guide,
-                kind: "image",
-                stageTab: "preview",
-                onStageTabChange: () => {},
-                tools: [],
-                selectedTool: null,
-                directoryLoading: false,
-                directoryError: "",
-                onRetryDirectory: () => {},
-                onChooseTool: () => {},
-                batches: [singleImageBatch],
-                selectedBatch: singleImageBatch,
-                selectedOutputKey: singleImageBatch.outputs[0]!.key,
-                onSelectBatch: () => {},
-                onSelectOutputKey: () => {},
-                favoriteKeys: new Set(),
-                onToggleFavorite: () => {},
-                actions: noopActions,
-                busyTaskIds: new Set(),
-                onNewDraft: () => {},
-            }),
-        );
+        const singleHtml = renderPreview("image", makeBatch("image", 1));
         expect(singleHtml).toContain('class="wb-stage-canvas" data-backdrop="matte"');
         expect(singleHtml).not.toContain('class="wb-stage-grid"');
 
-        const videoBatch = makeBatch("video", 1);
-        const videoHtml = renderToStaticMarkup(
-            createElement(WorkbenchStage, {
-                guide,
-                kind: "video",
-                stageTab: "preview",
-                onStageTabChange: () => {},
-                tools: [],
-                selectedTool: null,
-                directoryLoading: false,
-                directoryError: "",
-                onRetryDirectory: () => {},
-                onChooseTool: () => {},
-                batches: [videoBatch],
-                selectedBatch: videoBatch,
-                selectedOutputKey: videoBatch.outputs[0]!.key,
-                onSelectBatch: () => {},
-                onSelectOutputKey: () => {},
-                favoriteKeys: new Set(),
-                onToggleFavorite: () => {},
-                actions: noopActions,
-                busyTaskIds: new Set(),
-                onNewDraft: () => {},
-            }),
-        );
+        const videoHtml = renderPreview("video", makeBatch("video", 1));
         expect(videoHtml).toContain('class="wb-stage-canvas" data-backdrop="darkroom"');
     });
 

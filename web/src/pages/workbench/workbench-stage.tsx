@@ -5,6 +5,8 @@ import { useEffect, useMemo, useState } from "react";
 import { SegmentedControl } from "@/components/ui/base/segmented-control/segmented-control";
 import { AntTooltip as Tooltip } from "@/components/ui/base/tooltip/ant-tooltip";
 import { RelativeTime } from "@/components/ui/product/relative-time";
+import { generationTaskStageLabel } from "@/lib/generation-task-display";
+import { formatDuration } from "@/lib/image-utils";
 import { cn } from "@/lib/utils";
 import type { WorkbenchKind, WorkbenchTool } from "@/services/api/workbench";
 
@@ -14,8 +16,19 @@ import { isCommerceWorkbenchTool, WORKBENCH_TEMPLATE_BATCH_SIZE, workbenchSceneT
 import { sceneRequirement, WorkbenchSceneGrid } from "./workbench-scene-library";
 import { WorkbenchTemplateCover } from "./workbench-template-cover";
 import { WorkbenchGuide, type WorkbenchGuideProps } from "./workbench-guide";
+import { WorkbenchSnake } from "./workbench-snake";
 
 export type WorkbenchStageTab = "preview" | "scenes" | "favorites";
+
+function WaitingTime({ createdAt }: { createdAt: string }) {
+    const [now, setNow] = useState(Date.now);
+    useEffect(() => {
+        const timer = window.setInterval(() => setNow(Date.now()), 1000);
+        return () => window.clearInterval(timer);
+    }, []);
+    const started = Date.parse(createdAt);
+    return Number.isFinite(started) ? <span>已等待 {formatDuration(now - started)}</span> : null;
+}
 
 export function WorkbenchStage({
     kind,
@@ -98,7 +111,13 @@ export function WorkbenchStage({
         const isActive = batch.submitting || batch.counts.active > 0 || batch.tiles.some((tile) => tile.type === "loading");
         const isFailedOnly = !batch.outputs.length && !isActive && (batch.counts.failed > 0 || batch.resumable > 0);
         const activeProgress = firstActiveTile?.type === "active" && firstActiveTile.task.status !== "queued" ? Math.round(firstActiveTile.task.progress || 0) : 0;
-        const activeLabel = firstActiveTile?.type === "active" ? (firstActiveTile.task.status === "queued" ? "排队中" : firstActiveTile.task.stage || "生成中") : batch.submitting ? "正在提交" : "正在读取作品";
+        const media = kind === "image" ? "图片" : "视频";
+        let activeLabel = batch.submitting ? "正在提交" : "正在读取作品";
+        if (firstActiveTile) {
+            const stage = generationTaskStageLabel(firstActiveTile.task);
+            activeLabel = !stage || stage === "作品创作中" || stage === "生成中" ? `正在生成${media}` : stage;
+            if (firstActiveTile.task.status === "queued") activeLabel = "排队中";
+        }
 
         const isMultiImage = kind === "image" && batch.outputs.length > 1;
         const showGrid = isMultiImage && viewMode === "grid";
@@ -338,19 +357,32 @@ export function WorkbenchStage({
                         </>
                     )
                 ) : isActive ? (
-                    <div className="wb-stage-state-wrap">
-                        <div className="wb-stage-progress-card">
-                            <LoaderCircle className="wb-spin" />
-                            <strong>{activeLabel}</strong>
-                            <small>
-                                {batch.counts.done} / {batch.counts.total} 已完成{activeProgress > 0 ? ` · 进度 ${activeProgress}%` : ""}
-                            </small>
+                    <div className="wb-stage-wait" key={batch.key}>
+                        <div className="wb-wait-card">
+                            <div className="wb-wait-header">
+                                <LoaderCircle className="wb-spin" aria-hidden />
+                                <div>
+                                    <strong role="status">
+                                        {activeLabel}
+                                        {activeProgress > 0 ? ` ${activeProgress}%` : ""}
+                                    </strong>
+                                    {firstActiveTile && <small>{media}生成后，游戏会自动结束。</small>}
+                                </div>
+                                <div className="wb-wait-count">
+                                    {firstActiveTile && <WaitingTime createdAt={batch.createdAt} />}
+                                    {batch.counts.total > 1 && (
+                                        <span>
+                                            {batch.counts.done} / {batch.counts.total} 已完成
+                                        </span>
+                                    )}
+                                </div>
+                            </div>
                             {activeProgress > 0 ? (
                                 <div className="wb-stage-progress-bar">
                                     <span style={{ width: `${activeProgress}%` }} />
                                 </div>
                             ) : null}
-                            {firstActiveTile ? <small>可以继续创作，稍后在任务队列中查看结果。</small> : null}
+                            {firstActiveTile && <WorkbenchSnake />}
                             <div className="wb-stage-state-actions">
                                 {firstActiveTile?.type === "active" ? (
                                     <Button size="small" disabled={busyTaskIds.has(firstActiveTile.task.id)} onClick={() => actions.cancelTask(firstActiveTile.task)}>
