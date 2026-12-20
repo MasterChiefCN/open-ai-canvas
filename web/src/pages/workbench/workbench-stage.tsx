@@ -384,11 +384,6 @@ export function WorkbenchStage({
                             ) : null}
                             {firstActiveTile && <WorkbenchSnake />}
                             <div className="wb-stage-state-actions">
-                                {firstActiveTile?.type === "active" ? (
-                                    <Button size="small" disabled={busyTaskIds.has(firstActiveTile.task.id)} onClick={() => actions.cancelTask(firstActiveTile.task)}>
-                                        取消任务
-                                    </Button>
-                                ) : null}
                                 <Button size="small" type="primary" onClick={onNewDraft}>
                                     返回创作
                                 </Button>

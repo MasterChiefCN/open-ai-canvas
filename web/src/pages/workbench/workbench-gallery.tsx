@@ -1,5 +1,5 @@
 import { Button, Dropdown, Input } from "antd";
-import { ArrowUpRight, CircleAlert, Clapperboard, Copy, Download, Ellipsis, ImageOff, ImagePlus, LoaderCircle, Maximize2, Play, RefreshCw, RotateCcw, Search, SquarePen, X } from "lucide-react";
+import { ArrowUpRight, CircleAlert, Clapperboard, Copy, Download, Ellipsis, ImageOff, ImagePlus, LoaderCircle, Maximize2, Play, RefreshCw, RotateCcw, Search, SquarePen } from "lucide-react";
 import { memo, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 import { WorkspaceNoResultsState, WorkspaceState } from "@/components/layout/workspace-state";
@@ -16,7 +16,7 @@ import { workbenchToolSubtitle } from "./workbench-presets";
 
 export type GalleryTile =
     | { type: "output"; key: string; output: WorkbenchOutput; task: GenerationTask }
-    | { type: "active"; key: string; task: GenerationTask; slot: number }
+    | { type: "active"; key: string; task: GenerationTask }
     | { type: "loading"; key: string; task: GenerationTask }
     | { type: "failed"; key: string; task: GenerationTask }
     | { type: "pending"; key: string; state: "submitting" | "unsubmitted"; error?: string };
@@ -47,12 +47,10 @@ export type GalleryActions = {
     download: (output: WorkbenchOutput, batch: GalleryBatch) => void;
     useAsReference?: (output: WorkbenchOutput) => void;
     makeVideo?: (output: WorkbenchOutput) => void;
-    cancelTask: (task: GenerationTask) => void;
     retryTask: (task: GenerationTask) => void;
     reuse: (batch: GalleryBatch) => void;
     copyPrompt: (batch: GalleryBatch) => void;
     downloadAll: (batch: GalleryBatch) => void;
-    cancelBatch: (batch: GalleryBatch) => void;
     retryFailed: (batch: GalleryBatch) => void;
     resume: (batch: GalleryBatch) => void;
     dismiss: (batch: GalleryBatch) => void;
@@ -193,7 +191,7 @@ function OutputTile({ batch, tile, kind, actions }: { batch: GalleryBatch; tile:
     );
 }
 
-function ProgressTile({ tile, actions, busy }: { tile: Extract<GalleryTile, { type: "active" }>; actions: GalleryActions; busy: boolean }) {
+function ProgressTile({ tile }: { tile: Extract<GalleryTile, { type: "active" }> }) {
     const { task } = tile;
     const progress = Math.max(4, Math.min(99, Math.round(task.progress || 0)));
     return (
@@ -207,13 +205,6 @@ function ProgressTile({ tile, actions, busy }: { tile: Extract<GalleryTile, { ty
             <span className="wb-tile-progress" aria-hidden>
                 <span style={{ transform: `translateX(${progress - 100}%)` }} />
             </span>
-            {tile.slot === 0 ? (
-                <Tooltip title="取消这个任务">
-                    <button type="button" className="wb-tile-cancel" data-icon-only aria-label="取消任务" disabled={busy} onClick={() => actions.cancelTask(task)}>
-                        {busy ? <LoaderCircle className="wb-spin" /> : <X />}
-                    </button>
-                </Tooltip>
-            ) : null}
         </div>
     );
 }
@@ -252,7 +243,6 @@ const BatchCard = memo(function BatchCard({ batch, kind, actions, busyTaskIds }:
                 ? `${counts.done} / ${counts.total} 已完成`
                 : `${counts.total} ${unit}`;
     const menuItems = [
-        ...(counts.active ? [{ key: "cancel", label: "取消未完成的任务" }] : []),
         ...(counts.failed ? [{ key: "retry", label: "重新生成失败项" }] : []),
         ...(batch.resumable ? [{ key: "resume", label: `继续提交剩余 ${batch.resumable} 个` }] : []),
         ...(batch.localOnly && !batch.submitting ? [{ key: "dismiss", label: "移除这组记录" }] : []),
@@ -292,7 +282,6 @@ const BatchCard = memo(function BatchCard({ batch, kind, actions, busyTaskIds }:
                             menu={{
                                 items: menuItems,
                                 onClick: ({ key }) => {
-                                    if (key === "cancel") actions.cancelBatch(batch);
                                     if (key === "retry") actions.retryFailed(batch);
                                     if (key === "resume") actions.resume(batch);
                                     if (key === "dismiss") actions.dismiss(batch);
@@ -333,7 +322,7 @@ const BatchCard = memo(function BatchCard({ batch, kind, actions, busyTaskIds }:
                     tile.type === "output" ? (
                         <OutputTile key={tile.key} batch={batch} tile={tile} kind={kind} actions={actions} />
                     ) : tile.type === "active" ? (
-                        <ProgressTile key={tile.key} tile={tile} actions={actions} busy={busyTaskIds.has(tile.task.id)} />
+                        <ProgressTile key={tile.key} tile={tile} />
                     ) : tile.type === "failed" ? (
                         <FailedTile key={tile.key} task={tile.task} actions={actions} busy={busyTaskIds.has(tile.task.id)} />
                     ) : tile.type === "loading" ? (

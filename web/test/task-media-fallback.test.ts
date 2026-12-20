@@ -63,6 +63,18 @@ describe("task cancellation policy", () => {
         expect(page).toContain('task.status !== "succeeded" && task.status !== "failed" && task.status !== "cancelled"');
     });
 
+    test("does not expose cancellation in image and video workbench", () => {
+        const page = source("../src/pages/workbench/image-workbench-page.tsx");
+        const stage = source("../src/pages/workbench/workbench-stage.tsx");
+        const gallery = source("../src/pages/workbench/workbench-gallery.tsx");
+
+        expect(page).not.toContain("cancelGenerationTask");
+        expect(page).not.toContain("取消任务");
+        expect(stage).not.toContain("取消任务");
+        expect(gallery).not.toContain("取消任务");
+        expect(gallery).not.toContain("取消未完成的任务");
+    });
+
     test("batch stop only applies to items still waiting locally", () => {
         const batches = source("../src/pages/canvas/use-canvas-generation-batches.ts");
 

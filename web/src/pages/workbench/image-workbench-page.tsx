@@ -30,7 +30,7 @@ import { resolveBrowserMediaDownloadHref, startBrowserDownload } from "@/service
 import { prepareBackendGenerationTask } from "@/services/api/generation-task";
 import { quoteModel } from "@/services/api/logical-models";
 import { resourceFileUrl, resourceStorageKey, uploadResourceFile, type RemoteResource } from "@/services/api/resources";
-import { cancelGenerationTask, createGenerationTask, queryGenerationTask, retryGenerationTask, type GenerationTask } from "@/services/api/task-center";
+import { createGenerationTask, queryGenerationTask, retryGenerationTask, type GenerationTask } from "@/services/api/task-center";
 import {
     capabilitySupportedModes,
     createWorkbenchTask,
@@ -718,7 +718,7 @@ export function WorkbenchPage({ kind, initialDraft, onDraftChange }: { kind: Wor
                 }
                 if (isActiveWorkbenchTask(task)) {
                     counts.active += expected;
-                    for (let slot = 0; slot < expected; slot += 1) tiles.push({ type: "active", key: `${task.id}:active:${slot}`, task, slot });
+                    for (let slot = 0; slot < expected; slot += 1) tiles.push({ type: "active", key: `${task.id}:active:${slot}`, task });
                     return;
                 }
                 counts.failed += expected;
@@ -1350,18 +1350,6 @@ export function WorkbenchPage({ kind, initialDraft, onDraftChange }: { kind: Wor
         );
     };
 
-    const cancelTask = async (task: GenerationTask, notify = true) => {
-        markTaskBusy(task.id, true);
-        try {
-            applyTaskUpdate(await cancelGenerationTask(task.id));
-            if (notify) message.success("任务已取消");
-        } catch (error) {
-            message.error(errorMessage(error, "取消任务失败"));
-        } finally {
-            markTaskBusy(task.id, false);
-        }
-    };
-
     const retryTask = async (task: GenerationTask, notify = true) => {
         markTaskBusy(task.id, true);
         try {
@@ -1563,7 +1551,6 @@ export function WorkbenchPage({ kind, initialDraft, onDraftChange }: { kind: Wor
         download: (output, batch) => void downloadOutputs([{ output, ordinal: batch.outputs.findIndex((item) => item.key === output.key) + 1 || 1 }], batch.toolName || ""),
         useAsReference: kind === "image" ? (output) => void useAsReference(output) : undefined,
         makeVideo: kind === "image" && features.videoWorkbenchEnabled ? makeVideo : undefined,
-        cancelTask: (task) => void cancelTask(task),
         retryTask: (task) => void retryTask(task),
         reuse: (batch) => void restoreBatch(batch),
         copyPrompt: (batch) => void copyText(batch.prompt),
@@ -1572,21 +1559,6 @@ export function WorkbenchPage({ kind, initialDraft, onDraftChange }: { kind: Wor
                 batch.outputs.map((output, index) => ({ output, ordinal: index + 1 })),
                 batch.toolName || "",
             ),
-        cancelBatch: (batch) => {
-            const active = batch.tasks.filter(isActiveWorkbenchTask);
-            if (!active.length) return;
-            modal.confirm({
-                title: `取消这组 ${active.length} 个未完成的任务？`,
-                content: "已完成的作品会保留；未完成的任务停止生成，费用按任务计费规则处理。",
-                okText: "取消任务",
-                cancelText: "返回",
-                okButtonProps: { danger: true },
-                onOk: async () => {
-                    for (const task of active) await cancelTask(task, false);
-                    message.success("已取消未完成的任务");
-                },
-            });
-        },
         retryFailed: async (batch) => {
             const failed = batch.tasks.filter((task) => task.status === "failed" || task.status === "cancelled");
             let retried = 0;
@@ -1618,12 +1590,10 @@ export function WorkbenchPage({ kind, initialDraft, onDraftChange }: { kind: Wor
             download: (...args) => handlersRef.current!.download(...args),
             useAsReference: kind === "image" ? (...args) => handlersRef.current!.useAsReference?.(...args) : undefined,
             makeVideo: kind === "image" && features.videoWorkbenchEnabled ? (...args) => handlersRef.current!.makeVideo?.(...args) : undefined,
-            cancelTask: (...args) => handlersRef.current!.cancelTask(...args),
             retryTask: (...args) => handlersRef.current!.retryTask(...args),
             reuse: (...args) => handlersRef.current!.reuse(...args),
             copyPrompt: (...args) => handlersRef.current!.copyPrompt(...args),
             downloadAll: (...args) => handlersRef.current!.downloadAll(...args),
-            cancelBatch: (...args) => handlersRef.current!.cancelBatch(...args),
             retryFailed: (...args) => handlersRef.current!.retryFailed(...args),
             resume: (...args) => handlersRef.current!.resume(...args),
             dismiss: (...args) => handlersRef.current!.dismiss(...args),

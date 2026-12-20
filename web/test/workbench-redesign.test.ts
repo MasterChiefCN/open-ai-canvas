@@ -121,12 +121,10 @@ describe("workbench stage and visual queue defaults", () => {
     const noopActions: GalleryActions = {
         openOutput: () => {},
         download: () => {},
-        cancelTask: () => {},
         retryTask: () => {},
         reuse: () => {},
         copyPrompt: () => {},
         downloadAll: () => {},
-        cancelBatch: () => {},
         retryFailed: () => {},
         resume: () => {},
         dismiss: () => {},
@@ -199,7 +197,7 @@ describe("workbench stage and visual queue defaults", () => {
                 const task = { ...batch.tasks[0], status, progress: 42 };
                 batch.tasks = [task];
                 const active = status === "running" || status === "queued";
-                batch.tiles = [active ? { type: "active", task, key: task.id, slot: 0 } : { type: "failed", task, key: task.id }];
+                batch.tiles = [active ? { type: "active", task, key: task.id } : { type: "failed", task, key: task.id }];
                 batch.counts = { done: 0, active: active ? 1 : 0, failed: active ? 0 : 1, pending: 0, total: 1 };
                 const html = renderPreview(kind, batch);
                 if (!active) {
@@ -208,7 +206,8 @@ describe("workbench stage and visual queue defaults", () => {
                     continue;
                 }
                 expect(html).toContain("开始游戏");
-                expect(html).toContain("取消任务");
+                expect(html).not.toContain("取消任务");
+                expect(html).toContain("返回创作");
                 expect(html).toContain(status === "running" ? "42%" : "排队中");
 
                 const partial = makeBatch(kind, 1);
