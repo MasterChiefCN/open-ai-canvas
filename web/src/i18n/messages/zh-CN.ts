@@ -77,6 +77,7 @@ export const zhCN = {
             videoSubtitleErase: "去字幕",
             videoWatermarkRemove: "去水印",
             videoQualityEnhance: "画质增强",
+            mediaParse: "素材解析",
             home: "创作",
             projects: "短剧制作",
             canvas: "自由画布",

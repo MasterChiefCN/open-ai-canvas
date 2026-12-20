@@ -1,4 +1,4 @@
-/* 首页视频工具快捷胶囊（对齐 BoostMax 更多创作工具 3 列轻量胶囊） */
+/* 首页创作工具快捷入口 */
 .vp-shortcuts-nav {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -7,7 +7,17 @@
     margin: var(--space-4) auto 0;
 }
 
+.vp-shortcuts-nav[data-count="4"] {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+@media (max-width: 1080px) {
+    .vp-shortcuts-nav[data-count="4"] {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
 @media (max-width: 639px) {
+    .vp-shortcuts-nav[data-count="4"],
     .vp-shortcuts-nav {
         grid-template-columns: minmax(0, 1fr);
     }
@@ -46,6 +56,10 @@
     border-radius: var(--r-md);
     background: color-mix(in srgb, var(--vp-tone) 12%, var(--user-surface));
     color: var(--vp-tone);
+}
+
+.vp-shortcut-icon[data-tone="media-parse"] {
+    --vp-tone: var(--product-accent-violet);
 }
 
 .vp-shortcut-icon[data-tone="subtitle_erase"] {

@@ -76,6 +76,7 @@ func Models() []any {
 		&model.ReferralBinding{},
 		&model.ReferralCommission{},
 		&model.BillingOrder{},
+		&model.MediaParseLog{},
 		&model.TopupProduct{},
 		&model.PaymentProviderConfig{},
 		&model.PaymentOrder{},

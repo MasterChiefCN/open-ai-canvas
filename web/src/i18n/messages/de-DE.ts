@@ -76,6 +76,7 @@ export const deDE: Messages = {
             videoSubtitleErase: "Untertitel entfernen",
             videoWatermarkRemove: "Wasserzeichen entfernen",
             videoQualityEnhance: "Video verbessern",
+            mediaParse: "Medien extrahieren",
             home: "Erstellen",
             projects: "Kurzserien",
             canvas: "Freier Canvas",

@@ -5,6 +5,23 @@ description: 信封、错误码与 OpenAPI
 
 # HTTP API 合同
 
+## 素材解析
+
+管理员在「创作与扩展 → 工作台工具 → 素材解析」配置 [media-parser](https://github.com/ucmao/media-parser)。工具默认关闭。填写可信服务根地址或完整的 `/api/v1/parse` 地址。推荐使用 HTTPS，内网实例需在后端 `CANVAS_ALLOWED_PRIVATE_UPSTREAM_HOSTS` 中明确允许受信的主机。纯 API 模式无需密钥，其他模式填写 API Key，后端通过 Bearer 鉴权。测试连接仅请求 `GET /api/health`，请另用已授权的公开作品确认密钥和平台可用性。
+
+| 路径（前缀 `/api`） | 行为 |
+| --- | --- |
+| `GET /public/media-parse` | 首页入口、开关、生效单价和可见平台。隐藏停用平台，维护平台仅展示说明。 |
+| `POST /workbench/media-parse` | 个人空间登录用户提交 `text`、`submission`、`priceMicrocredits`。仅将一条匹配平台的 URL 发送给解析服务。 |
+| `GET /admin/workbench/media-parse` | 返回平台清单、完整设置、全局积分开关、是否有密钥。 |
+| `PUT /admin/workbench/media-parse` | 更新 `settings`、`apiKey` 和 `clearKey`。更换服务地址时必须重新输入或清除原密钥。 |
+| `POST /admin/workbench/media-parse/test` | 检查 `endpoint` 的健康状态，不触发作品解析。 |
+| `GET /admin/workbench/media-parse/logs` | 今日全站统计和分页记录，支持 `page`、`user`、`platform`、`status`。 |
+
+默认每次成功收取 0.1 通用积分（100000 微积分）。每次主动提交使用新的请求标识，链接相同也独立计费。传输重试沿用该次标识。价格变化时返回 409，由用户核对价格后再提交。关闭全局积分、关闭按次收费或设为零价均为免费。每日次数按服务器日期统计已受理请求，含失败请求。
+
+浏览器使用来源直链预览、保存视频、图片、实况片段、音频或封面，可在本地导出文案和字幕。图集打包需要来源允许跨域读取，原图合计限制为 64 MiB。不支持打包时可单独打开或保存。本站不代理媒体流量，不写入资产、COS 或 CDN。直链可能过期或受防盗链限制，计费依据为解析成功且返回可用格式的媒体链接，下载状态不参与结算。
+
 ## 首页视频处理
 
 所有接口以 `/api` 为前缀。详见[视频工具接入和计价](./video-tools)。

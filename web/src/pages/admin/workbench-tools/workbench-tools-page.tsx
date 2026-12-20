@@ -3,6 +3,7 @@ import { builtinWorkbenchCover, builtinWorkbenchCovers, builtinWorkbenchCoverUrl
 import { App, Button, Form, Input, InputNumber, Select, Switch, Upload } from "antd";
 import { AdminModal } from "@/pages/admin/ui/overlays";
 import { VideoToolsPanel } from "./video-tools-panel";
+import { MediaParsePanel } from "./media-parse-panel";
 import { AdminFieldTag, AdminRecordCell } from "@/pages/admin/ui/record";
 import type { ColumnsType } from "antd/es/table";
 import { CloudUpload, Edit3, Plus, RefreshCw, Search, Trash2, Shapes } from "lucide-react";
@@ -249,7 +250,8 @@ function SlotEditor({
 export default function WorkbenchToolsPage() {
     const { message } = App.useApp();
     const [kind, setKind] = useState<WorkbenchKind>("image");
-    const [videoTools, setVideoTools] = useState(false);
+    const [panel, setPanel] = useState<"tools" | "video" | "parse">("tools");
+    const videoTools = panel === "video";
     const [tools, setTools] = useState<WorkbenchTool[]>([]);
     const [loading, setLoading] = useState(true);
     const [query, setQuery] = useState("");
@@ -424,13 +426,20 @@ export default function WorkbenchToolsPage() {
 
     return (
         <AdminPageFrame
-            title={videoTools ? "工作台工具 · 视频处理" : "工作台工具"}
-            description={videoTools ? "按工具绑定系统模型，独立控制版本与首页展示" : "管理生图与视频的工具、场景输入和示例素材"}
+            title={panel === "parse" ? "工作台工具 · 素材解析" : videoTools ? "工作台工具 · 视频处理" : "工作台工具"}
+            description={panel === "parse" ? "管理解析服务、按次收费和支持的平台" : videoTools ? "按工具绑定系统模型，独立控制版本与首页展示" : "管理生图与视频的工具、场景输入和示例素材"}
             scroll
             actions={
                 <div className="flex gap-2">
-                    <Button onClick={() => setVideoTools(!videoTools)}>{videoTools ? "返回生成工具" : "视频处理"}</Button>
-                    {!videoTools && (
+                    {panel !== "tools" ? (
+                        <Button onClick={() => setPanel("tools")}>返回生成工具</Button>
+                    ) : (
+                        <>
+                            <Button onClick={() => setPanel("parse")}>素材解析</Button>
+                            <Button onClick={() => setPanel("video")}>视频处理</Button>
+                        </>
+                    )}
+                    {panel === "tools" && (
                         <Button type="primary" icon={<Plus className="size-4" />} onClick={() => void openEditor()}>
                             新建工具
                         </Button>
@@ -438,7 +447,9 @@ export default function WorkbenchToolsPage() {
                 </div>
             }
         >
-            {videoTools ? (
+            {panel === "parse" ? (
+                <MediaParsePanel />
+            ) : videoTools ? (
                 <VideoToolsPanel />
             ) : (
                 <div className="admin-workbench-tools">

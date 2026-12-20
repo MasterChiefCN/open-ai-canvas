@@ -1,4 +1,5 @@
-import { CaptionsOff, ChevronRight, Eraser, Sparkles } from "lucide-react";
+import { CaptionsOff, ChevronRight, Eraser, Sparkles, Link2 } from "lucide-react";
+import { mediaParseQuery } from "@/services/api/media-parse";
 import { useQuery } from "@tanstack/react-query";
 import { WorkspaceEntryLink } from "@/components/auth/auth-login-link";
 import { loadGuestVideoToolShortcuts, loadVideoTools, videoTools } from "@/services/api/video-tools";
@@ -12,6 +13,8 @@ const TOOL_ICONS = {
 } as const;
 
 export function VideoToolShortcuts() {
+    const { data: parser } = useQuery(mediaParseQuery);
+    const showParser = parser?.enabled && parser.home;
     const enabled = useUserStore((state) => state.features.videoWorkbenchEnabled);
     const userId = useUserStore((state) => state.user?.id);
     const { data: shortcuts } = useQuery({
@@ -25,11 +28,23 @@ export function VideoToolShortcuts() {
             return videoTools.filter(({ operation }) => settings[operation]?.home).map(({ operation }) => operation);
         },
     });
-    const visibleTools = videoTools.filter(({ operation }) => shortcuts?.includes(operation));
-    if (!enabled || !visibleTools.length) return null;
+    const visibleTools = enabled ? videoTools.filter(({ operation }) => shortcuts?.includes(operation)) : [];
+    if (!showParser && !visibleTools.length) return null;
 
     return (
-        <nav aria-label="视频处理工具" className="vp-shortcuts-nav">
+        <nav aria-label="创作工具" className="vp-shortcuts-nav" data-count={visibleTools.length + Number(Boolean(showParser))}>
+            {showParser && (
+                <WorkspaceEntryLink to="/toolbox/media-parse" className="vp-shortcut-pill">
+                    <span className="vp-shortcut-icon" data-tone="media-parse" aria-hidden="true">
+                        <Link2 />
+                    </span>
+                    <span className="vp-shortcut-copy">
+                        <strong>素材解析</strong>
+                        <span>粘贴链接，提取素材</span>
+                    </span>
+                    <ChevronRight className="vp-shortcut-arrow" aria-hidden="true" />
+                </WorkspaceEntryLink>
+            )}
             {visibleTools.map(({ operation, title, description, path }) => {
                 const Icon = TOOL_ICONS[operation];
                 return (

@@ -76,6 +76,7 @@ export const frFR: Messages = {
             videoSubtitleErase: "Effacer les sous-titres",
             videoWatermarkRemove: "Effacer les filigranes",
             videoQualityEnhance: "Améliorer la vidéo",
+            mediaParse: "Extraction de médias",
             home: "Créer",
             projects: "Courts métrages",
             canvas: "Canevas libre",

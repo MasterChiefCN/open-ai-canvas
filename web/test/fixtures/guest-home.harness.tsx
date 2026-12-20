@@ -95,6 +95,7 @@ test.each(["modal", "page"] as const)("站点开关、默认分组快捷工具�
         "/public/tutorial": { url: "https://example.com" },
         "/auth/settings": { loginMode: "modal", registrationEnabled: true },
         "/public/video-tool-shortcuts": ["subtitle_erase", "enhance"],
+        "/public/media-parse": { enabled: true, home: true },
         "/workbench/video-tools": { watermark_remove: { home: true }, enhance: { home: false } },
     };
     const original = apiClient.defaults.adapter;
@@ -157,7 +158,7 @@ test.each(["modal", "page"] as const)("站点开关、默认分组快捷工具�
         await waitForShortcuts();
         expect(links(".app-workspace-nav-link")).toEqual(["/", "/toolbox/image", "/toolbox/video", "/director", "/canvas", "/assets", "/skills", "https://example.com"]);
         expect(links(".creation-studio-card")).toEqual(["/canvas", "/toolbox/image", "/toolbox/video"]);
-        expect(links(".vp-shortcut-pill")).toEqual(["/toolbox/video-subtitle-erase", "/toolbox/video-quality-enhance"]);
+        expect(links(".vp-shortcut-pill")).toEqual(["/toolbox/media-parse", "/toolbox/video-subtitle-erase", "/toolbox/video-quality-enhance"]);
         expect(host.querySelector(".app-workspace-topbar-wallet")).toBeNull();
         expect(host.querySelector(".app-workspace-topbar")?.textContent).toContain("登录 / 注册");
         expect(requests).not.toContain("/features");
@@ -199,9 +200,9 @@ test.each(["modal", "page"] as const)("站点开关、默认分组快捷工具�
             );
         });
         await waitForShortcuts();
-        expect(links(".vp-shortcut-pill")).toEqual(["/toolbox/video-watermark-remove"]);
+        expect(links(".vp-shortcut-pill")).toEqual(["/toolbox/media-parse", "/toolbox/video-watermark-remove"]);
         await act(async () => useUserStore.getState().clearSession());
-        expect(links(".vp-shortcut-pill")).toEqual([]);
+        expect(links(".vp-shortcut-pill")).toEqual(["/toolbox/media-parse"]);
         expect(useUserStore.getState().features.shortDramaEnabled).toBe(false);
     } finally {
         await act(async () => root.unmount());

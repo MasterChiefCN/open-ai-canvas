@@ -76,6 +76,7 @@ const ArkPortraitResultPage = preloadableLazy(() => import("@/pages/ark-portrait
 const CreatePage = workspaceRoutePages.create;
 const EcommercePage = workspaceRoutePages.ecommerce;
 const ImageWorkbenchPage = workspaceRoutePages.imageWorkbench;
+const MediaParsePage = lazy(() => import("@/pages/workbench/media-parse-page"));
 const VideoWorkbenchPage = workspaceRoutePages.videoWorkbench;
 const VideoProcessingPage = workspaceRoutePages.videoProcessing;
 const DirectorPage = workspaceRoutePages.director;
@@ -189,6 +190,10 @@ const routes: RouteObject[] = [
                         <RequireFeature feature="imageWorkbenchEnabled">{deferred(<ImageWorkbenchPage />)}</RequireFeature>
                     </RequireAuth>
                 ),
+            },
+            {
+                path: "/toolbox/media-parse",
+                element: <RequireAuth>{deferred(<MediaParsePage />)}</RequireAuth>,
             },
             {
                 path: "/toolbox/video-subtitle-erase",

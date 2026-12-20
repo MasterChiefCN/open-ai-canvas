@@ -76,6 +76,7 @@ export const jaJP: Messages = {
             videoSubtitleErase: "字幕除去",
             videoWatermarkRemove: "透かし除去",
             videoQualityEnhance: "画質向上",
+            mediaParse: "素材解析",
             home: "作成",
             projects: "ショートドラマ制作",
             canvas: "フリーキャンバス",

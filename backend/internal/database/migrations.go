@@ -909,6 +909,7 @@ var yingceSchemaMigrations = []migration{
 	{version: 7, name: "membership_redeem_codes", checksum: "sha256:yingce-membership-redeem-codes-v1", apply: migrateMembershipRedeemCodes},
 	{version: 8, name: "image_token_billing", checksum: "sha256:yingce-image-token-billing-v1", apply: migrateImageTokenBilling},
 	{version: 9, name: "mediakit_minute_pricing", checksum: "sha256:yingce-mediakit-minute-pricing-v1", apply: migrateMediaKitMinutePricing},
+	{version: 10, name: "media_parse_logs", checksum: "sha256:yingce-media-parse-logs-v1", apply: func(tx *gorm.DB) error { return tx.AutoMigrate(&model.MediaParseLog{}) }},
 }
 
 // migrateDramaCastVoiceLooks 为短剧设定补角色声音（声音库条目与样本音频）和造型（所属角色、造型名、默认适用章节）。

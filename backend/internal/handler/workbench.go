@@ -14,6 +14,7 @@ import (
 
 func RegisterWorkbenchRoutes(r *gin.RouterGroup, svc *service.Service) {
 	registerVideoToolRoutes(r, svc)
+	registerMediaParseRoutes(r, svc)
 	r.GET("/workbench/tools", func(c *gin.Context) {
 		if _, err := currentUser(c, svc); err != nil {
 			failService(c, err)

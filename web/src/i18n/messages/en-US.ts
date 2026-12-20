@@ -75,6 +75,7 @@ export const enUS: Messages = {
             videoSubtitleErase: "Remove subtitles",
             videoWatermarkRemove: "Remove watermarks",
             videoQualityEnhance: "Enhance video",
+            mediaParse: "Media parser",
             home: "Create",
             projects: "Short dramas",
             canvas: "Canvas",

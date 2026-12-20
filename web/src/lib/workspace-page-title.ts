@@ -14,6 +14,7 @@ const PAGE_TITLE_KEYS: Record<string, string> = {
 const TOOLBOX_TITLE_KEYS: Record<string, string> = {
     image: "nav.pageTitles.toolboxImage",
     video: "nav.pageTitles.toolboxVideo",
+    "media-parse": "nav.pageTitles.mediaParse",
     "video-subtitle-erase": "nav.pageTitles.videoSubtitleErase",
     "video-watermark-remove": "nav.pageTitles.videoWatermarkRemove",
     "video-quality-enhance": "nav.pageTitles.videoQualityEnhance",

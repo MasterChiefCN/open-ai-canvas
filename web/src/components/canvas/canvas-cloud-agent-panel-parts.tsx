@@ -119,7 +119,7 @@ export const AgentLauncher = memo(function AgentLauncher({
         return () => window.removeEventListener("resize", resize);
     }, []);
     const pathname = workspacePagePath(useLocation().pathname);
-    const inWorkbench = pathname === "/toolbox/image" || pathname === "/toolbox/video";
+    const inWorkbench = pathname === "/toolbox/image" || pathname === "/toolbox/video" || pathname === "/toolbox/media-parse";
     // 大形象会遮住任务操作和手机预览。这里的临时展开不改变其他页面的偏好。
     const [launcherCollapsed, setCollapsed] = useState(readAgentLauncherCollapsed);
     const [workbenchCollapsed, setWorkbenchCollapsed] = useState(true);
@@ -155,7 +155,8 @@ export const AgentLauncher = memo(function AgentLauncher({
     const keepsAvatarSize = largeAvatar && !collapsed;
     const height = capsule ? 40 : compactOrb ? 48 : collapsed ? AGENT_LAUNCHER_COLLAPSED_SIZE : keepsAvatarSize ? resolveAgentLauncherAvatarHeight(appearance.avatarHeight, aspectRatio, viewport, inCanvasEditor) : 76;
     const width = capsule ? Math.min(180, 52 + Array.from(capsuleText).length * 14) : compactOrb ? 48 : collapsed ? AGENT_LAUNCHER_COLLAPSED_SIZE : keepsAvatarSize ? Math.round(height * aspectRatio) : 76;
-    const { position, dragging, handlers } = useAgentLauncherPosition(onOpen, width, height, inCanvasEditor, minRight);
+    const compactParser = pathname === "/toolbox/media-parse" && viewport.width < 768 && collapsed;
+    const { position, dragging, handlers } = useAgentLauncherPosition(onOpen, width, height, inCanvasEditor, minRight, compactParser ? 20 : undefined);
     const { onClick, onKeyDown, onDoubleClick, ...pointerHandlers } = handlers;
     // 大形象的外框大多是透明像素：外框不接收指针，只有身体热区可点、可拖，透明处的点击落到下面的页面。
     // 键盘聚焦与激活仍在按钮上；小圆球和默认 76px 入口整块可点。

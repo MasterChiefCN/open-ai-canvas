@@ -76,6 +76,7 @@ export const koKR: Messages = {
             videoSubtitleErase: "자막 제거",
             videoWatermarkRemove: "워터마크 제거",
             videoQualityEnhance: "화질 개선",
+            mediaParse: "미디어 추출",
             home: "창작",
             projects: "숏드라마 제작",
             canvas: "자유 캔버스",
