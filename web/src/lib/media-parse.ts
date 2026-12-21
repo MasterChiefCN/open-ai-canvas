@@ -1,12 +1,91 @@
 import type { ParsePlatform, Subtitle } from "@/services/api/media-parse";
 
+export type PlatformCategory = "all" | "social" | "ai" | "video" | "audio" | "tools";
+
+export const platformCategories: ReadonlyArray<{ id: PlatformCategory; label: string }> = [
+    { id: "all", label: "全部平台" },
+    { id: "social", label: "短视频 / 社交" },
+    { id: "ai", label: "AI 创作" },
+    { id: "video", label: "长视频 / 影视" },
+    { id: "audio", label: "音乐 / 音频" },
+    { id: "tools", label: "剪辑 / 电商" },
+];
+
+const categoryMap: Record<string, Exclude<PlatformCategory, "all">> = {
+    jimeng: "ai",
+    xiaoyunque: "ai",
+    kling: "ai",
+    hailuo: "ai",
+    quark: "ai",
+    qwen: "ai",
+    yuanbao: "ai",
+    doubao: "ai",
+    xinghui: "ai",
+    bilibili: "video",
+    ixigua: "video",
+    toutiao: "video",
+    acfun: "video",
+    xinpianchang: "video",
+    haokan: "video",
+    pearvideo: "video",
+    huya: "video",
+    cctv: "video",
+    yangshipin: "video",
+    hongguo: "video",
+    hongguomanju: "video",
+    fanqie: "video",
+    qishui: "audio",
+    qqmusic: "audio",
+    netease: "audio",
+    kugou: "audio",
+    kg: "audio",
+    peiyinxiu: "audio",
+    jianying: "tools",
+    kwaiying: "tools",
+    xianyu: "tools",
+    pinduoduo: "tools",
+};
+
+export function platformCategory(id: string): Exclude<PlatformCategory, "all"> {
+    return categoryMap[id] ?? "social";
+}
+
+/** 将平台列表均衡拆分为双轨跑马灯，优先让热门平台均匀出现在两条轨道前部。 */
+export function splitPlatformTracks<T extends { featured?: boolean }>(platforms: T[]): [T[], T[]] {
+    if (platforms.length <= 1) return [platforms, []];
+    const featured = platforms.filter((p) => p.featured);
+    const rest = platforms.filter((p) => !p.featured);
+    const ordered = [...featured, ...rest];
+    const row1: T[] = [];
+    const row2: T[] = [];
+    ordered.forEach((item, index) => {
+        if (index % 2 === 0) row1.push(item);
+        else row2.push(item);
+    });
+    return [row1, row2];
+}
+
 export function platformIcon(id: string) {
     const extension = id === "tencent-channel" ? "ico" : id === "channels" || id === "wechat" ? "png" : "jpg";
     return `/media-platforms/${id}.${extension}`;
 }
 export const parseCredits = (value: number) => (value / 1000000).toLocaleString("zh-CN", { maximumFractionDigits: 6 });
 export function matchPlatform(p: ParsePlatform, query: string) {
-    const terms: Record<string, string> = { bilibili: "b站", channels: "微信视频号", wechat: "公众号", qwen: "千问", jianying: "capcut", xiaohongshu: "xhs", douyin: "dy", kuaishou: "ks", netease: "网易云" };
+    const terms: Record<string, string> = {
+        bilibili: "b站 bilibili",
+        channels: "微信视频号 sph",
+        wechat: "公众号 微信",
+        qwen: "千问 通义",
+        jianying: "capcut 剪映",
+        xiaohongshu: "xhs 红书",
+        douyin: "dy 抖音",
+        kuaishou: "ks 快手",
+        netease: "网易云 wuy",
+        jimeng: "即梦 jm",
+        kling: "可灵 kl",
+        weibo: "wb 微博",
+        zhihu: "zh 知乎",
+    };
     return [p.name, p.id, terms[p.id] || ""].some((s) => s.toLowerCase().includes(query.trim().toLowerCase()));
 }
 export function identifyPlatform<T extends ParsePlatform>(text: string, platforms: T[]) {
