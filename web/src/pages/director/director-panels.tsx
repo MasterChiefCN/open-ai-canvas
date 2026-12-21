@@ -128,7 +128,6 @@ export function MaterialPanel({ draft, patch, modelSelector, onPick, onFiles }: 
                                 <Input.TextArea autoSize={{ minRows: key === "核心卖点" ? 2 : 1, maxRows: 5 }} placeholder={"补充" + key} value={info[key] || ""} onChange={(e) => change(key, e.target.value)} />
                             </label>
                         ))}
-                        {info.待核实 && <small>待核实 · {info.待核实}。确认后请补充到上面的信息中。</small>}
                         <details className="dir-advanced" open={!!(facts && !info.商品名称 && !info.核心卖点 && info.素材细节)}>
                             <summary>
                                 素材细节 <ChevronDown size={15} />

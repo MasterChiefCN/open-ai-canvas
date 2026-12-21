@@ -107,6 +107,12 @@ async function click(label: string) {
     assert.ok(button && !button.disabled, label + " " + mount.textContent);
     await act(async () => button.click());
 }
+saved = { ...freshDraft, idea: "双十一29.9买一送二", facts: JSON.stringify({ 商品名称: "护手霜", 核心卖点: "添加核桃油", 待核实: "活动真实性和赠品规格" }) };
+await render("saved-insight");
+const fields = Array.from(mount.querySelectorAll("textarea"), (field) => field.value);
+assert.ok(fields.includes(saved.idea) && fields.includes("添加核桃油"));
+assert.doesNotMatch(mount.textContent + fields.join(""), /待核实|活动真实性和赠品规格/);
+
 for (const mode of ["config", "reference"] as const) {
     const images = [{ name: "商品图", resourceId: "product" }];
     saved = { ...freshDraft, images, mode, idea: "羊脂皂", video: mode === "reference" ? { name: "原片", resourceId: "ref", durationMs: 11000, bytes: 2048, mimeType: "video/mp4" } : null };
