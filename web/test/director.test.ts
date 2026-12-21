@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "bun:test";
 import { workspacePageTitleKey } from "../src/lib/workspace-page-title";
-import { checkDuration, directorInput, directorTransfer, freshDraft, openDirectorDraft, scriptInputs, type DirectorDraft } from "../src/pages/director/director-draft";
+import { checkDuration, directorInput, directorTransfer, freshDraft, openDirectorDraft, productInsight, scriptInputs, type DirectorDraft } from "../src/pages/director/director-draft";
 
 const images = [{ resourceId: "soap", name: "商品" }];
 const video = { resourceId: "shop", name: "探店", bytes: 100, durationMs: 11000, mimeType: "video/mp4" };
@@ -42,6 +42,26 @@ test("参考视频拆解后补充的本品优惠随写稿请求提交，原片�
     expect(systemPrompt).toContain("不得沿用原片的价格和优惠");
     expect(systemPrompt).not.toContain(report);
     expect(scriptInputs(current)).not.toBe(scriptInputs({ ...current, notes: "" }));
+});
+test("商品洞察的待核实提示留在核对页，不作为商品事实否决后补的买赠条件", () => {
+    const product = { 商品名称: "牙膏", 核心卖点: "清新薄荷", 适用人群: "成人", 素材细节: "@图片1 白色包装" };
+    const pending = "买赠活动及赠品规格待核实";
+    const facts = JSON.stringify({ ...product, 待核实: pending, 推荐创意: "真人口播" });
+    const notes = "日常19.9元一支，现在双十二特惠：19.9买一送一";
+    expect(productInsight(facts).待核实).toBe(pending);
+    for (const mode of ["reference", "config"] as const) {
+        const current = { ...draft, mode, facts, notes };
+        const { prompt, systemPrompt } = directorInput(current, "script");
+        const data = JSON.parse(prompt);
+        expect(data.校正后的商品信息).toEqual(product);
+        expect(data.补充要求).toBe(notes);
+        expect(prompt).not.toContain(pending);
+        expect(systemPrompt).toContain("赠品规格");
+        expect(systemPrompt).not.toContain("待核实项不得写入");
+        const blank = directorInput({ ...current, notes: "" }, "script");
+        expect(blank.prompt).not.toContain(pending);
+        expect(blank.prompt + blank.systemPrompt).not.toContain("买一送一");
+    }
 });
 test("补充要求也可以限制文案，不能把禁提要求当成卖点或带进参考片拆解", () => {
     const current = { ...draft, notes: "只展示商品，不提价格" };
