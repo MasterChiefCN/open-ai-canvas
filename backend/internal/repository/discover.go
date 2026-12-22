@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"encoding/json"
 	"errors"
 	"strings"
 	"time"
@@ -10,6 +11,8 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
+
+var ErrDiscoverResourceReferenced = errors.New("resource is referenced by discover canvases")
 
 type DiscoverCanvasFilter struct {
 	Category string
@@ -182,6 +185,18 @@ func (r *Repository) ToggleDiscoverCanvasLike(discoverID string, userID string, 
 	return liked, likeCount, err
 }
 
+func decodeDiscoverProtectedResourceIDs(raw string) ([]string, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return nil, nil
+	}
+	var out []string
+	if err := json.Unmarshal([]byte(trimmed), &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (r *Repository) DiscoverProtectedResourceIDs() (map[string]struct{}, error) {
 	var rows []model.DiscoverCanvas
 	if err := r.db.Select("cover_resource_id", "snapshot_resource_ids_json").Where("deleted_at IS NULL").Find(&rows).Error; err != nil {
@@ -192,13 +207,70 @@ func (r *Repository) DiscoverProtectedResourceIDs() (map[string]struct{}, error)
 		if id := strings.TrimSpace(row.CoverResourceID); id != "" {
 			ids[id] = struct{}{}
 		}
-		for _, id := range model.DecodeDiscoverStringSlice(row.SnapshotResourceIDsJSON) {
-			if id != "" {
+		snapshotIDs, err := decodeDiscoverProtectedResourceIDs(row.SnapshotResourceIDsJSON)
+		if err != nil {
+			return nil, err
+		}
+		for _, id := range snapshotIDs {
+			if id = strings.TrimSpace(id); id != "" {
 				ids[id] = struct{}{}
 			}
 		}
 	}
 	return ids, nil
+}
+
+// DiscoverCanvasResourceReferences 返回未软删除的发现画布（含自定义封面与快照素材）对指定资源的直接引用。
+// 快照资源列表 JSON 异常时按 fail-closed 返回错误，避免误删仍在展示的模板媒体。
+func (r *Repository) DiscoverCanvasResourceReferences(resourceIDs []string) ([]ResourceDirectReference, error) {
+	if len(resourceIDs) == 0 {
+		return []ResourceDirectReference{}, nil
+	}
+	wanted := make(map[string]struct{}, len(resourceIDs))
+	for _, id := range resourceIDs {
+		if id = strings.TrimSpace(id); id != "" {
+			wanted[id] = struct{}{}
+		}
+	}
+	if len(wanted) == 0 {
+		return []ResourceDirectReference{}, nil
+	}
+	var rows []model.DiscoverCanvas
+	if err := r.db.Select("id", "title", "cover_resource_id", "snapshot_resource_ids_json").Where("deleted_at IS NULL").Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	references := make([]ResourceDirectReference, 0)
+	for _, row := range rows {
+		seen := map[string]struct{}{}
+		add := func(id string) {
+			id = strings.TrimSpace(id)
+			if id == "" {
+				return
+			}
+			if _, ok := wanted[id]; !ok {
+				return
+			}
+			if _, dup := seen[id]; dup {
+				return
+			}
+			seen[id] = struct{}{}
+			references = append(references, ResourceDirectReference{
+				Kind:       "发现画布",
+				ID:         row.ID,
+				Title:      row.Title,
+				ResourceID: id,
+			})
+		}
+		add(row.CoverResourceID)
+		snapshotIDs, err := decodeDiscoverProtectedResourceIDs(row.SnapshotResourceIDsJSON)
+		if err != nil {
+			return nil, err
+		}
+		for _, id := range snapshotIDs {
+			add(id)
+		}
+	}
+	return references, nil
 }
 
 func (r *Repository) CreateDiscoverCanvasClone(clone *model.DiscoverCanvasClone) error {

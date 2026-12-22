@@ -76,6 +76,13 @@ func (r *Repository) DeleteAdminResources(resources []model.Resource, deletionJo
 			}
 			return err
 		}
+		discoverReferences, err := New(tx).DiscoverCanvasResourceReferences(resourceIDs)
+		if err != nil {
+			return err
+		}
+		if len(discoverReferences) > 0 {
+			return ErrAdminResourceStillReferenced
+		}
 		for _, check := range []struct {
 			model any
 			query string

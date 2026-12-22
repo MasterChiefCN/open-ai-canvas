@@ -3,13 +3,17 @@ package app
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"yingce/backend/internal/assets"
 	"yingce/backend/internal/model"
 	"yingce/backend/internal/platform"
+	"yingce/backend/internal/repository"
 )
 
 func TestHomeHallModeFeatureAvailabilitySwitch(t *testing.T) {
@@ -315,4 +319,119 @@ func TestDiscoverCanvasCloneQuotaExceededLeavesNoOrphans(t *testing.T) {
 	if resCount != 1 || assetCount != 0 || canvasCount != 0 {
 		t.Fatalf("unexpected orphan counts: res=%d asset=%d canvas=%d", resCount, assetCount, canvasCount)
 	}
+}
+
+func TestDiscoverCanvasProtectsCustomCoverAndSnapshotFromDetachedCleanup(t *testing.T) {
+	svc, db, _ := newResourceDeletionTestService(t)
+	admin := &model.User{ID: "admin-discover-cleanup", Username: "admin-discover-cleanup", Role: model.UserRoleAdmin, Status: model.UserStatusActive}
+	if err := db.Create(admin).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	snapshotRes := seedLocalTestImageResource(t, svc, admin.ID, []byte("snapshot-image-bytes"))
+	customCoverRes := seedLocalTestImageResource(t, svc, admin.ID, []byte("custom-cover-bytes"))
+	replacementCoverRes := seedLocalTestImageResource(t, svc, admin.ID, []byte("replacement-cover-bytes"))
+	orphanRes := seedLocalTestImageResource(t, svc, admin.ID, []byte("unrelated-orphan-bytes"))
+
+	srcPayload := `{"id":"canvas-cleanup-src","title":"源画布","nodes":[{"id":"n1","type":"image","title":"主图","position":{"x":0,"y":0},"width":320,"height":240,"metadata":{"storageKey":"resource:` + snapshotRes.ID + `"}}],"connections":[]}`
+	if err := db.Create(&model.CanvasProject{ID: "canvas-cleanup-src", UserID: admin.ID, Title: "源画布", PayloadJSON: srcPayload, Revision: 1}).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	created, err := svc.AdminCreateDiscoverCanvas(admin, AdminCreateDiscoverCanvasRequest{
+		SourceCanvasID:  "canvas-cleanup-src",
+		Title:           "自定义封面保护测试",
+		CoverResourceID: customCoverRes.ID,
+		Category:        "电商商拍",
+		PublishNow:      true,
+	})
+	if err != nil {
+		t.Fatalf("AdminCreateDiscoverCanvas: %v", err)
+	}
+
+	// 删除源画布，模拟快照素材与独立封面都不再被任何 Asset 或 CanvasProject 引用。
+	if err := db.Delete(&model.CanvasProject{}, "id = ?", "canvas-cleanup-src").Error; err != nil {
+		t.Fatal(err)
+	}
+
+	// 将资源创建时间回调至 48 小时前，确保全部落入 24h 游离资源清理窗口。
+	oldTime := time.Now().Add(-48 * time.Hour)
+	for _, id := range []string{snapshotRes.ID, customCoverRes.ID, orphanRes.ID} {
+		if err := db.Model(&model.Resource{}).Where("id = ?", id).Updates(map[string]any{"created_at": oldTime, "updated_at": oldTime}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// 先在事务层验证 DeleteDetachedResources 兜底校验会拒绝清理封面和快照素材。
+	if err := svc.repo.DeleteDetachedResources([]model.Resource{*customCoverRes}, nil); !errors.Is(err, repository.ErrResourceCleanupStillReferenced) {
+		t.Fatalf("DeleteDetachedResources(customCover) = %v, want ErrResourceCleanupStillReferenced", err)
+	}
+	if err := svc.repo.DeleteDetachedResources([]model.Resource{*snapshotRes}, nil); !errors.Is(err, repository.ErrResourceCleanupStillReferenced) {
+		t.Fatalf("DeleteDetachedResources(snapshot) = %v, want ErrResourceCleanupStillReferenced", err)
+	}
+
+	// 事务层验证 DeleteAssetsAndResources 同样拦截并发场景下的发现画布资源删除。
+	tmpAsset := &model.Asset{ID: "asset-tx-guard", UserID: admin.ID, Title: "并发保护素材", PayloadJSON: `{"data":{"storageKey":"resource:` + snapshotRes.ID + `"}}`}
+	if err := db.Create(tmpAsset).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.repo.DeleteAssetsAndResources(admin.ID, []string{tmpAsset.ID}, []string{snapshotRes.ID}, nil, true); !errors.Is(err, repository.ErrDiscoverResourceReferenced) {
+		t.Fatalf("DeleteAssetsAndResources() = %v, want ErrDiscoverResourceReferenced", err)
+	}
+	if err := db.Delete(tmpAsset).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	// 走完整定时清理入口（ResourceCleanupCandidates -> cleanupDetachedUserResources -> DeleteDetachedResources）。
+	svc.cleanupDetachedResources()
+	assertModelCount(t, db, &model.Resource{}, "id = ?", 1, customCoverRes.ID)
+	assertModelCount(t, db, &model.Resource{}, "id = ?", 1, snapshotRes.ID)
+	assertModelCount(t, db, &model.Resource{}, "id = ?", 0, orphanRes.ID)
+	assertModelCount(t, db, &model.ResourceDeletionJob{}, "resource_id IN ?", 0, []string{customCoverRes.ID, snapshotRes.ID})
+
+	// 清理后自定义封面仍可通过公开发现画布资源接口正常访问。
+	delivery, err := svc.PrepareDiscoverCanvasResourceDelivery(created.ID, customCoverRes.ID, assets.AccessOptions{Purpose: assets.PurposeDisplay}, "")
+	if err != nil {
+		t.Fatalf("PrepareDiscoverCanvasResourceDelivery(customCover) after cleanup: %v", err)
+	}
+	if delivery != nil && delivery.Stream != nil && delivery.Stream.Body != nil {
+		_ = delivery.Stream.Body.Close()
+	}
+
+	// 管理员更换封面后，新封面受保护，旧封面可被游离清理回收。
+	if _, err := svc.AdminUpdateDiscoverCanvas(admin, created.ID, AdminUpdateDiscoverCanvasRequest{CoverResourceID: &replacementCoverRes.ID}); err != nil {
+		t.Fatalf("AdminUpdateDiscoverCanvas(replacementCover): %v", err)
+	}
+	if err := svc.cleanupDetachedUserResources(admin.ID, []model.Resource{*customCoverRes, *replacementCoverRes, *snapshotRes}); err != nil {
+		t.Fatalf("cleanupDetachedUserResources after cover swap: %v", err)
+	}
+	assertModelCount(t, db, &model.Resource{}, "id = ?", 0, customCoverRes.ID)
+	assertModelCount(t, db, &model.Resource{}, "id = ?", 1, replacementCoverRes.ID)
+	assertModelCount(t, db, &model.Resource{}, "id = ?", 1, snapshotRes.ID)
+
+	// 损坏的 snapshot_resource_ids_json 必须 fail-closed，不能误删资源。
+	if err := db.Model(&model.DiscoverCanvas{}).Where("id = ?", created.ID).Update("snapshot_resource_ids_json", "{invalid").Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.cleanupDetachedUserResources(admin.ID, []model.Resource{*replacementCoverRes, *snapshotRes}); err == nil {
+		t.Fatal("expected fail-closed error on malformed snapshot_resource_ids_json")
+	}
+	assertModelCount(t, db, &model.Resource{}, "id = ?", 1, replacementCoverRes.ID)
+	assertModelCount(t, db, &model.Resource{}, "id = ?", 1, snapshotRes.ID)
+	if err := db.Model(&model.DiscoverCanvas{}).Where("id = ?", created.ID).Update("snapshot_resource_ids_json", model.EncodeDiscoverStringSlice([]string{snapshotRes.ID})).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	// 下架并软删除发现画布后，原封面和快照资源才允许被回收。
+	if _, err := svc.AdminUnpublishDiscoverCanvas(admin, created.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.AdminDeleteDiscoverCanvas(admin, created.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.cleanupDetachedUserResources(admin.ID, []model.Resource{*replacementCoverRes, *snapshotRes}); err != nil {
+		t.Fatalf("cleanupDetachedUserResources after soft delete: %v", err)
+	}
+	assertModelCount(t, db, &model.Resource{}, "id = ?", 0, replacementCoverRes.ID)
+	assertModelCount(t, db, &model.Resource{}, "id = ?", 0, snapshotRes.ID)
 }

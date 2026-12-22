@@ -77,6 +77,13 @@ func (r *Repository) DeleteDetachedResources(resources []model.Resource, deletio
 		if len(logReferences) > 0 {
 			return ErrResourceCleanupStillReferenced
 		}
+		discoverReferences, err := New(tx).DiscoverCanvasResourceReferences(resourceIDs)
+		if err != nil {
+			return err
+		}
+		if len(discoverReferences) > 0 {
+			return ErrResourceCleanupStillReferenced
+		}
 		for _, check := range []struct {
 			model any
 			query string

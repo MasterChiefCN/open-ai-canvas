@@ -486,6 +486,12 @@ func (r *Repository) ResourceReferenceSnapshotExcludingAssets(userID string, exc
 	for _, feedback := range feedbacks {
 		snapshot.Documents = append(snapshot.Documents, ResourceReferenceDocument{Kind: FeedbackResourceReferenceKind, ID: feedback.ID, Title: feedback.Title, PrimaryJSON: feedback.Attachments})
 	}
+	// 发现画布的独立封面和脱敏快照资源属于全局展示资产，不能因原画布删除或无素材库记录被清理。
+	discoverReferences, err := r.DiscoverCanvasResourceReferences(resourceIDs)
+	if err != nil {
+		return snapshot, err
+	}
+	snapshot.Direct = append(snapshot.Direct, discoverReferences...)
 	return snapshot, nil
 }
 
@@ -559,6 +565,13 @@ func (r *Repository) DeleteAssetsAndResources(userID string, assetIDs []string, 
 			if _, exists := retained[resourceID]; exists {
 				return ErrOfficialResourceReferenced
 			}
+		}
+		discoverReferences, err := New(tx).DiscoverCanvasResourceReferences(resourceIDs)
+		if err != nil {
+			return err
+		}
+		if len(discoverReferences) > 0 {
+			return ErrDiscoverResourceReferenced
 		}
 		if deleteReferencedResources {
 			// 彻底删除：移除被删资源的画布历史索引，让删除 worker 可以释放物理对象；

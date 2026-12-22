@@ -250,6 +250,9 @@ func (s *Service) deleteUserAssetsWithResources(userID string, ids []string, pur
 		if errors.Is(err, repository.ErrOfficialResourceReferenced) {
 			return BadAuthRequest("素材正在被官方素材库或待审核推荐引用，暂不能删除")
 		}
+		if errors.Is(err, repository.ErrDiscoverResourceReferenced) {
+			return BadAuthRequest("素材正在被发现广场画布引用，暂不能删除")
+		}
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return NotFound("素材不存在或无权删除")
 		}

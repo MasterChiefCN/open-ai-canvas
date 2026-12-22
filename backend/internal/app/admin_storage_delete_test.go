@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -86,6 +87,61 @@ func TestDeleteAdminResourcesBlocksDarkAppearanceLogo(t *testing.T) {
 		t.Fatalf("result = %#v", result)
 	}
 	assertModelCount(t, db, &model.Resource{}, "id = ?", 1, resource.ID)
+}
+
+func TestDeleteAdminResourcesBlocksDiscoverCanvasCoverAndSnapshot(t *testing.T) {
+	svc, db, _, admin := newAdminStorageDeleteTestService(t)
+	resources := []model.Resource{
+		{ID: "discover-cover", UserID: admin.ID, Kind: "image", Status: model.ResourceStatusReady, Provider: "local", ObjectKey: "discover/cover.png"},
+		{ID: "discover-snapshot", UserID: "creator-1", Kind: "image", Status: model.ResourceStatusReady, Provider: "local", ObjectKey: "discover/snapshot.png"},
+		{ID: "discover-free", UserID: admin.ID, Kind: "image", Status: model.ResourceStatusReady, Provider: "local", ObjectKey: "discover/free.png"},
+	}
+	if err := db.Create(&resources).Error; err != nil {
+		t.Fatal(err)
+	}
+	discover := model.DiscoverCanvas{
+		ID:                      "discover-1",
+		SourceCanvasID:          "canvas-1",
+		SourceUserID:            "creator-1",
+		Title:                   "爆款视频人物复刻",
+		CoverResourceID:         "discover-cover",
+		SnapshotResourceIDsJSON: model.EncodeDiscoverStringSlice([]string{"discover-snapshot"}),
+		Status:                  model.DiscoverCanvasStatusPublished,
+		CreatedBy:               admin.ID,
+	}
+	if err := db.Create(&discover).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	result, err := svc.DeleteAdminResources(admin, AdminResourceDeleteRequest{
+		ResourceIDs: []string{"discover-cover", "discover-snapshot", "discover-free"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Deleted) != 1 || result.Deleted[0] != "discover-free" {
+		t.Fatalf("deleted = %#v, want [discover-free]", result.Deleted)
+	}
+	if len(result.Blocked) != 2 {
+		t.Fatalf("blocked = %#v, want 2 blocked items", result.Blocked)
+	}
+	for _, blocked := range result.Blocked {
+		if len(blocked.References) != 1 || blocked.References[0].Kind != "发现画布" || blocked.References[0].ID != discover.ID || blocked.References[0].Title != discover.Title {
+			t.Fatalf("unexpected blocked item: %#v", blocked)
+		}
+	}
+	assertModelCount(t, db, &model.Resource{}, "id = ?", 1, "discover-cover")
+	assertModelCount(t, db, &model.Resource{}, "id = ?", 1, "discover-snapshot")
+	assertModelCount(t, db, &model.Resource{}, "id = ?", 0, "discover-free")
+
+	// 事务层 DeleteAdminResources 也必须兜底拦截。
+	audit, err := newAdminAuditEvent(admin, "resource.delete", "resource", "discover-cover", "管理员删除存储资源", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.repo.DeleteAdminResources([]model.Resource{resources[0]}, nil, []model.AdminAuditEvent{*audit}); !errors.Is(err, repository.ErrAdminResourceStillReferenced) {
+		t.Fatalf("repo.DeleteAdminResources(discover-cover) = %v, want ErrAdminResourceStillReferenced", err)
+	}
 }
 
 func TestDeleteAdminResourcesKeepsSharedPhysicalObject(t *testing.T) {
