@@ -518,7 +518,11 @@ func (r *Repository) settleBillingOrder(id string, providerRequestID string, dur
 			if err != nil {
 				return err
 			}
-			if billingChargeLimitApplies(order) && actual > order.ChargeLimitMicrocredits {
+			uncapped := actual
+			// 工具转码可能增加帧数。保留实际用量与成本，用户扣款以确认的报价为限。
+			if order.IsMinuteVideoTool() && order.ChargeLimitSet {
+				actual = min(actual, order.ChargeLimitMicrocredits)
+			} else if billingChargeLimitApplies(order) && actual > order.ChargeLimitMicrocredits {
 				if order.Capability == "audio" {
 					return ErrBillingChargeLimit
 				}
@@ -543,7 +547,7 @@ func (r *Repository) settleBillingOrder(id string, providerRequestID string, dur
 			if order.CostBillingMode == "per_second" || order.CostBillingMode == "per_minute" {
 				costQuantity = quantity
 			}
-			orderUpdates := map[string]any{"status": model.BillingStatusSettled, "quantity": quantity, "actual_amount_microcredits": actual, "uncapped_amount_microcredits": actual, "refunded_amount_microcredits": refund, "image_actual_microcredits": settlement.Actual.Image, "video_actual_microcredits": settlement.Actual.Video, "cost_quantity": costQuantity, "settled_at": &now, "updated_at": now}
+			orderUpdates := map[string]any{"status": model.BillingStatusSettled, "quantity": quantity, "actual_amount_microcredits": actual, "uncapped_amount_microcredits": uncapped, "refunded_amount_microcredits": refund, "image_actual_microcredits": settlement.Actual.Image, "video_actual_microcredits": settlement.Actual.Video, "cost_quantity": costQuantity, "settled_at": &now, "updated_at": now}
 			if providerRequestID != "" {
 				orderUpdates["provider_request_id"] = providerRequestID
 			}
@@ -551,7 +555,9 @@ func (r *Repository) settleBillingOrder(id string, providerRequestID string, dur
 				return err
 			}
 			note := mediaLabel + "按实际输出时长结算"
-			if supplement > 0 {
+			if uncapped > actual {
+				note += "，扣款已按确认报价封顶"
+			} else if supplement > 0 {
 				note += "，已补扣差额"
 			}
 			note = joinLedgerNotes(note, referenceVideoLedgerNote(order))

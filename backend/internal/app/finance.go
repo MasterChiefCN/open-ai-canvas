@@ -654,7 +654,24 @@ func (s *Service) resolveBillingOrder(actor *model.User, id string, action strin
 			}
 			return s.repo.BillingOrder(id)
 		}
-		err = s.SettleBilling(id, order.ProviderRequestID)
+		if order.IsMinuteVideoTool() {
+			task, taskErr := s.repo.TaskForUser(order.UserID, order.TaskID)
+			if taskErr != nil {
+				return nil, taskErr
+			}
+			if task.BillingOrderID != order.ID || task.Status != model.TaskStatusSucceeded || task.WorkbenchKind != WorkbenchKindVideo || task.Operation != order.Scene {
+				return nil, BadAuthRequest("找不到与订单匹配的已完成视频工具任务")
+			}
+			handled, settleErr := s.settleVideoProcessingBilling(*task, order.ProviderRequestID)
+			if settleErr != nil {
+				return nil, settleErr
+			}
+			if !handled {
+				return nil, BadAuthRequest("无法核实视频工具的成片时长")
+			}
+		} else {
+			err = s.SettleBilling(id, order.ProviderRequestID)
+		}
 	case "refund":
 		err = s.RefundBilling(id, note)
 	}

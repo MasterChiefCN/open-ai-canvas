@@ -6,6 +6,7 @@ package app
 //   - 按时长计费时按源时长预扣，结算时改用实际输出时长。
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -254,27 +255,43 @@ func (s *Service) taskIsVideoProcessing(task model.Task) bool {
 // 其次使用上游 usage.outputDurationSeconds。handled=false 表示不是处理任务；
 // handled=true 且返回错误时，调用方必须进入待核对，不能按预扣金额结算。
 func (s *Service) VideoProcessingOutputDurationMs(task model.Task) (int64, bool, error) {
+	info, handled, err := s.videoProcessingOutput(task)
+	return info.VideoDurationMs, handled, err
+}
+
+func (s *Service) videoProcessingOutput(task model.Task) (mediaProbeInfo, bool, error) {
+	var info mediaProbeInfo
 	if !s.taskIsVideoProcessing(task) {
-		return 0, false, nil
+		return info, false, nil
 	}
-	if task.WorkbenchKind == WorkbenchKindVideo && isVideoToolOperation(task.Operation) {
-		if ms, err := s.videoToolResultDuration(task); err != nil || ms > 0 {
-			return ms, true, err
+	if resourceID, _ := taskOutputResource(task.ResultJSON, task.Type); resourceID != "" {
+		if resource, err := s.repo.ResourceForUser(task.UserID, resourceID); err == nil {
+			if task.WorkbenchKind == WorkbenchKindVideo && isVideoToolOperation(task.Operation) {
+				// 工具按视频流计时，容器时长可能包含更长的音轨。
+				info, _ = s.probeStoredResourceMedia(context.Background(), resource)
+			} else {
+				info.VideoDurationMs = resource.DurationMs
+			}
 		}
-	} else if resourceID, _ := taskOutputResource(task.ResultJSON, task.Type); resourceID != "" {
-		if resource, err := s.repo.ResourceForUser(task.UserID, resourceID); err == nil && resource.DurationMs > 0 {
-			return resource.DurationMs, true, nil
-		}
+	}
+	if info.VideoDurationMs > 0 && (task.Operation != VideoProcessingOperationEnhance || info.FPS > 0) {
+		return info, true, nil
 	}
 	var result struct {
 		Usage map[string]any `json:"usage"`
 	}
 	if json.Unmarshal([]byte(task.ResultJSON), &result) == nil {
-		if seconds, ok := numericScalar(result.Usage["outputDurationSeconds"]); ok && seconds > 0 {
-			return int64(math.Ceil(seconds * 1000)), true, nil
+		if info.FPS == 0 {
+			info.FPS, _ = numericScalar(result.Usage["outputFps"])
+		}
+		if seconds, ok := numericScalar(result.Usage["outputDurationSeconds"]); info.VideoDurationMs <= 0 && ok && seconds > 0 && seconds < 1e9 {
+			info.VideoDurationMs = int64(math.Ceil(seconds * 1000))
 		}
 	}
-	return 0, true, errors.New("视频处理结果缺少有效输出时长")
+	if info.VideoDurationMs <= 0 {
+		return info, true, errors.New("视频处理结果缺少有效输出时长")
+	}
+	return info, true, nil
 }
 
 // settleVideoProcessingBilling 按实际成片时长结算视频处理订单，历史订单沿用原计费单位。
@@ -287,12 +304,27 @@ func (s *Service) settleVideoProcessingBilling(task model.Task, providerRequestI
 	if err != nil || order == nil || order.Capability != "video" || (order.BillingMode != "per_second" && order.BillingMode != "per_minute") {
 		return false, err
 	}
-	durationMs, handled, err := s.VideoProcessingOutputDurationMs(task)
+	if order.IsMinuteVideoTool() && order.Status == model.BillingStatusSettled {
+		return true, nil
+	}
+	info, handled, err := s.videoProcessingOutput(task)
 	if !handled {
+		if order.IsMinuteVideoTool() {
+			return true, errors.New("视频工具任务缺少处理标记，无法核实成片时长")
+		}
 		return false, nil
 	}
 	if err != nil {
 		return true, err
 	}
-	return true, billing.SettleBillingWithAudioDuration(task.BillingOrderID, providerRequestID, durationMs)
+	// 完成时任务输入已移除 config。报价档以订单快照为准，跨档只记诊断，不重定价。
+	if task.WorkbenchKind == WorkbenchKindVideo && task.Operation == VideoProcessingOperationEnhance && info.FPS > 0 {
+		var selector struct {
+			Band string `json:"fpsBand"`
+		}
+		if json.Unmarshal([]byte(order.PriceSelectorJSON), &selector) == nil && selector.Band != "" && selector.Band != "*" && selector.Band != videoFPSBand(info.FPS) {
+			_ = s.log(task.UserID, task.ID, "warn", "增强成片帧率跨档，按原报价结算", fmt.Sprintf("报价档 %s，成片 %.4f fps", selector.Band, info.FPS))
+		}
+	}
+	return true, billing.SettleBillingWithAudioDuration(task.BillingOrderID, providerRequestID, info.VideoDurationMs)
 }

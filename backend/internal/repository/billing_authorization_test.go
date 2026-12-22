@@ -73,3 +73,33 @@ func TestBillingSettlementRejectsFixedChargeBeyondAuthorization(t *testing.T) {
 		}
 	}
 }
+
+func TestVideoToolCapDoesNotApplyToOtherDurationOrders(t *testing.T) {
+	for _, tc := range []struct{ capability, mode, scene string }{
+		{"video", "per_second", "enhance"},
+		{"video", "per_minute", "other"},
+		{"audio", "per_second", "audio"},
+	} {
+		t.Run(tc.capability+"/"+tc.mode, func(t *testing.T) {
+			repo := setupBillingPoolTestRepo(t)
+			order := model.BillingOrder{
+				ID: "order", UserID: "user", Status: model.BillingStatusReserved,
+				Capability: tc.capability, BillingMode: tc.mode, Scene: tc.scene,
+				UnitPriceMicrocredits: 100, MultiplierBasisPoints: 10000, AmountMicrocredits: 100,
+				ChargeLimitSet: true, ChargeLimitMicrocredits: 100,
+			}
+			if _, err := repo.AdjustCredits(order.UserID, "admin", 10_000, "test"); err != nil {
+				t.Fatal(err)
+			}
+			if err := repo.ReserveBillingOrder(&order); err != nil {
+				t.Fatal(err)
+			}
+			if err := repo.SettleBillingOrderWithAudioDuration(order.ID, "", 61_000); err == nil {
+				t.Fatal("expected over-limit settlement to require review")
+			}
+			if saved, err := repo.BillingOrder(order.ID); err != nil || saved.Status != model.BillingStatusReserved {
+				t.Fatal(saved, err)
+			}
+		})
+	}
+}

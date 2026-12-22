@@ -26,7 +26,7 @@ description: 信封、错误码与 OpenAPI
 
 所有接口以 `/api` 为前缀。详见[视频工具接入和计价](./video-tools)。
 
-四个 MediaKit 工作台协议的 `maxSeconds` 范围为 1–300 秒。报价的 `billingMode` 为 `per_minute`（按分钟）、`fixed_request`（按次）或空串（平台未开启积分计费）。按分钟时 `unitPriceMicrocredits` 为每分钟单价，报价 `durationMs` 和订单 `quantity` 均以毫秒表示，预扣使用原片时长，结算使用成片时长。
+四个 MediaKit 工作台协议的 `maxSeconds` 范围为 1–300 秒。报价的 `billingMode` 为 `per_minute`（按分钟）、`fixed_request`（按次）或空串（平台未开启积分计费）。按分钟时 `unitPriceMicrocredits` 为每分钟单价，报价 `durationMs` 和订单 `quantity` 均以毫秒表示，预扣使用原片时长，结算使用成片时长。按订单报价档计算的费用记入 `uncappedAmountMicrocredits`，实际扣款不超过用户确认的 `maxChargeMicrocredits`，差额原路退回。
 
 | 方法和路径 | 合同 |
 | --- | --- |

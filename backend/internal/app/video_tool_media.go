@@ -5,7 +5,6 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"io"
 	"os"
@@ -130,42 +129,4 @@ func (s *Service) prepareVideoToolMedia(ctx context.Context, userID string, inpu
 	}
 	*src = providerMedia{StorageKey: "resource:" + cached.ID, Name: "scaled.mp4", Type: "video/mp4", MimeType: "video/mp4", Bytes: cached.Size, Width: cached.Width, Height: cached.Height, DurationMs: cached.DurationMs}
 	return nil
-}
-
-func (s *Service) videoToolResultDuration(task model.Task) (int64, error) {
-	var result struct {
-		Usage map[string]any `json:"usage"`
-	}
-	_ = json.Unmarshal([]byte(task.ResultJSON), &result)
-	var info mediaProbeInfo
-	if id, _ := taskOutputResource(task.ResultJSON, task.Type); id != "" {
-		if r, err := s.repo.ResourceForUser(task.UserID, id); err == nil {
-			info, _ = s.probeStoredResourceMedia(context.Background(), r)
-		}
-	}
-	if task.Operation == VideoProcessingOperationEnhance {
-		fps := info.FPS
-		if fps == 0 {
-			fps, _ = numericScalar(result.Usage["outputFps"])
-		}
-		var input struct {
-			Config struct {
-				Band string `json:"fpsBand"`
-			} `json:"config"`
-		}
-		raw, err := s.decryptTaskInputJSON(task.InputJSON)
-		if err != nil {
-			return 0, err
-		}
-		if err = json.Unmarshal([]byte(raw), &input); err != nil {
-			return 0, err
-		}
-		if fps > 0 && videoFPSBand(fps) != input.Config.Band {
-			return 0, errors.New("增强成片帧率与报价档不符，请核对")
-		}
-	}
-	if info.VideoDurationMs > 0 {
-		return info.VideoDurationMs, nil
-	}
-	return 0, nil
 }

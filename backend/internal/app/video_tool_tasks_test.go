@@ -232,19 +232,23 @@ func TestVideoToolsAdminAndQuote(t *testing.T) {
 			if e != nil {
 				t.Fatal(e)
 			}
-			full.ResultJSON = fmt.Sprintf(`{"videos":[{"storageKey":"resource:%s"}]}`, r.ID)
-			ms, handled, e := s.VideoProcessingOutputDurationMs(*full)
-			if tc.fps == 60 {
-				if e == nil {
-					t.Fatal("cross-band output must be reviewed")
-				}
-			} else if e != nil || !handled || ms != 3000 {
-				t.Fatalf("stream settlement: %v %v %v", ms, handled, e)
+			if e = db.Model(full).Update("status", model.TaskStatusRunning).Error; e != nil {
+				t.Fatal(e)
 			}
-			if tc.op == subtitleOp {
-				if e = db.Model(full).Update("status", model.TaskStatusRunning).Error; e != nil {
+			if tc.op != subtitleOp {
+				// 模拟回存后的终态。容器与上游时长均比视频流长，60 fps 报价还会收到跨档成片。
+				result := fmt.Sprintf(`{"videos":[{"storageKey":"resource:%s"}],"usage":{"outputDurationSeconds":3.04}}`, r.ID)
+				if e = s.saveTaskCompletionWithinStorageQuota(full, []byte(result), nil, false); e != nil {
 					t.Fatal(e)
 				}
+				if e = s.terminalCoordinator().handleSuccess(full); e != nil {
+					t.Fatalf("%s completion: %v", tc.op, e)
+				}
+				settled, err := s.repo.BillingOrder(order.ID)
+				if err != nil || settled.Status != model.BillingStatusSettled || settled.Quantity != 3000 || settled.ActualAmountMicrocredits != tc.want {
+					t.Fatalf("%s settlement: %+v, %v", tc.op, settled, err)
+				}
+			} else {
 				exerciseVideoToolResult(t, s, full)
 				verifyRequests()
 				// 管理员在确认与预扣之间调价时必须使此前的报价失效。

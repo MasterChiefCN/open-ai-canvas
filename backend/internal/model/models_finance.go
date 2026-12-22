@@ -128,6 +128,18 @@ type BillingOrder struct {
 	UpdatedAt            time.Time     `json:"updatedAt"`
 }
 
+// IsMinuteVideoTool 限定工作台按分钟报价的三种操作，旧按秒订单仍按原规则结算。
+func (o *BillingOrder) IsMinuteVideoTool() bool {
+	if o.Capability != "video" || o.BillingMode != "per_minute" {
+		return false
+	}
+	switch o.Scene {
+	case "subtitle_erase", "watermark_remove", "enhance":
+		return true
+	}
+	return false
+}
+
 const (
 	RedeemCapabilityAll   = ""
 	RedeemCapabilityImage = "image"
