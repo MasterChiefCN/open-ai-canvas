@@ -1,7 +1,7 @@
 import { http, compactApiParams } from "@/services/api/request";
 import { createClientUUID } from "@/lib/client-id";
 
-export type ParsePlatform = { id: string; name: string; domains: string[]; kinds: string[]; watermark?: boolean };
+export type ParsePlatform = { id: string; name: string; category: "social" | "ai" | "video" | "audio" | "tools"; domains: string[]; kinds: string[]; watermark?: boolean };
 export type PlatformRule = { id: string; state: "enabled" | "maintenance" | "disabled"; featured: boolean; sort: number };
 export type PublicPlatform = ParsePlatform & Pick<PlatformRule, "state" | "featured">;
 export type ParserConfig = { enabled: boolean; home: boolean; priceMicrocredits: number; platforms: PublicPlatform[] };

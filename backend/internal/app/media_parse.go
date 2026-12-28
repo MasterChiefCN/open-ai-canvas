@@ -24,6 +24,7 @@ type MediaParseRequest struct {
 
 var parseSubmission = regexp.MustCompile(`^[a-zA-Z0-9_-]{16,64}$`)
 
+// ParseMedia 在访问解析服务前核对报价、登记本次提交并预留个人通用积分。
 func (s *Service) ParseMedia(ctx context.Context, userID string, input MediaParseRequest) (mediaparse.Result, error) {
 	var zero mediaparse.Result
 	if userID == "" {
@@ -118,7 +119,7 @@ func (s *Service) ParseMedia(ctx context.Context, userID string, input MediaPars
 			result.Charged = price
 		}
 	}
-	// Finish even if the browser disconnected. Never expose links before a committed settlement.
+	// 浏览器断开后仍需完成退款或结算。事务提交后才返回解析结果。
 	if err = s.repo.FinishMediaParse(log); err != nil {
 		return zero, NewAppError(503, "结算状态待确认，请稍后查看积分记录")
 	}

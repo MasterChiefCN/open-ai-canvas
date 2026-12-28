@@ -9,7 +9,7 @@ import (
 
 func TestMediaParseRoutes(t *testing.T) {
 	router, svc, _, _ := newDiscoverHandlerTestRouter(t)
-	registerMediaParseRoutes(router.Group("/api"), svc)
+	RegisterWorkbenchRoutes(router.Group("/api"), svc)
 	for _, tc := range []struct {
 		method, path string
 		status       int

@@ -2,7 +2,6 @@ package handler
 
 import (
 	"github.com/gin-gonic/gin"
-	"net/http"
 	"time"
 	"yingce/backend/internal/service"
 )
@@ -45,10 +44,9 @@ func registerVideoToolRoutes(r *gin.RouterGroup, svc *service.Service) {
 			if !available || !enforceRateLimit(c, bucket+u.ID, policy.Request.TaskCreatePerMinute, time.Minute) {
 				return
 			}
-			c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 32<<10)
 			var req service.VideoToolRequest
-			if err = decodeWorkbenchJSON(c, &req); err != nil {
-				fail(c, http.StatusBadRequest, err)
+			if err = decodeStrictJSON(c, &req, 32<<10); err != nil {
+				failBind(c, err)
 				return
 			}
 			value, err := svc.RunVideoTool(c.Request.Context(), u.ID, req, preview, TraceID(c), RequestID(c))
@@ -81,10 +79,9 @@ func registerVideoToolRoutes(r *gin.RouterGroup, svc *service.Service) {
 			failService(c, err)
 			return
 		}
-		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 16<<10)
 		var settings service.VideoToolSettings
-		if err = decodeWorkbenchJSON(c, &settings); err != nil {
-			fail(c, http.StatusBadRequest, err)
+		if err = decodeStrictJSON(c, &settings, 16<<10); err != nil {
+			failBind(c, err)
 			return
 		}
 		if err = svc.SaveVideoTools(u, settings); err != nil {
@@ -99,12 +96,11 @@ func registerVideoToolRoutes(r *gin.RouterGroup, svc *service.Service) {
 			failService(c, err)
 			return
 		}
-		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 4096)
 		var req struct {
 			ChannelID string `json:"channelId"`
 		}
-		if err = decodeWorkbenchJSON(c, &req); err != nil {
-			fail(c, http.StatusBadRequest, err)
+		if err = decodeStrictJSON(c, &req, 4096); err != nil {
+			failBind(c, err)
 			return
 		}
 		added, err := svc.ImportVideoTools(u, req.ChannelID)

@@ -24,7 +24,7 @@ import { openWorkspaceWallet, WORKSPACE_WALLET_OPEN_EVENT, type WorkspaceWalletO
 import { getMembership } from "@/services/api/membership";
 import { getPaymentSettings, listPaymentProviders, listTopupProducts, type PaymentOrder, type TopupProduct, type TopupProductKind } from "@/services/api/payments";
 import { listMyStorageGrants } from "@/services/api/storage-grants";
-import { getWallet, redeemCredits, totalAvailableMicrocredits, totalReservedMicrocredits, type RedeemedMembership, type WalletHistoryType, type WalletSummary } from "@/services/api/wallet";
+import { getWallet, redeemCredits, resolveGeneralCreditSources, totalAvailableMicrocredits, totalReservedMicrocredits, type RedeemedMembership, type WalletHistoryType, type WalletSummary } from "@/services/api/wallet";
 import { useAppearanceStore } from "@/stores/use-appearance-store";
 import { useUserStore } from "@/stores/use-user-store";
 
@@ -395,9 +395,14 @@ export function WorkspaceWalletModal({
     };
 
     const account = wallet?.account;
-    const available = account ? totalAvailableMicrocredits(account) : 0;
-    const reserved = account ? totalReservedMicrocredits(account) : 0;
+    const available = totalAvailableMicrocredits(account);
+    const reserved = totalReservedMicrocredits(account);
+    const generalSources = resolveGeneralCreditSources(account);
     const hasRestrictedCredits = Boolean(account && ((account.imageAvailableMicrocredits || 0) > 0 || (account.videoAvailableMicrocredits || 0) > 0));
+    const hasRestrictedReserved = Boolean(account && ((account.imageReservedMicrocredits || 0) > 0 || (account.videoReservedMicrocredits || 0) > 0));
+    const walletInitialLoading = walletLoading && !account && !walletError;
+    const walletInitialError = Boolean(walletError) && !account;
+    const walletStale = Boolean(walletError) && Boolean(account);
     const totalPages = Math.max(1, Math.ceil((historyWallet?.total || 0) / 20));
 
     const now = Date.now();
@@ -486,35 +491,82 @@ export function WorkspaceWalletModal({
 
                                 <div className="wc-rail-assets">
                                     {creditsEnabled ? (
-                                        <HeroAssetPass>
-                                            <div className="wc-pass-top">
-                                                <span className="wc-pass-tier" title={passTierLabel}>
-                                                    <span className={cn("wc-live-dot", !activePeriod && "is-idle")} aria-hidden="true" />
-                                                    <span>{passTierLabel}</span>
-                                                </span>
-                                                <Crown aria-hidden="true" />
-                                            </div>
-                                            <div className="wc-pass-balance">
-                                                <div className="wc-pass-label">{t("shell.account.availableCredits")}</div>
-                                                <div className="wc-pass-value">
-                                                    <AnimatedCreditNumber value={wallet ? available : null} />
+                                        <>
+                                            <HeroAssetPass>
+                                                <div className="wc-pass-top">
+                                                    <span className="wc-pass-tier" title={passTierLabel}>
+                                                        <span className={cn("wc-live-dot", !activePeriod && "is-idle")} aria-hidden="true" />
+                                                        <span>{passTierLabel}</span>
+                                                    </span>
+                                                    <Crown aria-hidden="true" />
                                                 </div>
+                                                <div className="wc-pass-balance">
+                                                    <div className="wc-pass-label">{t("shell.account.availableCredits")}</div>
+                                                    <div className="wc-pass-value" data-testid="wallet-balance-value">
+                                                        {walletInitialLoading ? t("nav.sidebar.loading") : <AnimatedCreditNumber value={account ? available : null} />}
+                                                    </div>
+                                                </div>
+                                                <div className="wc-pass-foot">
+                                                    {totalMembershipDays > 0 ? <span>{t("account.wallet.daysRemaining", { days: totalMembershipDays })}</span> : null}
+                                                    {account && <span data-testid={hasRestrictedReserved ? undefined : "wallet-balance-reserved"}>{t("account.wallet.reserved", { amount: formatCredits(reserved, 6) })}</span>}
+                                                </div>
+                                            </HeroAssetPass>
+                                            <div className="grid gap-1 text-xs text-foreground/70">
+                                                {account ? (
+                                                    <>
+                                                        {hasRestrictedReserved && (
+                                                            <small data-testid="wallet-balance-reserved">
+                                                                {t("account.wallet.reserved", { amount: formatCredits(reserved, 6) })}
+                                                                {hasRestrictedReserved
+                                                                    ? `（${[
+                                                                          `通用 ${formatCredits(account.reservedMicrocredits, 6)}`,
+                                                                          (account.imageReservedMicrocredits || 0) > 0 ? `仅图片 ${formatCredits(account.imageReservedMicrocredits || 0, 6)}` : null,
+                                                                          (account.videoReservedMicrocredits || 0) > 0 ? `仅视频 ${formatCredits(account.videoReservedMicrocredits || 0, 6)}` : null,
+                                                                      ]
+                                                                          .filter(Boolean)
+                                                                          .join(" · ")}）`
+                                                                    : null}
+                                                            </small>
+                                                        )}
+                                                        {hasRestrictedCredits ? (
+                                                            <small data-testid="wallet-balance-pools">
+                                                                {[
+                                                                    `通用 ${formatCredits(account.availableMicrocredits, 6)}`,
+                                                                    (account.imageAvailableMicrocredits || 0) > 0 ? `仅图片 ${formatCredits(account.imageAvailableMicrocredits || 0, 6)}` : null,
+                                                                    (account.videoAvailableMicrocredits || 0) > 0 ? `仅视频 ${formatCredits(account.videoAvailableMicrocredits || 0, 6)}` : null,
+                                                                ]
+                                                                    .filter(Boolean)
+                                                                    .join(" · ")}
+                                                            </small>
+                                                        ) : null}
+                                                        <small data-testid="wallet-credit-source-breakdown">
+                                                            {generalSources.status === "ready"
+                                                                ? `通用来源拆分（已含于通用，勿重复计入总可用）：${[
+                                                                      `赠送 ${formatCredits(generalSources.giftAvailableMicrocredits, 6)}${generalSources.giftReservedMicrocredits > 0 ? ` (冻结 ${formatCredits(generalSources.giftReservedMicrocredits, 6)})` : ""}`,
+                                                                      `充值 ${formatCredits(generalSources.topupAvailableMicrocredits, 6)}${generalSources.topupReservedMicrocredits > 0 ? ` (冻结 ${formatCredits(generalSources.topupReservedMicrocredits, 6)})` : ""}`,
+                                                                      `历史未拆分 ${formatCredits(generalSources.legacyAvailableMicrocredits, 6)}${generalSources.legacyReservedMicrocredits > 0 ? ` (冻结 ${formatCredits(generalSources.legacyReservedMicrocredits, 6)})` : ""}`,
+                                                                  ].join(" · ")}${hasRestrictedReserved ? "；仅拆通用冻结，不含专用冻结" : ""}`
+                                                                : generalSources.reason === "mismatch"
+                                                                  ? "通用来源分布暂不可用（余额与分桶不一致）"
+                                                                  : "通用来源分布暂不可用"}
+                                                        </small>
+                                                        {walletStale ? (
+                                                            <small data-testid="wallet-balance-stale" role="status">
+                                                                {t("account.wallet.loadFailed")}，当前展示为上次结果：{walletError}
+                                                            </small>
+                                                        ) : null}
+                                                    </>
+                                                ) : walletInitialError ? (
+                                                    <small data-testid="wallet-balance-error" role="alert">
+                                                        {t("account.wallet.loadFailed")}：{walletError}
+                                                    </small>
+                                                ) : walletInitialLoading ? (
+                                                    <small data-testid="wallet-balance-loading">{t("account.layout.state.loading")}</small>
+                                                ) : (
+                                                    <small>{t("account.wallet.reserved", { amount: "--" })}</small>
+                                                )}
                                             </div>
-                                            <div className="wc-pass-foot">
-                                                <span>
-                                                    {hasRestrictedCredits && account
-                                                        ? [
-                                                              t("account.wallet.generalCredits", { amount: formatCredits(account.availableMicrocredits, 2) }),
-                                                              (account.imageAvailableMicrocredits || 0) > 0 ? t("account.wallet.imageCredits", { amount: formatCredits(account.imageAvailableMicrocredits || 0, 2) }) : null,
-                                                              (account.videoAvailableMicrocredits || 0) > 0 ? t("account.wallet.videoCredits", { amount: formatCredits(account.videoAvailableMicrocredits || 0, 2) }) : null,
-                                                          ]
-                                                              .filter(Boolean)
-                                                              .join(" · ")
-                                                        : t("account.wallet.reserved", { amount: wallet ? formatCredits(reserved, 6) : "--" })}
-                                                </span>
-                                                {totalMembershipDays > 0 ? <span>{t("account.wallet.daysRemaining", { days: totalMembershipDays })}</span> : null}
-                                            </div>
-                                        </HeroAssetPass>
+                                        </>
                                     ) : null}
 
                                     <button type="button" className="wc-storage-btn" aria-label={t("account.wallet.viewStorage")} onClick={() => focusProducts("storage")}>

@@ -34,7 +34,14 @@ func recordGrant(tx *gorm.DB, user, ref, source, label, capability string, amoun
 		}
 		available = min(amount, max(0, account.AvailableMicrocredits))
 	}
-	return tx.Create(&model.CreditGrant{ID: newRepositoryID(), UserID: user, ReferenceKey: ref, Source: source, Label: label, Capability: capability, AmountMicrocredits: amount, AvailableMicrocredits: available, StartsAt: start.UTC(), ExpiresAt: expires.UTC(), OriginalExpiresAt: expires.UTC()}).Error
+	bucket := sourceLegacy
+	switch source {
+	case "signup", "checkin", "referral", "membership":
+		bucket = sourceGift
+	case "credits":
+		bucket = sourceTopup
+	}
+	return tx.Create(&model.CreditGrant{ID: newRepositoryID(), UserID: user, ReferenceKey: ref, Source: source, SourceBucket: uint8(bucket), Label: label, Capability: capability, AmountMicrocredits: amount, AvailableMicrocredits: available, StartsAt: start.UTC(), ExpiresAt: expires.UTC(), OriginalExpiresAt: expires.UTC()}).Error
 }
 
 func grantFromRule(tx *gorm.DB, user, ref, source, label, capability string, amount int64, rule string, now time.Time) error {
@@ -56,7 +63,7 @@ func expireGrants(tx *gorm.DB, account *model.CreditAccount, now time.Time) erro
 	for _, g := range grants {
 		n := g.AvailableMicrocredits
 		var delta poolAllocation
-		delta.add(grantPool(g), -n)
+		delta.addPart(grantPool(g), creditSource(g.SourceBucket), -n)
 		after, err := applyAccountPoolDeltas(tx, model.BillingOrder{UserID: g.UserID, BillingAccountID: account.ID}, delta, poolAllocation{}, false, false)
 		if err != nil {
 			return err
@@ -66,7 +73,7 @@ func expireGrants(tx *gorm.DB, account *model.CreditAccount, now time.Time) erro
 			return err
 		}
 		ref := "expired:" + g.ID + ":" + newRepositoryID()
-		if err := tx.Create(&model.CreditLedgerEntry{ID: newRepositoryID(), ReferenceKey: &ref, UserID: g.UserID, Type: model.CreditLedgerExpired, AmountMicrocredits: -n, AvailableDeltaMicrocredits: delta.General, AvailableAfterMicrocredits: after.AvailableMicrocredits, ReservedAfterMicrocredits: after.ReservedMicrocredits, Note: g.Label + " · 到期清零", Scene: "credit_expiry"}).Error; err != nil {
+		if err := tx.Create(&model.CreditLedgerEntry{ID: newRepositoryID(), ReferenceKey: &ref, UserID: g.UserID, Type: model.CreditLedgerExpired, AmountMicrocredits: -n, AvailableDeltaMicrocredits: delta.General.total(), AvailableAfterMicrocredits: after.AvailableMicrocredits, ReservedAfterMicrocredits: after.ReservedMicrocredits, Note: g.Label + " · 到期清零", Scene: "credit_expiry"}).Error; err != nil {
 			return err
 		}
 	}

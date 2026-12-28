@@ -1,7 +1,7 @@
 import { http } from "@/services/api/request";
 import type { ModelTag } from "@/lib/model-tags";
 import type { ImageResolutionOption } from "@/lib/image-resolution-tiers";
-import type { TokenPriceRule } from "@/services/api/wallet";
+import { TokenPriceRule } from "@/services/api/admin-pricing";
 
 export type InputConstraint = { min: number; max: number };
 export type OptionConstraint = { values?: unknown[]; min?: number; max?: number; step?: number };
@@ -32,8 +32,8 @@ export type ModelRequestIntent = {
 };
 
 export type PublicLogicalModel = {
-    imagePricing?: import("./wallet").ImagePricing | null;
-    imageTokenPricing?: import("./wallet").ImageTokenPricing | null;
+    imagePricing?: import("./admin-pricing").ImagePricing | null;
+    imageTokenPricing?: import("./admin-pricing").ImageTokenPricing | null;
     id: string;
     code: string;
     name: string;
@@ -57,12 +57,12 @@ export type PublicLogicalModel = {
 };
 
 export type PublicLogicalModelPriceTier = {
-    imagePricing?: import("./wallet").ImagePricing | null;
-    imageTokenPricing?: import("./wallet").ImageTokenPricing | null;
+    imagePricing?: import("./admin-pricing").ImagePricing | null;
+    imageTokenPricing?: import("./admin-pricing").ImageTokenPricing | null;
     selector: Record<string, string>;
     resolution: string;
     videoSeconds: number;
-    billingMode: import("./wallet").ChannelModel["billingMode"];
+    billingMode: import("./admin-channels").ChannelModel["billingMode"];
     unitPriceMicrocredits: number;
     inputTokenPriceMicrocredits: number;
     outputTokenPriceMicrocredits: number;
@@ -127,7 +127,7 @@ export type LogicalModelMutation = {
     outputPriceMicrocredits: number;
     cachedPriceMicrocredits: number;
     cacheWritePriceMicrocredits?: number;
-    imageTokenPricing?: import("./wallet").ImageTokenPricing | null;
+    imageTokenPricing?: import("./admin-pricing").ImageTokenPricing | null;
     legacyModelIds?: string[];
     capabilitySpec: CapabilitySpec;
     defaultOptions: Record<string, unknown>;
@@ -221,11 +221,17 @@ export type PublicChannelModel = {
     referenceVideoBilling?: boolean;
 };
 
+export type PublicChannelModelAvailabilityRun = {
+    success: boolean;
+    seq: number;
+};
+
 export type PublicChannelModelAvailability = {
     rate24h: number | null;
     sampleCount24h: number;
     trend7d: PublicChannelModelAvailabilityDay[];
     recentResults?: boolean[];
+    recentRuns?: PublicChannelModelAvailabilityRun[];
     dataState: "ready" | "insufficient" | "no_data";
     computedAt: string;
     dataThrough?: string;
@@ -239,8 +245,8 @@ export type PublicChannelModelAvailabilityDay = {
 };
 
 export type PublicChannelModelPriceTier = {
-    imagePricing?: import("./wallet").ImagePricing | null;
-    imageTokenPricing?: import("./wallet").ImageTokenPricing | null;
+    imagePricing?: import("./admin-pricing").ImagePricing | null;
+    imageTokenPricing?: import("./admin-pricing").ImageTokenPricing | null;
     id: string;
     selector?: Record<string, string>;
     resolution: string;

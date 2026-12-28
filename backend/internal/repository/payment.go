@@ -479,10 +479,13 @@ func creditLedgerTopupEntry(tx *gorm.DB, entry *model.CreditLedgerEntry, now tim
 	if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&account).Error; err != nil {
 		return err
 	}
+	// 会员赠送与实付充值都通过支付订单入账，但前者是可确认的赠送来源，后者才是充值来源。
+	sourceColumn := generalAvailableColumn(creditSourceForLedgerType(entry.Type))
 	accountUpdate := tx.Model(&model.CreditAccount{}).
 		Where("user_id = ? AND available_microcredits <= ?", entry.UserID, maxPaymentCreditBalance-entry.AmountMicrocredits).
 		Updates(map[string]any{
 			"available_microcredits": gorm.Expr("available_microcredits + ?", entry.AmountMicrocredits),
+			sourceColumn:             gorm.Expr(sourceColumn+" + ?", entry.AmountMicrocredits),
 			"version":                gorm.Expr("version + 1"), "updated_at": now,
 		})
 	if accountUpdate.Error != nil {
@@ -549,7 +552,7 @@ func (r *Repository) ClaimExpiredPaymentOrders(limit int) ([]model.PaymentOrder,
 	if err := r.db.Where(
 		"(status IN ? AND expires_at <= ?) OR (status = ? AND updated_at <= ?)",
 		claimable, now, model.PaymentOrderClosing, now.Add(-2*time.Minute),
-	).Order("expires_at asc").Limit(limit).Find(&candidates).Error; err != nil {
+	).Order("updated_at asc, expires_at asc, id asc").Limit(limit).Find(&candidates).Error; err != nil {
 		return nil, err
 	}
 	claimed := make([]model.PaymentOrder, 0, len(candidates))
@@ -578,7 +581,8 @@ func (r *Repository) PaymentOrdersNeedingQuery(cutoff time.Time, limit int) ([]m
 	err := r.db.Where("status IN ? AND (last_queried_at IS NULL OR last_queried_at < ?)", []model.PaymentOrderStatus{
 		model.PaymentOrderCreated, model.PaymentOrderPending, model.PaymentOrderCreateFailed,
 	}, cutoff).
-		Order("created_at asc").Limit(limit).Find(&items).Error
+		Order("CASE WHEN last_queried_at IS NULL THEN 0 ELSE 1 END asc, last_queried_at asc, created_at asc, id asc").
+		Limit(limit).Find(&items).Error
 	return items, err
 }
 

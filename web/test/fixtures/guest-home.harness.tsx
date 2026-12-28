@@ -104,8 +104,8 @@ test.each(["modal", "page"] as const)("站点开关、默认分组快捷工具�
         return { config: request, status: 200, statusText: "OK", headers: {}, data: { code: 0, data: responses[request.url!] } };
     };
     const links = (selector: string) => Array.from(host.querySelectorAll(selector), (link) => link.getAttribute("href"));
-    const waitForShortcuts = async () => {
-        for (let i = 0; i < 50 && !host.querySelector(".vp-shortcut-pill"); i++) {
+    const waitForShortcuts = async (count: number) => {
+        for (let i = 0; i < 100 && host.querySelectorAll(".vp-shortcut-pill").length < count; i++) {
             await act(async () => {
                 await Bun.sleep(10);
             });
@@ -155,8 +155,8 @@ test.each(["modal", "page"] as const)("站点开关、默认分组快捷工具�
                 </QueryClientProvider>,
             ),
         );
-        await waitForShortcuts();
-        expect(links(".app-workspace-nav-link")).toEqual(["/", "/toolbox/image", "/toolbox/video", "/director", "/canvas", "/assets", "/skills", "https://example.com"]);
+        await waitForShortcuts(3);
+        expect(links(".app-workspace-nav-link")).toEqual(["/", "/toolbox/image", "/toolbox/video", "/toolbox/media-parse", "/director", "/canvas", "/assets", "/skills", "https://example.com"]);
         expect(links(".creation-studio-card")).toEqual(["/canvas", "/toolbox/image", "/toolbox/video"]);
         expect(links(".vp-shortcut-pill")).toEqual(["/toolbox/media-parse", "/toolbox/video-subtitle-erase", "/toolbox/video-quality-enhance"]);
         expect(host.querySelector(".app-workspace-topbar-wallet")).toBeNull();
@@ -199,7 +199,7 @@ test.each(["modal", "page"] as const)("站点开关、默认分组快捷工具�
                 </QueryClientProvider>,
             );
         });
-        await waitForShortcuts();
+        await waitForShortcuts(2);
         expect(links(".vp-shortcut-pill")).toEqual(["/toolbox/media-parse", "/toolbox/video-watermark-remove"]);
         await act(async () => useUserStore.getState().clearSession());
         expect(links(".vp-shortcut-pill")).toEqual(["/toolbox/media-parse"]);

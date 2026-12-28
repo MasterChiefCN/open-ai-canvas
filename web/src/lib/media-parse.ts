@@ -1,6 +1,6 @@
 import type { ParsePlatform, Subtitle } from "@/services/api/media-parse";
 
-export type PlatformCategory = "all" | "social" | "ai" | "video" | "audio" | "tools";
+export type PlatformCategory = "all" | ParsePlatform["category"];
 
 export const platformCategories: ReadonlyArray<{ id: PlatformCategory; label: string }> = [
     { id: "all", label: "全部平台" },
@@ -10,45 +10,6 @@ export const platformCategories: ReadonlyArray<{ id: PlatformCategory; label: st
     { id: "audio", label: "音乐 / 音频" },
     { id: "tools", label: "剪辑 / 电商" },
 ];
-
-const categoryMap: Record<string, Exclude<PlatformCategory, "all">> = {
-    jimeng: "ai",
-    xiaoyunque: "ai",
-    kling: "ai",
-    hailuo: "ai",
-    quark: "ai",
-    qwen: "ai",
-    yuanbao: "ai",
-    doubao: "ai",
-    xinghui: "ai",
-    bilibili: "video",
-    ixigua: "video",
-    toutiao: "video",
-    acfun: "video",
-    xinpianchang: "video",
-    haokan: "video",
-    pearvideo: "video",
-    huya: "video",
-    cctv: "video",
-    yangshipin: "video",
-    hongguo: "video",
-    hongguomanju: "video",
-    fanqie: "video",
-    qishui: "audio",
-    qqmusic: "audio",
-    netease: "audio",
-    kugou: "audio",
-    kg: "audio",
-    peiyinxiu: "audio",
-    jianying: "tools",
-    kwaiying: "tools",
-    xianyu: "tools",
-    pinduoduo: "tools",
-};
-
-export function platformCategory(id: string): Exclude<PlatformCategory, "all"> {
-    return categoryMap[id] ?? "social";
-}
 
 /** 将平台列表均衡拆分为双轨跑马灯，优先让热门平台均匀出现在两条轨道前部。 */
 export function splitPlatformTracks<T extends { featured?: boolean }>(platforms: T[]): [T[], T[]] {

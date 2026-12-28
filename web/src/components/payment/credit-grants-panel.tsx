@@ -9,7 +9,8 @@ import { formatCredits } from "@/constant/credits";
 import { beijingTime } from "@/lib/credit-expiry";
 import { cn } from "@/lib/utils";
 import type { MembershipPeriod } from "@/services/api/membership";
-import { changeCreditExpiry, listCreditGrants, redeemCapabilityLabel, type CreditGrant } from "@/services/api/wallet";
+import { redeemCapabilityLabel } from "@/services/api/admin-finance";
+import { changeCreditExpiry, listCreditGrants, type CreditGrant } from "@/services/api/wallet";
 
 export function CreditGrantsPanel({ adminUserId, ownerId, expiring72Microcredits = 0, membershipPeriods }: { adminUserId?: string; ownerId?: string; expiring72Microcredits?: number; membershipPeriods?: MembershipPeriod[] }) {
     const { t } = useTranslation();

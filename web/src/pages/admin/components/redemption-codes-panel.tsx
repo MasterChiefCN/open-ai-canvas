@@ -10,7 +10,17 @@ import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { listAdminTopupProducts } from "@/services/api/payments";
 import { ApiError } from "@/services/api/request";
 import { listAdminUserGroups } from "@/services/api/user-groups";
-import { createAdminRedeemBatch, disableAdminRedeemBatch, getAdminCreditPolicy, listAdminRedeemBatches, redeemCapabilityLabel, type AdminRedeemCode, type RedeemAllowedCapability, type RedeemBatch, type RedeemBatchKind } from "@/services/api/wallet";
+import {
+    createAdminRedeemBatch,
+    disableAdminRedeemBatch,
+    getAdminCreditPolicy,
+    listAdminRedeemBatches,
+    redeemCapabilityLabel,
+    type AdminRedeemCode,
+    type RedeemAllowedCapability,
+    type RedeemBatch,
+    type RedeemBatchKind,
+} from "@/services/api/admin-finance";
 import { AdminDataTable, AdminRowActions, AdminStatusBadge, AdminTableEmpty, type AdminStatusTone } from "./admin-ui";
 import { Select } from "@/components/ui/base/select";
 import { AdminFieldTag, AdminRecordCell, AdminRecordTime } from "../ui/record";

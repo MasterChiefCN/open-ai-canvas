@@ -32,6 +32,7 @@ const (
 	FeatureVideoWorkbench        = "videoWorkbench"
 	FeatureEcommerce             = "ecommerce"
 	FeatureEcommerceVideo        = "ecommerceVideo"
+	FeatureLocalBridge           = "localBridge"
 
 	HomeHallModeInspirations = "inspirations"
 	HomeHallModeDiscover     = "discover"
@@ -63,6 +64,7 @@ type FeatureAvailability struct {
 	VideoWorkbenchEnabled        bool   `json:"videoWorkbenchEnabled"`
 	EcommerceEnabled             bool   `json:"ecommerceEnabled"`
 	EcommerceVideoEnabled        bool   `json:"ecommerceVideoEnabled"`
+	LocalBridgeEnabled           bool   `json:"localBridgeEnabled"`
 	HomeHallMode                 string `json:"homeHallMode"`
 	HomeAccountChangelogVisible  bool   `json:"homeAccountChangelogVisible"`
 	TutorialEnabled              bool   `json:"tutorialEnabled"`
@@ -118,6 +120,7 @@ func DefaultFeatureAvailability() FeatureAvailability {
 		VideoWorkbenchEnabled:        false,
 		EcommerceEnabled:             false,
 		EcommerceVideoEnabled:        false,
+		LocalBridgeEnabled:           false,
 		HomeHallMode:                 HomeHallModeInspirations,
 		HomeAccountChangelogVisible:  true,
 	}
@@ -218,6 +221,8 @@ func (value FeatureAvailability) Enabled(feature string) (bool, error) {
 		return value.EcommerceEnabled, nil
 	case FeatureEcommerceVideo:
 		return value.EcommerceVideoEnabled, nil
+	case FeatureLocalBridge:
+		return value.LocalBridgeEnabled, nil
 	default:
 		return false, errors.New("未知功能开放配置")
 	}
@@ -262,6 +267,10 @@ func (s *Service) RequireFeature(feature string) error {
 		return kernel.Forbidden("电商创作暂未开放")
 	case FeatureEcommerceVideo:
 		return kernel.Forbidden("电商视频暂未开放")
+	case FeatureLocalBridge:
+		err := kernel.Forbidden("本地连接功能暂未开放")
+		err.Reason = "bridge_feature_disabled"
+		return err
 	default:
 		return kernel.Forbidden("该功能暂未开放")
 	}

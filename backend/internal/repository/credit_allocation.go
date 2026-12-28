@@ -1,10 +1,46 @@
 package repository
 
 import (
-	"gorm.io/gorm"
+	"math"
 	"time"
+
+	"gorm.io/gorm"
 	"yingce/backend/internal/model"
 )
+
+func (a *poolAllocation) addPart(p creditPool, source creditSource, amount int64) {
+	switch p {
+	case poolGeneral:
+		a.General.add(source, amount)
+	case poolImage:
+		a.Image += amount
+	case poolVideo:
+		a.Video += amount
+	}
+}
+
+// 未记录逐笔冻结明细的旧订单及团队订单，按原池顺序和来源拆分。
+func (a poolAllocation) parts(pools []creditPool) []model.BillingCreditAllocation {
+	var parts []model.BillingCreditAllocation
+	add := func(p creditPool, source creditSource, n int64) {
+		if n > 0 {
+			parts = append(parts, model.BillingCreditAllocation{Pool: uint8(p), SourceBucket: uint8(source), Reserved: n})
+		}
+	}
+	for _, p := range pools {
+		switch p {
+		case poolGeneral:
+			for _, source := range generalSourceOrder {
+				add(p, source, a.General.get(source))
+			}
+		case poolImage:
+			add(p, 0, a.Image)
+		case poolVideo:
+			add(p, 0, a.Video)
+		}
+	}
+	return parts
+}
 
 // The existing account still owns the total. Timed grants are a subset of it;
 // only the residual can be spent as an untracked historical balance.
@@ -24,16 +60,13 @@ func takeCredits(tx *gorm.DB, account *model.CreditAccount, order model.BillingO
 		Order("expires_at, CASE WHEN capability IN ('image','video') THEN 0 ELSE 1 END, CASE source WHEN 'credits' THEN 2 WHEN 'membership' THEN 1 ELSE 0 END, starts_at, id").Find(&grants).Error; err != nil {
 		return total, n, err
 	}
-	var room poolAllocation
-	for _, p := range pools {
-		room.set(p, max(0, accountAvailableByPool(*account, p)))
-	}
+	remaining := *account
 	var parts []model.BillingCreditAllocation
-	add := func(p creditPool, id string, x int64) {
+	add := func(p creditPool, source creditSource, id string, x int64) {
 		if x <= 0 {
 			return
 		}
-		part := model.BillingCreditAllocation{BillingOrderID: order.ID, Pool: uint8(p), GrantID: id}
+		part := model.BillingCreditAllocation{BillingOrderID: order.ID, Pool: uint8(p), GrantID: id, SourceBucket: uint8(source)}
 		if freeze {
 			part.Reserved = x
 		} else {
@@ -42,8 +75,7 @@ func takeCredits(tx *gorm.DB, account *model.CreditAccount, order model.BillingO
 		if order.ID != "" {
 			parts = append(parts, part)
 		}
-		total.add(p, x)
-		room.add(p, -x)
+		total.addPart(p, source, x)
 		n -= x
 	}
 	for _, g := range grants {
@@ -51,7 +83,26 @@ func takeCredits(tx *gorm.DB, account *model.CreditAccount, order model.BillingO
 			break
 		}
 		p := grantPool(g)
-		x := min(n, room.get(p), g.AvailableMicrocredits)
+		source := creditSource(g.SourceBucket)
+		x := min(n, g.AvailableMicrocredits)
+		switch p {
+		case poolGeneral:
+			reserved := generalReservedSplit(*account).get(source)
+			if reserved < 0 {
+				continue
+			}
+			x = min(x, remaining.AvailableMicrocredits, generalAvailableSplit(remaining).get(source), math.MaxInt64-reserved-total.General.get(source))
+		case poolImage, poolVideo:
+			allowed := false
+			for _, pool := range pools {
+				allowed = allowed || pool == p
+			}
+			if !allowed {
+				continue
+			}
+			_, left := allocateFromPools(remaining, []creditPool{p}, x)
+			x -= left
+		}
 		if x <= 0 {
 			continue
 		}
@@ -62,10 +113,21 @@ func takeCredits(tx *gorm.DB, account *model.CreditAccount, order model.BillingO
 		if err := tx.Model(&g).Updates(changes).Error; err != nil {
 			return total, n, err
 		}
-		add(p, g.ID, x)
+		add(p, source, g.ID, x)
+		remaining.AvailableMicrocredits = account.AvailableMicrocredits - total.General.total()
+		remaining.GiftAvailableMicrocredits = account.GiftAvailableMicrocredits - total.General.Gift
+		remaining.TopupAvailableMicrocredits = account.TopupAvailableMicrocredits - total.General.Topup
+		remaining.ImageAvailableMicrocredits = account.ImageAvailableMicrocredits - total.Image
+		remaining.VideoAvailableMicrocredits = account.VideoAvailableMicrocredits - total.Video
+		remaining.GiftReservedMicrocredits = account.GiftReservedMicrocredits + total.General.Gift
+		remaining.TopupReservedMicrocredits = account.TopupReservedMicrocredits + total.General.Topup
+		remaining.ReservedMicrocredits = account.ReservedMicrocredits + total.General.total()
+		remaining.ImageReservedMicrocredits = account.ImageReservedMicrocredits + total.Image
+		remaining.VideoReservedMicrocredits = account.VideoReservedMicrocredits + total.Video
 	}
-	for _, p := range pools {
-		add(p, "", min(n, room.get(p)))
+	residual, _ := allocateFromPools(remaining, pools, n)
+	for _, part := range residual.parts(pools) {
+		add(creditPool(part.Pool), creditSource(part.SourceBucket), "", part.Reserved)
 	}
 	if len(parts) > 0 {
 		if err := tx.CreateInBatches(&parts, 80).Error; err != nil {
@@ -87,23 +149,21 @@ func resolveCreditHolds(tx *gorm.DB, order model.BillingOrder, held poolAllocati
 	}
 	missing := held
 	for _, part := range parts {
-		missing.add(creditPool(part.Pool), -part.Reserved)
+		missing.addPart(creditPool(part.Pool), creditSource(part.SourceBucket), -part.Reserved)
 	}
 	// A reservation created before migration precedes any later adjustment.
-	for i := len(billingPoolOrder(order)) - 1; i >= 0; i-- {
-		p := billingPoolOrder(order)[i]
-		if x := missing.get(p); x > 0 {
-			parts = append([]model.BillingCreditAllocation{{Pool: uint8(p), Reserved: x}}, parts...)
-		}
+	if missing.Image < 0 || missing.Video < 0 || missing.General.Gift < 0 || missing.General.Topup < 0 || missing.General.Legacy < 0 {
+		return retained, used, ErrBillingStateConflict
 	}
+	parts = append(missing.parts(billingPoolOrder(order)), parts...)
 	for _, part := range parts {
 		p := creditPool(part.Pool)
 		stay := min(keep, part.Reserved)
 		paid := min(charge, part.Reserved-stay)
 		keep -= stay
 		charge -= paid
-		retained.add(p, stay)
-		used.add(p, paid)
+		retained.addPart(p, creditSource(part.SourceBucket), stay)
+		used.addPart(p, creditSource(part.SourceBucket), paid)
 		released := part.Reserved - stay - paid
 		if part.ID == 0 || stay == part.Reserved {
 			continue

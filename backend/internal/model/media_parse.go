@@ -2,7 +2,7 @@ package model
 
 import "time"
 
-// MediaParseLog contains no share text, result links or upstream response.
+// MediaParseLog 只记录用量和结算状态，不保存原始分享内容和响应。
 type MediaParseLog struct {
 	ID                  string    `gorm:"primaryKey;size:36" json:"id"`
 	UserID              string    `gorm:"size:36;uniqueIndex:idx_parse_request;index:idx_parse_user_time" json:"userId"`

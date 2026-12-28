@@ -1,4 +1,4 @@
-import type { ImageTokenPricing } from "@/services/api/wallet";
+import type { ImageTokenPricing } from "@/services/api/admin-pricing";
 
 export type ImageTokenPricingForm = {
     textInputPrice: number | null;

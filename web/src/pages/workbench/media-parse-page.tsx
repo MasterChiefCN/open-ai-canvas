@@ -6,7 +6,7 @@ import { WorkspacePage } from "@/components/layout/workspace-page";
 import { AppModal } from "@/components/ui/product/app-modal/app-modal";
 import { useWalletBalance } from "@/hooks/use-wallet-balance";
 import { openWorkspaceWallet } from "@/lib/workspace-wallet";
-import { identifyPlatform, matchPlatform, parseCredits, platformCategories, platformCategory, platformGuide, platformIcon, splitPlatformTracks, type PlatformCategory } from "@/lib/media-parse";
+import { identifyPlatform, matchPlatform, parseCredits, platformCategories, platformGuide, platformIcon, splitPlatformTracks, type PlatformCategory } from "@/lib/media-parse";
 import { ApiError } from "@/services/api/request";
 import { mediaParseQuery, submitMediaParse, type ParsedWork, type ParserConfig, type PublicPlatform } from "@/services/api/media-parse";
 import { useUserStore } from "@/stores/use-user-store";
@@ -55,7 +55,7 @@ function PlatformDirectoryModal({ open, platforms, selectedId, onClose, onSelect
         const counts = new Map<PlatformCategory, number>();
         counts.set("all", platforms.length);
         for (const p of platforms) {
-            const cat = platformCategory(p.id);
+            const cat = p.category;
             counts.set(cat, (counts.get(cat) ?? 0) + 1);
         }
         return platformCategories.filter((item) => item.id === "all" || (counts.get(item.id) ?? 0) > 0).map((item) => ({ ...item, count: counts.get(item.id) ?? 0 }));
@@ -63,7 +63,7 @@ function PlatformDirectoryModal({ open, platforms, selectedId, onClose, onSelect
 
     const filtered = useMemo(() => {
         return platforms.filter((p) => {
-            if (category !== "all" && platformCategory(p.id) !== category) return false;
+            if (category !== "all" && p.category !== category) return false;
             return !query.trim() || matchPlatform(p, query);
         });
     }, [platforms, category, query]);
@@ -387,8 +387,10 @@ function ParseForm({ config, refresh, userID }: { config: ParserConfig; refresh:
                 if (e instanceof ApiError && [409, 403].includes(e.status ?? 0)) refresh();
             }
         } finally {
-            active.current = null;
-            if (!controller.signal.aborted) setBusy(false);
+            if (active.current === controller) {
+                active.current = null;
+                setBusy(false);
+            }
             window.dispatchEvent(new CustomEvent("wallet:updated"));
         }
     }

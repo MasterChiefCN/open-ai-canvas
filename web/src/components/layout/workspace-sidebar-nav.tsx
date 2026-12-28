@@ -1,6 +1,7 @@
 import { Popover } from "antd";
+import { BookOpen, Clapperboard, ChevronRight, ChevronsUpDown, CircleUserRound, Clock3, ImagePlay, Link2, MonitorSmartphone, PanelLeftClose, PanelLeftOpen, Store, UsersRound, Video, Wallet, FileText } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
-import { BookOpen, Clapperboard, ChevronRight, ChevronsUpDown, CircleUserRound, Clock3, ImagePlay, PanelLeftClose, PanelLeftOpen, Store, UsersRound, Video, Wallet, FileText } from "lucide-react";
+import { mediaParseQuery } from "@/services/api/media-parse";
 import { LayoutGroup, motion, useReducedMotion } from "motion/react";
 import { useEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties } from "react";
 import { Link, useLocation, useSearchParams } from "react-router";
@@ -53,6 +54,7 @@ const COLLAPSED_TITLE_KEYS: Record<string, string> = {
     assets: "nav.collapsed.assets",
     skills: "nav.collapsed.skills",
     plugins: "nav.collapsed.plugins",
+    bridge: "本地",
     tasks: "nav.collapsed.tasks",
 };
 
@@ -61,7 +63,7 @@ function toolItem(slug: NavigationToolSlug, to: string, t: TFunction): Workspace
     return { id: slug, title: tool ? t(tool.labelKey) : slug, icon: tool?.icon, to };
 }
 
-function buildNav(features: FeatureAvailability, t: TFunction, showSkills: boolean, teamBase: string, tutorialUrl: string): WorkspaceNavItem[] {
+function buildNav(features: FeatureAvailability, t: TFunction, showSkills: boolean, teamBase: string, tutorialUrl: string, showParser: boolean): WorkspaceNavItem[] {
     const home = { ...toolItem("create", "/", t), id: "home", title: t("nav.sidebar.home") };
     const canvas = { ...toolItem("canvas", "/canvas", t), title: t("nav.sidebar.canvas") };
     const assets = { ...toolItem("assets", "/assets", t), title: t("nav.sidebar.assets") };
@@ -80,6 +82,7 @@ function buildNav(features: FeatureAvailability, t: TFunction, showSkills: boole
         home,
         ...(features.imageWorkbenchEnabled ? [{ id: "toolbox-image", title: t("nav.sidebar.toolboxImage"), icon: ImagePlay, to: "/toolbox/image" }] : []),
         ...(features.videoWorkbenchEnabled ? [{ id: "toolbox-video", title: t("nav.sidebar.toolboxVideo"), icon: Video, to: "/toolbox/video" }] : []),
+        ...(showParser ? [{ id: "toolbox-media-parse", title: t("nav.pageTitles.mediaParse"), icon: Link2, to: "/toolbox/media-parse" }] : []),
         { id: "director", title: t("nav.sidebar.director"), icon: Clapperboard, to: "/director" },
         canvas,
         assets,
@@ -88,6 +91,7 @@ function buildNav(features: FeatureAvailability, t: TFunction, showSkills: boole
         ...(features.shortDramaEnabled ? [{ ...toolItem("projects", "/projects", t), title: t("nav.sidebar.projects") }] : []),
         ...(features.ecommerceEnabled ? [{ id: "ecommerce", title: t("nav.sidebar.ecommerce"), icon: Store, to: "/ecommerce" }] : []),
         ...(features.pluginCenterEnabled ? [{ ...toolItem("plugins", "/plugins", t), title: t("nav.sidebar.plugins") }] : []),
+        ...(features.localBridgeEnabled ? [{ id: "bridge", title: "本地连接", collapsedTitle: "本地", icon: MonitorSmartphone, to: "/bridge" }] : []),
         ...(features.taskCenterEnabled ? [{ id: "tasks", title: t("nav.sidebar.history"), icon: Clock3, to: "/tasks" }] : []),
         ...(isTutorialUrl(tutorialUrl) ? [{ id: "tutorial", title: t("nav.sidebar.tutorial"), collapsedTitle: t("nav.sidebar.tutorial"), icon: BookOpen, externalUrl: tutorialUrl }] : []),
     ];
@@ -347,6 +351,8 @@ export function WorkspaceSidebarNav({ collapsed, onNavigate, onOpenSearch, onExp
     // 游客能看见入口，技能库路由和技能内容仍要求有效账号。
     const showSkills = !user || canUseSkills;
     const teamId = features.teamsEnabled ? teamIdFromPath(pathname) : undefined;
+    const { data: parser } = useQuery({ ...mediaParseQuery, enabled: !teamIdFromPath(pathname) });
+    const showParser = parser?.enabled === true;
     const base = teamId ? `/teams/${encodeURIComponent(teamId)}` : "";
     const { data: tutorial } = useQuery({
         queryKey: tutorialLinkQueryKey,
@@ -357,12 +363,12 @@ export function WorkspaceSidebarNav({ collapsed, onNavigate, onOpenSearch, onExp
     });
     const tutorialUrl = tutorial?.url ?? "";
     const items = useMemo(() => {
-        const entries = buildNav(features, t, showSkills, base, tutorialUrl);
+        const entries = buildNav(features, t, showSkills, base, tutorialUrl, showParser);
         if (pathname !== "/toolbox/video") return entries;
         const params = new URLSearchParams(searchParams);
         params.set("director", "1");
         return entries.map((item) => (item.id === "director" ? { ...item, to: `/toolbox/video?${params}` } : item));
-    }, [features, t, i18n.language, showSkills, base, tutorialUrl, pathname, searchParams]);
+    }, [features, t, i18n.language, showSkills, base, tutorialUrl, showParser, pathname, searchParams]);
     const section = pathname.slice(base.length).split("/")[1];
     const activeId =
         pathname === "/toolbox/video" && searchParams.get("director") === "1"

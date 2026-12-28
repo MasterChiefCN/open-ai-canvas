@@ -73,7 +73,7 @@ func (s *Service) mediaParseSettings() (mediaParseStored, error) {
 			return mediaParseStored{}, err
 		}
 	}
-	// Unknown platforms from future catalog updates stay hidden until reviewed.
+	// 已配置的站点升级后不自动开放新平台。
 	for i, p := range mediaparse.Catalog {
 		if slices.ContainsFunc(cfg.Rules, func(r ParsePlatformRule) bool { return r.ID == p.ID }) {
 			continue
@@ -229,7 +229,7 @@ func mediaParseClient(seconds int) *http.Client {
 	return &client
 }
 
-// The health route never needs credentials and cannot spend upstream credits.
+// TestMediaParse 只访问健康检查接口，不携带密钥或触发作品解析。
 func (s *Service) TestMediaParse(ctx context.Context, actor *model.User, endpoint string) error {
 	if err := s.RequireAdmin(actor); err != nil {
 		return err

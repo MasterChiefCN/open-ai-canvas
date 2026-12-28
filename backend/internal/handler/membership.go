@@ -1,8 +1,6 @@
 package handler
 
 import (
-	"net/http"
-
 	"github.com/gin-gonic/gin"
 	"yingce/backend/internal/service"
 )
@@ -31,7 +29,7 @@ func registerMembershipRoutes(api, admin *gin.RouterGroup, svc *service.Service)
 			Enabled *bool `json:"enabled" binding:"required"`
 		}
 		if err := c.ShouldBindJSON(&in); err != nil {
-			fail(c, http.StatusBadRequest, err)
+			failBind(c, err)
 			return
 		}
 		if err := svc.SetMembershipSales(user, *in.Enabled); err != nil {

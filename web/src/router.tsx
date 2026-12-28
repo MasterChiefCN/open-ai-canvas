@@ -1,6 +1,6 @@
 import { lazy, Suspense, type ReactNode } from "react";
 import { createBrowserRouter, Navigate, Outlet, redirectDocument, useLocation, type RouteObject } from "react-router";
-import { lazyAdminPage } from "@/pages/admin/admin-page-loader";
+import { lazyAdminPage, registerAdminRoutePreloaders } from "@/pages/admin/admin-page-loader";
 
 import { AuthDialogHost } from "@/components/auth/auth-dialog-host";
 import { RequireAuth } from "@/components/auth/require-auth";
@@ -48,7 +48,6 @@ const AdminPaymentsPage = lazyAdminPage(() => import("@/pages/admin/payments/pay
 const LogsPage = lazyAdminPage(() => import("@/pages/admin/logs/logs-page"));
 const LoginLogsPage = lazyAdminPage(() => import("@/pages/admin/login-logs/login-logs-page"));
 const EmailLogsPage = lazyAdminPage(() => import("@/pages/admin/email-logs/email-logs-page"));
-const RedemptionCodesPage = lazyAdminPage(() => import("@/pages/admin/redemption-codes/redemption-codes-page"));
 const RuntimePolicySettingsPage = lazyAdminPage(() => import("@/pages/admin/settings/runtime-policy-settings-page"));
 const AppearanceSettingsPage = lazyAdminPage(() => import("@/pages/admin/settings/appearance-settings-page"));
 const DrawingEngineSettingsPage = lazyAdminPage(() => import("@/pages/admin/settings/drawing-engine-settings-page"));
@@ -76,7 +75,7 @@ const ArkPortraitResultPage = preloadableLazy(() => import("@/pages/ark-portrait
 const CreatePage = workspaceRoutePages.create;
 const EcommercePage = workspaceRoutePages.ecommerce;
 const ImageWorkbenchPage = workspaceRoutePages.imageWorkbench;
-const MediaParsePage = lazy(() => import("@/pages/workbench/media-parse-page"));
+const MediaParsePage = workspaceRoutePages.mediaParse;
 const VideoWorkbenchPage = workspaceRoutePages.videoWorkbench;
 const VideoProcessingPage = workspaceRoutePages.videoProcessing;
 const DirectorPage = workspaceRoutePages.director;
@@ -90,6 +89,8 @@ const SkillsPage = workspaceRoutePages.skills;
 const SkillWorkbenchPage = workspaceRoutePages.skillWorkbench;
 const PluginsPage = workspaceRoutePages.plugins;
 const EagleLibraryPage = workspaceRoutePages.eagleLibrary;
+const BridgePage = workspaceRoutePages.bridge;
+const BridgePairPage = workspaceRoutePages.bridgePair;
 const TasksPage = workspaceRoutePages.tasks;
 const ProjectsPage = workspaceRoutePages.projects;
 const ProjectDetailPage = workspaceRoutePages.projectDetail;
@@ -97,6 +98,56 @@ const ProjectCreatePage = workspaceRoutePages.projectCreate;
 const SettingsPage = workspaceRoutePages.settings;
 const ReferralPage = workspaceRoutePages.referral;
 const AdminReferralPage = lazyAdminPage(() => import("@/pages/admin/referral/referral-admin-page"));
+
+registerAdminRoutePreloaders({
+    "/admin": AnalyticsPage,
+    "/admin/traffic": TrafficPage,
+    "/admin/settings/system-performance": SystemPerformancePage,
+    "/admin/logs": LogsPage,
+    "/admin/login-logs": LoginLogsPage,
+    "/admin/email-logs": EmailLogsPage,
+    "/admin/users": UsersPage,
+    "/admin/user-groups": UserGroupsPage,
+    "/admin/payments": AdminPaymentsPage,
+    "/admin/redemption-codes": AdminPaymentsPage,
+    "/admin/credit-operations": CreditOperationsPage,
+    "/admin/referral": AdminReferralPage,
+    "/admin/channels": ChannelsPage,
+    "/admin/request-protocols": RequestProtocolsPage,
+    "/admin/models": LogicalModelsPage,
+    "/admin/skills": AdminSkillsPage,
+    "/admin/skill-curation": SkillCurationPage,
+    "/admin/agent-lessons": AgentLessonsPage,
+    "/admin/plugins": AdminPluginsPage,
+    "/admin/mcp": AdminMCPPage,
+    "/admin/ecommerce/agent": EcommerceAgentConfigPage,
+    "/admin/ecommerce/library": EcommerceManagementPage,
+    "/admin/ecommerce/library/skills": EcommerceManagementPage,
+    "/admin/ecommerce/library/categories": EcommerceManagementPage,
+    "/admin/workbench-tools": WorkbenchToolsPage,
+    "/admin/prompt-templates": StoryboardPromptsPage,
+    "/admin/official-assets": AdminOfficialAssetsPage,
+    "/admin/official-asset-recommendations": AdminOfficialAssetRecommendationsPage,
+    "/admin/discover-canvases": AdminDiscoverCanvasesPage,
+    "/admin/pose-library": PoseLibraryAdminPage,
+    "/admin/announcements": AnnouncementsPage,
+    "/admin/banner-announcements": BannerAnnouncementsPage,
+    "/admin/feedbacks": AdminFeedbacksPage,
+    "/admin/settings/appearance": AppearanceSettingsPage,
+    "/admin/settings/features": FeatureAvailabilityPage,
+    "/admin/settings/access": AccessSettingsPage,
+    "/admin/settings/sms": SMSSettingsPage,
+    "/admin/settings/email": EmailSettingsPage,
+    "/admin/settings/drawing-engine": DrawingEngineSettingsPage,
+    "/admin/settings/storage": StorageSettingsPage,
+    "/admin/resources": StorageResourcesPage,
+    "/admin/settings/ark-private-assets": ArkPrivateAssetsSettingsPage,
+    "/admin/settings/database-backup": DatabaseBackupSettingsPage,
+    "/admin/settings/runtime-policy": RuntimePolicySettingsPage,
+    "/admin/settings/response-interception": ResponseInterceptionSettingsPage,
+    "/admin/settings/third-party": ThirdPartySettingsPage,
+    "/admin/settings/system-update": SystemUpdatePage,
+});
 const UserLayout = preloadableLazy(() => import("@/layouts/user-layout"));
 const TeamsPage = preloadableLazy(() => import("@/pages/teams"));
 const TeamWorkspacePage = preloadableLazy<object>(() => import("@/pages/teams").then((module) => ({ default: module.TeamWorkspacePage })));
@@ -281,6 +332,22 @@ const routes: RouteObject[] = [
                 ),
             },
             {
+                path: "/bridge",
+                element: (
+                    <RequireAuth>
+                        <RequireFeature feature="localBridgeEnabled">{deferred(<BridgePage />)}</RequireFeature>
+                    </RequireAuth>
+                ),
+            },
+            {
+                path: "/bridge/pair",
+                element: (
+                    <RequireAuth>
+                        <RequireFeature feature="localBridgeEnabled">{deferred(<BridgePairPage />)}</RequireFeature>
+                    </RequireAuth>
+                ),
+            },
+            {
                 path: "/wallet",
                 element: <RequireAuth>{null}</RequireAuth>,
             },
@@ -372,7 +439,7 @@ const routes: RouteObject[] = [
                     { path: "agent-lessons", element: <AgentLessonsPage /> },
                     { path: "resources", element: <StorageResourcesPage /> },
                     { path: "credit-operations", element: <CreditOperationsPage /> },
-                    { path: "redemption-codes", element: <RedemptionCodesPage /> },
+                    { path: "redemption-codes", element: <AdminPaymentsPage /> },
                     { path: "referral", element: <AdminReferralPage /> },
                     { path: "logs", element: <LogsPage /> },
                     { path: "settings", element: <Navigate to="runtime-policy" replace /> },

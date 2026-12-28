@@ -1,4 +1,4 @@
-// Package mediaparse normalizes media-parser's public protocol. No media bytes are proxied.
+// Package mediaparse 负责工作台分享链接识别和外部解析 API 的结果转换，不代理媒体文件。
 package mediaparse
 
 import (
@@ -16,6 +16,7 @@ import (
 type Platform struct {
 	ID        string   `json:"id"`
 	Name      string   `json:"name"`
+	Category  string   `json:"category"`
 	Domains   []string `json:"domains"`
 	Kinds     []string `json:"kinds"`
 	Watermark bool     `json:"watermark,omitempty"`
@@ -33,7 +34,7 @@ func init() {
 
 var shareLink = regexp.MustCompile(`(?i)https?://[^\s<>"'，。！？、【】「」]+`)
 
-// Extract only the public share URL. Never forward the rest of the clipboard.
+// Extract 只接受一个匹配目录中完整域名的链接。分享文案不发给解析服务。
 func Extract(text string) (Platform, string, error) {
 	if utf8.RuneCountInString(text) > 2048 {
 		return Platform{}, "", errors.New("分享内容不能超过 2048 个字符")

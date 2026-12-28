@@ -1,6 +1,7 @@
 import type { ModelCapabilityChoice } from "@/components/model-protocol-picker";
 import { isMediaKitVideoTool, type ImageCapabilityConfig, type ModelCapabilityConfig } from "@/lib/model-capabilities";
-import type { ChannelModel, ChannelModelPriceTier, TokenPriceRule } from "@/services/api/wallet";
+import { ChannelModel } from "@/services/api/admin-channels";
+import { ChannelModelPriceTier, TokenPriceRule } from "@/services/api/admin-pricing";
 import { imagePricingToForm, imagePricingPayload, validImagePricingForm, type ImagePricingForm } from "@/lib/image-usage-pricing";
 import { imageTokenPricingToForm, imageTokenPricingPayload, validImageTokenPricingForm, type ImageTokenPricingForm } from "@/lib/image-token-pricing";
 

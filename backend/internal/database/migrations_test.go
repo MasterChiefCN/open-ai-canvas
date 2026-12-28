@@ -47,7 +47,7 @@ func TestWorkbenchHistoryMigrationPreservesExistingTasks(t *testing.T) {
 		}
 	}
 	for range 2 {
-		if err := migrateWorkbenchHistoryDeletion(db); err != nil {
+		if err := addColumnsMigration(&model.Task{}, "WorkbenchHistoryDeletedAt")(db); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -119,8 +119,8 @@ func TestMigrateSchemaUpgradesSimpleWorkbenchHistoryV122(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	var moved schemaMigration
-	if err := db.First(&moved, "version = ?", 127).Error; err != nil {
+	var moved yingceSchemaMigration
+	if err := db.First(&moved, "version = ?", 12).Error; err != nil {
 		t.Fatal(err)
 	}
 	if moved.Name != legacy.Name || moved.Checksum != legacy.Checksum || !moved.AppliedAt.Equal(stamp) {
@@ -129,6 +129,55 @@ func TestMigrateSchemaUpgradesSimpleWorkbenchHistoryV122(t *testing.T) {
 	status, err := ReadSchemaStatus(db)
 	if err != nil || !status.Ready || !db.Migrator().HasTable(&model.ResourceObject{}) || !db.Migrator().HasColumn(&model.Task{}, "WorkbenchHistoryDeletedAt") {
 		t.Fatalf("upgraded schema status: %+v, error: %v", status, err)
+	}
+}
+
+func TestMigrateSchemaReconcilesSimpleAndUpstreamLedgers(t *testing.T) {
+	for _, source := range []string{"simple", "upstream"} {
+		t.Run(source, func(t *testing.T) {
+			db, err := Open(Config{Driver: "sqlite", DSN: ":memory:"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := MigrateSchema(db); err != nil {
+				t.Fatal(err)
+			}
+			stamp := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
+			var statements []string
+			if source == "simple" {
+				statements = []string{
+					"DELETE FROM schema_migrations WHERE version >= 127",
+					"INSERT INTO schema_migrations (version, name, checksum, applied_at) SELECT version+115, name, checksum, applied_at FROM yingce_schema_migrations WHERE version IN (12,13)",
+					"DELETE FROM yingce_schema_migrations WHERE version > 10",
+				}
+			} else {
+				statements = []string{
+					"DELETE FROM yingce_schema_migrations WHERE version > 5 AND version NOT IN (10,11)",
+					"UPDATE yingce_schema_migrations SET version = version-4 WHERE version IN (10,11)",
+				}
+			}
+			if err := db.Exec("UPDATE yingce_schema_migrations SET applied_at = ?", stamp).Error; err != nil {
+				t.Fatal(err)
+			}
+			for _, statement := range statements {
+				if err := db.Exec(statement).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+			for range 2 {
+				if err := MigrateSchema(db); err != nil {
+					t.Fatal(err)
+				}
+			}
+			first := 10
+			if source == "simple" {
+				first = 12
+			}
+			var kept int64
+			if err := db.Model(&yingceSchemaMigration{}).Where("version IN ? AND applied_at = ?", []int{first, first + 1}, stamp).Count(&kept).Error; err != nil || kept != 2 {
+				t.Fatalf("preserved migration timestamps: %d, err=%v", kept, err)
+			}
+		})
 	}
 }
 

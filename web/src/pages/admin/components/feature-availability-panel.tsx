@@ -30,8 +30,9 @@ import { Link } from "react-router";
 
 import { cn } from "@/lib/utils";
 import { isTutorialUrl } from "@/lib/tutorial-url";
-import { getAdminFeatureAvailability, tutorialLinkQueryKey, updateAdminFeatureAvailability } from "@/services/api/auth";
+import { tutorialLinkQueryKey } from "@/services/api/auth";
 import { adminPlatformSupportQueryKey } from "@/services/api/platform-support";
+import { getAdminFeatureAvailability, updateAdminFeatureAvailability } from "@/services/api/admin-settings";
 import { useUserStore, type FeatureAvailability, type HomeHallMode } from "@/stores/use-user-store";
 import { AdminStatusBadge } from "./admin-ui";
 import { InspirationFeedRow } from "./inspiration-feed-row";
@@ -52,7 +53,8 @@ type FeatureKey =
     | "imageWorkbenchEnabled"
     | "videoWorkbenchEnabled"
     | "ecommerceEnabled"
-    | "ecommerceVideoEnabled";
+    | "ecommerceVideoEnabled"
+    | "localBridgeEnabled";
 
 type TutorialSettings = Pick<FeatureAvailability, "tutorialEnabled" | "tutorialUrl">;
 type SavingKey = FeatureKey | "homeHallMode" | "tutorial";
@@ -96,6 +98,7 @@ const editableFeatureKeys: FeatureKey[] = [
     "frontendModelsEnabled",
     "pluginCenterEnabled",
     "systemPluginsVisibleToUsers",
+    "localBridgeEnabled",
 ];
 
 const featureGroups: FeatureGroup[] = [
@@ -176,6 +179,13 @@ const featureGroups: FeatureGroup[] = [
                         icon: <ShieldCheck className="size-4" aria-hidden="true" />,
                     },
                 ],
+            },
+            {
+                key: "localBridgeEnabled",
+                title: "本地连接 (yingce-bridge)",
+                location: "侧栏 · 本地连接",
+                description: "允许用户安装桌面桥接客户端，安全联动本机 MCP、受控 Shell 及双向画布工具。默认关闭。",
+                icon: <MonitorCog className="size-4" aria-hidden="true" />,
             },
             {
                 key: "taskCenterEnabled",
@@ -758,6 +768,7 @@ function toEditablePayload(features: FeatureAvailability) {
         frontendModelsEnabled: features.frontendModelsEnabled,
         pluginCenterEnabled: features.pluginCenterEnabled,
         systemPluginsVisibleToUsers: features.systemPluginsVisibleToUsers,
+        localBridgeEnabled: features.localBridgeEnabled,
         homeHallMode: features.homeHallMode,
         homeAccountChangelogVisible: features.homeAccountChangelogVisible,
     };
@@ -792,6 +803,7 @@ function parseFeatureAvailability(value: unknown): FeatureAvailability {
         frontendModelsEnabled: record.frontendModelsEnabled as boolean,
         pluginCenterEnabled: record.pluginCenterEnabled as boolean,
         systemPluginsVisibleToUsers: record.systemPluginsVisibleToUsers as boolean,
+        localBridgeEnabled: record.localBridgeEnabled as boolean,
         homeHallMode: normalizeHomeHallMode(record.homeHallMode),
         homeAccountChangelogVisible: record.homeAccountChangelogVisible as boolean,
         tutorialEnabled: record.tutorialEnabled === true,

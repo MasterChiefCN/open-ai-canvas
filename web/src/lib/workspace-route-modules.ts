@@ -10,6 +10,7 @@ export const workspaceRoutePages = {
     director: preloadableLazy(() => import("@/pages/director")),
     ecommerce: preloadableLazy(() => import("@/pages/ecommerce")),
     imageWorkbench: preloadableLazy(() => import("@/pages/workbench/image-workbench-route")),
+    mediaParse: preloadableLazy(() => import("@/pages/workbench/media-parse-page")),
     videoWorkbench: preloadableLazy(() => import("@/pages/workbench/video-workbench-page")),
     videoProcessing: preloadableLazy(() => import("@/pages/workbench/video-processing-page")),
     projects: preloadableLazy(() => import("@/pages/projects")),
@@ -19,6 +20,8 @@ export const workspaceRoutePages = {
     skillWorkbench: preloadableLazy(() => import("@/pages/skills/skill-workbench-route")),
     plugins: preloadableLazy(() => import("@/pages/plugins")),
     eagleLibrary: preloadableLazy(() => import("@/pages/plugins/eagle")),
+    bridge: preloadableLazy(() => import("@/pages/bridge")),
+    bridgePair: preloadableLazy(() => import("@/pages/bridge/pair")),
     tasks: preloadableLazy(() => import("@/pages/tasks")),
     settings: preloadableLazy(() => import("@/pages/settings")),
     referral: preloadableLazy(() => import("@/pages/referral")),
@@ -35,6 +38,7 @@ const workspaceRouteSlugs: Record<string, keyof typeof workspaceRoutePages> = {
     tasks: "tasks",
     skills: "skills",
     plugins: "plugins",
+    bridge: "bridge",
     settings: "settings",
     referral: "referral",
     ecommerce: "ecommerce",
@@ -65,6 +69,7 @@ export function preloadWorkspaceRoute(pathnameOrSlug: string) {
     }
     if (slug === "toolbox") {
         if (segments[1] === "image") warm("imageWorkbench");
+        if (segments[1] === "media-parse") warm("mediaParse");
         if (segments[1] === "video") warm("videoWorkbench");
         if (segments[1]?.startsWith("video-")) warm("videoProcessing");
         return;

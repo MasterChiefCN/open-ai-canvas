@@ -21,7 +21,7 @@ func parseDayStart() time.Time {
 	return time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 }
 
-// Admission and reservation commit together. The network call never holds database locks.
+// BeginMediaParse 在同一事务里登记请求和预留积分，调用外部服务期间不占用数据库锁。
 func (r *Repository) BeginMediaParse(log *model.MediaParseLog, order *model.BillingOrder, concurrency, daily int) error {
 	return r.db.Transaction(func(tx *gorm.DB) error {
 		var user model.User
@@ -78,7 +78,7 @@ func (r *Repository) FinishMediaParse(log model.MediaParseLog) error {
 	})
 }
 
-// Recover interrupted requests even if general billing review auto-refunds are disabled.
+// RecoverMediaParses 独立回收中断的解析请求，不受通用账单自动退款开关影响。
 func (r *Repository) RecoverMediaParses(before time.Time) error {
 	var rows []model.MediaParseLog
 	if err := r.db.Where("status = ? AND created_at < ?", "pending", before).Order("created_at").Limit(100).Find(&rows).Error; err != nil {

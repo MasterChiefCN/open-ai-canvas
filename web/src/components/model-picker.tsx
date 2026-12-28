@@ -15,7 +15,7 @@ import { useModelCatalogStore } from "@/stores/use-model-catalog-store";
 import { ModelLogo } from "@/components/model-logo";
 import { ModelTags } from "@/components/model-tags";
 import { referenceCapabilityTag } from "@/lib/model-tags";
-import type { PublicChannelModelAvailability } from "@/services/api/logical-models";
+import type { PublicChannelModelAvailability, PublicChannelModelAvailabilityRun } from "@/services/api/logical-models";
 
 const DEFAULT_CHANNEL_LABEL = "官方渠道";
 const SEARCH_THRESHOLD = 6;
@@ -44,6 +44,8 @@ type ModelPickerProps = {
     /** 工作台的窄触发器只显示简短型号，悬停时仍显示完整名称。 */
     compactLabel?: boolean;
     /** 仅视频节点使用：插件声明支持 videoDrafts 时的样片→成片模式。 */
+    /** 节点面板内使用：菜单固定向下展开，不翻转/移位，可超出屏幕。 */
+    fixedPlacement?: boolean;
     videoDraftMode?: boolean;
     onVideoDraftModeChange?: (enabled: boolean) => void;
 };
@@ -80,6 +82,7 @@ export function ModelPicker({
     modelDisabledReason,
     adaptiveTrigger = false,
     compactLabel = false,
+    fixedPlacement = false,
     videoDraftMode = false,
     onVideoDraftModeChange,
 }: ModelPickerProps) {
@@ -286,6 +289,7 @@ export function ModelPicker({
                         <span className="canvas-model-picker-brand-subtext">
                             {group.models.length} {group.kind === "product" ? "渠道" : "模型"}
                         </span>
+                        <ModelAvailabilityBadge availability={groupAvailability(config, group)} available showAvailability={group.scope !== "我的模型"} />
                         {group.scope === "我的模型" ? <span className="canvas-model-picker-scope-badge">个人</span> : null}
                         {isCurrent && !isPreview ? <span className="canvas-model-picker-current-tag">使用中</span> : null}
                     </small>
@@ -475,8 +479,9 @@ export function ModelPicker({
                 open={popoverOpen}
                 onOpenChange={setPickerOpen}
                 trigger="click"
-                placement="bottomLeft"
-                align={{ overflow: { adjustY: true, shiftX: true } }}
+                placement={fixedPlacement ? "topLeft" : "bottomLeft"}
+                autoAdjustOverflow={!fixedPlacement}
+                align={{ overflow: fixedPlacement ? { adjustX: false, adjustY: false, shiftX: false, shiftY: false } : { adjustY: true, shiftX: true } }}
                 arrow={false}
                 motion={{ motionName: "" }}
                 destroyOnHidden
@@ -752,6 +757,51 @@ function modelAvailability(config: AiConfig, model: string): PublicChannelModelA
     if (!model) return undefined;
     const channel = resolveModelChannel(config, model);
     return channel.modelCosts?.find((item) => item.model === modelOptionName(model))?.availability;
+}
+
+export function groupAvailability(config: AiConfig, group: ModelPickerGroup): PublicChannelModelAvailability | undefined {
+    const seenMembers = new Set<string>();
+    const mergedRuns: PublicChannelModelAvailabilityRun[] = [];
+    let firstAvailability: PublicChannelModelAvailability | undefined;
+    let hasAnyAvailability = false;
+
+    for (const mg of group.models) {
+        for (const m of mg.models) {
+            if (!m) continue;
+            const channel = resolveModelChannel(config, m);
+            const optName = modelOptionName(m);
+            const cost = channel.modelCosts?.find((item) => item.model === optName);
+            const identity = cost?.channelModelId ? `id:${cost.channelModelId}` : JSON.stringify([channel.id, optName]);
+            if (seenMembers.has(identity)) continue;
+            seenMembers.add(identity);
+
+            const avail = cost?.availability;
+            if (!avail) continue;
+            hasAnyAvailability = true;
+            if (!firstAvailability) firstAvailability = avail;
+            if (Array.isArray(avail.recentRuns) && avail.recentRuns.length > 0) {
+                for (const run of avail.recentRuns) {
+                    if (run && typeof run.success === "boolean" && typeof run.seq === "number" && Number.isFinite(run.seq)) {
+                        mergedRuns.push({ success: run.success, seq: run.seq });
+                    }
+                }
+            }
+        }
+    }
+
+    if (!hasAnyAvailability || !firstAvailability) return undefined;
+
+    mergedRuns.sort((a, b) => a.seq - b.seq);
+    const latestRuns = mergedRuns.length > 10 ? mergedRuns.slice(-10) : mergedRuns;
+    const recentResults = latestRuns.map((item) => item.success);
+
+    return {
+        ...firstAvailability,
+        recentRuns: latestRuns,
+        recentResults,
+        rate24h: null,
+        dataState: latestRuns.length >= 10 ? "ready" : latestRuns.length ? "insufficient" : "no_data",
+    };
 }
 
 export function ModelRecentHealthTrack({ availability, inPopover = false }: { availability?: PublicChannelModelAvailability; inPopover?: boolean }) {

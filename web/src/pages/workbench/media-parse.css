@@ -133,7 +133,8 @@
 
 .mp-intro {
     margin: 0;
-    max-width: 520px;
+    max-width: 640px;
+    text-wrap: balance;
     color: var(--user-ink-muted);
     font-size: var(--fs-body);
 }
@@ -554,7 +555,7 @@
     animation: mp-marquee-left 48s linear infinite;
 }
 
-.mp-marquee-track.is-reverse {
+.mp-marquee-track:where(.is-reverse) {
     animation-name: mp-marquee-right;
     animation-duration: 56s;
 }
@@ -569,13 +570,14 @@
         transform: translate3d(0, 0, 0);
     }
     to {
-        transform: translate3d(-50%, 0, 0);
+        /* 两份列表共用一个 10px 间隙，补半个间隙让循环首尾对齐。 */
+        transform: translate3d(calc(-50% - 5px), 0, 0);
     }
 }
 
 @keyframes mp-marquee-right {
     from {
-        transform: translate3d(-50%, 0, 0);
+        transform: translate3d(calc(-50% - 5px), 0, 0);
     }
     to {
         transform: translate3d(0, 0, 0);

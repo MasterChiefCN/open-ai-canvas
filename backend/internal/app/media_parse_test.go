@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"yingce/backend/internal/mediaparse"
 	"yingce/backend/internal/model"
 	"yingce/backend/internal/platform"
 )
@@ -23,7 +24,7 @@ func TestMediaParseBillingAndSettings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &Service{repo: base.repo, dataDir: base.dataDir, coordinator: coord}
+	s := &Service{repo: base.repo, dataDir: channelTestDataDir(t), coordinator: coord}
 	admin := &model.User{ID: "test-admin", Role: model.UserRoleAdmin}
 	if _, err := s.AdminMediaParse(&model.User{}); err == nil {
 		t.Fatal("non admin")
@@ -35,6 +36,9 @@ func TestMediaParseBillingAndSettings(t *testing.T) {
 	var calls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/health" {
+			if r.Method != http.MethodGet || r.Header.Get("Authorization") != "" {
+				t.Error("health check must not send credentials")
+			}
 			fmt.Fprint(w, `{"status":"ok"}`)
 			return
 		}
@@ -43,7 +47,7 @@ func TestMediaParseBillingAndSettings(t *testing.T) {
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			t.Error(err)
 		}
-		if r.URL.Path != "/api/v1/parse" || r.Header.Get("Authorization") != "Bearer test-secret" || r.Method != "POST" {
+		if len(req) != 1 || r.URL.Path != "/api/v1/parse" || r.Header.Get("Authorization") != "Bearer test-secret" || r.Method != "POST" {
 			t.Error("bad credentials or method")
 		}
 		switch req["url"] {
@@ -72,6 +76,11 @@ func TestMediaParseBillingAndSettings(t *testing.T) {
 	}
 	if err = s.TestMediaParse(ctx, admin, server.URL); err != nil {
 		t.Fatal(err)
+	}
+	changedHost := MediaParseSettingsRequest{Settings: cfg.MediaParseSettings}
+	changedHost.Settings.Endpoint = server.URL + "/other"
+	if err = s.SaveMediaParse(admin, changedHost); err == nil {
+		t.Fatal("changing the API endpoint must not carry the stored key")
 	}
 	row, err := s.repo.SystemSettingOptional(mediaParseKey)
 	if err != nil || strings.Contains(row.ValueJSON, "test-secret") {
@@ -124,14 +133,24 @@ func TestMediaParseBillingAndSettings(t *testing.T) {
 	if e := submit("good", newID(), 0); e != nil {
 		t.Fatal(e)
 	}
-	change.Settings.Rules[0].State = "maintenance"
+	var douyin *ParsePlatformRule
+	for i := range change.Settings.Rules {
+		if change.Settings.Rules[i].ID == "douyin" {
+			douyin = &change.Settings.Rules[i]
+			break
+		}
+	}
+	if douyin == nil {
+		t.Fatal("missing douyin rule")
+	}
+	douyin.State = "maintenance"
 	if err = s.SaveMediaParse(admin, change); err != nil {
 		t.Fatal(err)
 	}
 	if submit("good", newID(), 0) == nil || calls.Load() != 5 {
 		t.Fatal("maintenance")
 	}
-	change.Settings.Rules[0].State = "enabled"
+	douyin.State = "enabled"
 	change.Settings.Billing = true
 	change.Settings.Price = 20000
 	if err = s.SaveMediaParse(admin, change); err != nil {
@@ -150,4 +169,32 @@ func TestMediaParseBillingAndSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkBalance(9800)
+}
+
+func TestMediaParseUpstreamFailure(t *testing.T) {
+	t.Setenv("CANVAS_ALLOWED_PRIVATE_UPSTREAM_HOSTS", "127.0.0.1")
+	var redirected atomic.Bool
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/redirect/api/v1/parse":
+			http.Redirect(w, r, "/other", http.StatusTemporaryRedirect)
+		case "/other":
+			redirected.Store(true)
+		case "/large/api/v1/parse":
+			fmt.Fprint(w, strings.Repeat(" ", 4<<20))
+		case "/error/api/v1/parse":
+			w.WriteHeader(http.StatusBadGateway)
+		}
+		fmt.Fprint(w, `{"retcode":200,"succ":true,"data":{"platform":"抖音","video_url":"https://cdn.example.org/video"}}`)
+	}))
+	defer server.Close()
+	for _, path := range []string{"/redirect", "/large", "/error"} {
+		cfg := MediaParseSettings{Endpoint: server.URL + path, Timeout: 5}
+		if _, err := fetchParsedMedia(context.Background(), cfg, mediaparse.Platform{Name: "抖音"}, "https://v.douyin.com/example", ""); err == nil {
+			t.Fatalf("%s unexpectedly succeeded", path)
+		}
+	}
+	if redirected.Load() {
+		t.Fatal("unexpected redirect")
+	}
 }

@@ -42,6 +42,7 @@ type CreditGrant struct {
 	UserID                string    `gorm:"index:idx_user_grant_expiry;size:36" json:"-"`
 	ReferenceKey          string    `gorm:"uniqueIndex;size:200" json:"-"`
 	Source                string    `json:"source"`
+	SourceBucket          uint8     `gorm:"not null;default:0" json:"-"`
 	Label                 string    `json:"label"`
 	Capability            string    `json:"capability"`
 	AmountMicrocredits    int64     `json:"amountMicrocredits"`
@@ -60,6 +61,7 @@ type BillingCreditAllocation struct {
 	BillingOrderID string `gorm:"index;size:36"`
 	GrantID        string `gorm:"size:36"`
 	Pool           uint8
+	SourceBucket   uint8 `gorm:"not null;default:0"`
 	Reserved       int64
 	Charged        int64
 	Released       int64
