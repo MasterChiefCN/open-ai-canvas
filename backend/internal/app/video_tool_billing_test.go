@@ -56,8 +56,20 @@ func TestVideoToolCompletedSettlement(t *testing.T) {
 				if _, err := s.ResolveBillingOrder(admin, order.ID, review); err != nil {
 					t.Fatal(err)
 				}
-				if _, err := s.ResolveBillingOrder(admin, order.ID, review); err == nil {
-					t.Fatal("accepted a second manual resolution")
+				if _, err := s.ResolveBillingOrder(admin, order.ID, review); err != nil {
+					t.Fatalf("retrying the same resolution: %v", err)
+				}
+				for _, conflicting := range []ResolveBillingRequest{
+					{Action: "settle", Note: "修改核对依据"},
+					{Action: "refund", Note: review.Note},
+				} {
+					if _, err := s.ResolveBillingOrder(admin, order.ID, conflicting); err == nil {
+						t.Fatalf("accepted a conflicting resolution: %+v", conflicting)
+					}
+				}
+				var audits int64
+				if err := db.Model(&model.AdminAuditEvent{}).Where("action = ? AND target_id = ?", "billing.resolve", order.UserID).Count(&audits).Error; err != nil || audits != 1 {
+					t.Fatalf("resolution audits: %d, %v", audits, err)
 				}
 			} else if tc.ms == 0 {
 				if err := s.terminalCoordinator().handleSuccess(&task); err == nil {

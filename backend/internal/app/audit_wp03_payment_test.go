@@ -41,6 +41,13 @@ func wp03OpenTestDB(t *testing.T, models ...any) (*gorm.DB, *repository.Reposito
 	}
 	sqlDB.SetMaxOpenConns(1)
 	t.Cleanup(func() { _ = sqlDB.Close() })
+	// 退款、人工结算和返佣都会访问限时积分及预留明细。
+	for _, entity := range models {
+		if _, ok := entity.(*model.CreditAccount); ok {
+			models = append(models, &model.CreditGrant{}, &model.BillingCreditAllocation{}, &model.SubscriptionPeriod{})
+			break
+		}
+	}
 	if len(models) > 0 {
 		if err := db.AutoMigrate(models...); err != nil {
 			t.Fatal(err)

@@ -58,9 +58,17 @@ func TestCreatePaymentOrderEnforcesActiveOrderLimitUnderConcurrency(t *testing.T
 	if err := db.Create(&model.PluginPlatformState{PluginID: desc.PluginID, Available: true}).Error; err != nil {
 		t.Fatal(err)
 	}
-	product := model.TopupProduct{ID: "prod-concurrency", Name: "并发积分包", Kind: model.TopupProductKindCredits, Enabled: true, AmountFen: 100, Currency: "CNY", CreditsMicrocredits: 10 * CreditScale}
+	product := model.TopupProduct{
+		ID: "prod-concurrency", Name: "并发积分包", Kind: model.TopupProductKindCredits, Enabled: true,
+		AmountFen: 100, Currency: "CNY", CreditsMicrocredits: 10 * CreditScale,
+		CreditTerms: model.CreditTerms{PurchaseEligibility: "all"},
+	}
 	if err := db.Create(&product).Error; err != nil {
 		t.Fatal(err)
+	}
+	products, err := s.TopupProducts(user)
+	if err != nil || len(products) != 1 || products[0].ID != product.ID || products[0].TermsVersion == "" {
+		t.Fatalf("available products: %+v, %v", products, err)
 	}
 
 	const attempts = 10
@@ -72,7 +80,10 @@ func TestCreatePaymentOrderEnforcesActiveOrderLimitUnderConcurrency(t *testing.T
 		go func(index int) {
 			defer wg.Done()
 			<-start
-			view, err := s.CreatePaymentOrder(context.Background(), user, CreatePaymentOrderRequest{ProductID: product.ID, ProviderID: desc.ID, IdempotencyKey: fmt.Sprintf("idem-concurrency-%d", index)})
+			view, err := s.CreatePaymentOrder(context.Background(), user, CreatePaymentOrderRequest{
+				ProductID: product.ID, ProviderID: desc.ID, MembershipVersion: products[0].TermsVersion,
+				IdempotencyKey: fmt.Sprintf("idem-concurrency-%d", index),
+			})
 			switch {
 			case err == nil && view != nil:
 				created.Add(1)

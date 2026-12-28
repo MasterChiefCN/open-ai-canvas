@@ -68,6 +68,9 @@ func TestTranscribeAudioPricingModesAndCatalogFilter(t *testing.T) {
 		&model.UserGroupModelOverride{},
 		&model.ChannelModelPriceTier{},
 		&model.CreditAccount{},
+		&model.CreditGrant{},
+		&model.BillingCreditAllocation{},
+		&model.SubscriptionPeriod{},
 		&model.BillingOrder{},
 		&model.CreditLedgerEntry{},
 	); err != nil {
