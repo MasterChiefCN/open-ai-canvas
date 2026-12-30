@@ -271,6 +271,50 @@ func TestDiscoverCanvasPlanADeepCopyAndLike(t *testing.T) {
 	if err != nil || updatedItem.CloneCount != 1 {
 		t.Fatalf("discover cloneCount = %v, err=%v", updatedItem, err)
 	}
+
+	t.Run("purge copied input after canvas deletion", func(t *testing.T) {
+		task := &model.Task{
+			ID: "clone-video", UserID: viewer.ID, ProjectID: newCanvas.ID, Type: "canvas_video",
+			Status: model.TaskStatusRunning, Prompt: "商品展示", ResultJSON: `{}`,
+			InputJSON: `{"referenceImages":[{"storageKey":"resource:` + copiedRes.ID + `"}]}`,
+		}
+		if err := svc.repo.CreateTaskWithActiveLimit(task, 5); err != nil {
+			t.Fatal(err)
+		}
+		task.Status = model.TaskStatusSucceeded
+		if err := svc.repo.SaveTaskCompletion(task, model.TaskStatusRunning, nil); err != nil {
+			t.Fatal(err)
+		}
+		purge := func() error { return svc.DeleteWorkspaceAssets(viewer.ID, "", cloneRes.CopiedAssetIDs) }
+		if err := purge(); err == nil || !strings.Contains(err.Error(), newCanvas.Title) {
+			t.Fatalf("live canvas should protect its input: %v", err)
+		}
+		if err := svc.DeleteUserCanvasProject(viewer.ID, newCanvas.ID); err != nil {
+			t.Fatal(err)
+		}
+		if err := purge(); err != nil {
+			t.Fatalf("purge copied asset after canvas deletion: %v", err)
+		}
+		stored, err := svc.repo.Task(task.ID)
+		if err != nil || stored.ProjectID != "" || !stored.ResourceReferencesIndexed || stored.InputJSON != task.InputJSON {
+			t.Fatalf("expected detached task with original indexed input, got %+v, err=%v", stored, err)
+		}
+		if remaining, err := svc.repo.AssetsForUserIDs(viewer.ID, cloneRes.CopiedAssetIDs); err != nil || len(remaining) != 0 {
+			t.Fatalf("copied assets left=%d, err=%v", len(remaining), err)
+		}
+		if used, err := svc.repo.UserStoredFileBytes(viewer.ID); err != nil || used != 0 {
+			t.Fatalf("copied file still counted against quota: bytes=%d, err=%v", used, err)
+		}
+		if err := svc.StopWorker(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(filepath.Join(dataDir, "resources", filepath.FromSlash(copiedRes.ObjectKey))); !os.IsNotExist(err) {
+			t.Fatalf("copied file not released: %v", err)
+		}
+		if _, err := os.Stat(filepath.Join(dataDir, "resources", filepath.FromSlash(srcRes.ObjectKey))); err != nil {
+			t.Fatalf("template file lost: %v", err)
+		}
+	})
 }
 
 func TestDiscoverCanvasCloneQuotaExceededLeavesNoOrphans(t *testing.T) {
@@ -323,6 +367,17 @@ func TestDiscoverCanvasCloneQuotaExceededLeavesNoOrphans(t *testing.T) {
 
 func TestDiscoverCanvasProtectsCustomCoverAndSnapshotFromDetachedCleanup(t *testing.T) {
 	svc, db, _ := newResourceDeletionTestService(t)
+	// 等上一轮的物理删除作业提交后再启动下一轮，避免 SQLite 读事务升级时遇到并发写入。
+	waitForCleanup := func() {
+		t.Helper()
+		deadline := time.Now().Add(5 * time.Second)
+		for svc.backgroundWorkers().ActiveTaskCount() != 0 {
+			if time.Now().After(deadline) {
+				t.Fatal("timed out waiting for resource deletion jobs")
+			}
+			time.Sleep(time.Millisecond)
+		}
+	}
 	admin := &model.User{ID: "admin-discover-cleanup", Username: "admin-discover-cleanup", Role: model.UserRoleAdmin, Status: model.UserStatusActive}
 	if err := db.Create(admin).Error; err != nil {
 		t.Fatal(err)
@@ -384,6 +439,7 @@ func TestDiscoverCanvasProtectsCustomCoverAndSnapshotFromDetachedCleanup(t *test
 
 	// 走完整定时清理入口（ResourceCleanupCandidates -> cleanupDetachedUserResources -> DeleteDetachedResources）。
 	svc.cleanupDetachedResources()
+	waitForCleanup()
 	assertModelCount(t, db, &model.Resource{}, "id = ?", 1, customCoverRes.ID)
 	assertModelCount(t, db, &model.Resource{}, "id = ?", 1, snapshotRes.ID)
 	assertModelCount(t, db, &model.Resource{}, "id = ?", 0, orphanRes.ID)
@@ -405,6 +461,7 @@ func TestDiscoverCanvasProtectsCustomCoverAndSnapshotFromDetachedCleanup(t *test
 	if err := svc.cleanupDetachedUserResources(admin.ID, []model.Resource{*customCoverRes, *replacementCoverRes, *snapshotRes}); err != nil {
 		t.Fatalf("cleanupDetachedUserResources after cover swap: %v", err)
 	}
+	waitForCleanup()
 	assertModelCount(t, db, &model.Resource{}, "id = ?", 0, customCoverRes.ID)
 	assertModelCount(t, db, &model.Resource{}, "id = ?", 1, replacementCoverRes.ID)
 	assertModelCount(t, db, &model.Resource{}, "id = ?", 1, snapshotRes.ID)
