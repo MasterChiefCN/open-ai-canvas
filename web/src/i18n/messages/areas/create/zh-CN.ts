@@ -124,9 +124,9 @@ export const zhCN = {
         studios: {
             canvasLabel: "自由无限画布",
             enter: "立即进入",
-            canvas: "串联素材与分镜，预演镜头节奏。",
-            image: "用文字或参考图，创作插画与海报。",
-            video: "描述动作与运镜，让画面动起来。",
+            canvas: "串联商品、场景与分镜，搭建可复用流水线",
+            image: "精准控制光影与批次，批量精修电商主图",
+            video: "首尾帧锚定与运镜节奏，让商品画面动起来",
         },
         frameNeon: "镜头01 · 雨夜霓虹",
         frameAlley: "镜头02 · 暗巷追逐",

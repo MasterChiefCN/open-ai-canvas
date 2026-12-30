@@ -2,9 +2,9 @@
 
 import { useAppearanceStore } from "@/stores/use-appearance-store";
 import type { CreationMode } from "./creation-assets";
-import { ArrowRight, ArrowUp, ChevronDown, Clapperboard, FileText, Image as ImageIcon, Blocks, Bookmark } from "lucide-react";
+import { ArrowUp, ArrowUpRight, ChevronDown, Clapperboard, FileText, Image as ImageIcon, Blocks, Bookmark } from "lucide-react";
 import { Button } from "antd";
-import { useState } from "react";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { WorkspaceEntryLink } from "@/components/auth/auth-login-link";
 import { curatedInspirations, inspirationSourceOf, inspirationSources } from "@/lib/inspirations/catalog";
 import { workspacePath } from "@/lib/workspace-routes";
@@ -102,31 +102,128 @@ export const creationEmptySuggestions: Array<{ mode: CreationMode; icon: typeof 
 ];
 
 const studioCards = [
-    { id: "canvas", to: "/canvas", feature: null, label: "create.empty.studios.canvasLabel" },
     { id: "image", to: "/toolbox/image", feature: "imageWorkbenchEnabled", label: "nav.sidebar.toolboxImage" },
     { id: "video", to: "/toolbox/video", feature: "videoWorkbenchEnabled", label: "nav.sidebar.toolboxVideo" },
+    { id: "canvas", to: "/canvas", feature: null, label: "create.empty.studios.canvasLabel" },
 ] as const;
+
+function CanvasStudioStage() {
+    return (
+        <span className="creation-studio-stage is-canvas" aria-hidden="true">
+            <svg viewBox="0 0 320 180" preserveAspectRatio="none" className="creation-studio-wires">
+                <path d="M 103 52 C 140 52, 142 90, 174 90" className="creation-studio-wire" />
+                <path d="M 103 128 C 140 128, 142 90, 174 90" className="creation-studio-wire" />
+                <path d="M 103 52 C 140 52, 142 90, 174 90" className="creation-studio-wire-pulse" />
+                <path d="M 103 128 C 140 128, 142 90, 174 90" className="creation-studio-wire-pulse is-delayed" />
+                <circle cx="103" cy="52" r="3" className="creation-studio-wire-port" />
+                <circle cx="103" cy="128" r="3" className="creation-studio-wire-port" />
+                <circle cx="174" cy="90" r="3.2" className="creation-studio-wire-port" />
+            </svg>
+            <span className="creation-studio-node is-product">
+                <img src="/images/create/canvas-product.jpg" width={360} height={270} alt="" loading="eager" />
+            </span>
+            <span className="creation-studio-node is-scene">
+                <img src="/images/create/canvas-scene.jpg" width={360} height={270} alt="" loading="eager" />
+            </span>
+            <span className="creation-studio-node is-result">
+                <img src="/images/create/canvas-result.jpg" width={480} height={360} alt="" loading="eager" />
+            </span>
+        </span>
+    );
+}
+
+function ImageStudioStage() {
+    const boxRef = useRef<HTMLSpanElement>(null);
+
+    const updateWipe = (event: PointerEvent<HTMLSpanElement>) => {
+        const box = boxRef.current;
+        if (!box) return;
+        const rect = box.getBoundingClientRect();
+        if (rect.width <= 0) return;
+        const pct = Math.max(6, Math.min(94, ((event.clientX - rect.left) / rect.width) * 100));
+        box.style.setProperty("--studio-wipe-x", `${pct.toFixed(1)}%`);
+    };
+
+    const handleEnter = (event: PointerEvent<HTMLSpanElement>) => {
+        boxRef.current?.classList.remove("is-auto");
+        updateWipe(event);
+    };
+
+    const handleLeave = () => {
+        const box = boxRef.current;
+        if (!box) return;
+        box.style.removeProperty("--studio-wipe-x");
+        box.classList.add("is-auto");
+    };
+
+    return (
+        <span ref={boxRef} className="creation-studio-stage is-image is-auto" aria-hidden="true" onPointerEnter={handleEnter} onPointerMove={updateWipe} onPointerLeave={handleLeave}>
+            <img src="/images/create/image-before.jpg" width={768} height={432} alt="" className="creation-studio-wipe-img" loading="eager" />
+            <span className="creation-studio-wipe-after">
+                <img src="/images/create/image-after.jpg" width={768} height={432} alt="" className="creation-studio-wipe-img" loading="eager" />
+            </span>
+            <span className="creation-studio-wipe-line">
+                <span className="creation-studio-wipe-knob">
+                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M5.5 5 3 8l2.5 3M10.5 5 13 8l-2.5 3" />
+                    </svg>
+                </span>
+            </span>
+        </span>
+    );
+}
+
+function VideoStudioStage() {
+    const videoRef = useRef<HTMLVideoElement>(null);
+
+    useEffect(() => {
+        const video = videoRef.current;
+        if (!video) return;
+        const reduced = typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+        if (reduced) {
+            video.pause();
+            return;
+        }
+        const playback = video.play?.();
+        if (playback && typeof playback.catch === "function") {
+            void playback.catch(() => undefined);
+        }
+    }, []);
+
+    return (
+        <span className="creation-studio-stage is-video" aria-hidden="true">
+            <video ref={videoRef} className="creation-studio-video" src="/images/create/video-watch.mp4" autoPlay muted loop playsInline preload="metadata" />
+        </span>
+    );
+}
 
 export function CreationStudioNav() {
     const { t } = useTranslation();
     const features = useUserStore((state) => state.features);
     const visibleCards = studioCards.filter((card) => !card.feature || features[card.feature]);
 
+    const handleCardPointerMove = (event: PointerEvent<HTMLAnchorElement>) => {
+        const rect = event.currentTarget.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return;
+        event.currentTarget.style.setProperty("--studio-spot-x", `${(((event.clientX - rect.left) / rect.width) * 100).toFixed(1)}%`);
+        event.currentTarget.style.setProperty("--studio-spot-y", `${(((event.clientY - rect.top) / rect.height) * 100).toFixed(1)}%`);
+    };
+
     return (
-        <nav className="creation-studio-nav" aria-label={t("create.empty.suggestLabel")}>
+        <nav className="creation-studio-nav" data-count={visibleCards.length} aria-label={t("create.empty.suggestLabel")}>
             {visibleCards.map((card) => (
-                <WorkspaceEntryLink key={card.id} to={workspacePath(card.to)} className="creation-studio-card" data-studio={card.id} aria-label={t(card.label)}>
-                    <div className="creation-studio-card-copy">
-                        <h2>{t(card.label)}</h2>
-                        <p>{t(`create.empty.studios.${card.id}`)}</p>
-                        <span className="creation-studio-card-cta" aria-hidden="true">
-                            {t("create.empty.studios.enter")}
-                            <ArrowRight />
+                <WorkspaceEntryLink key={card.id} to={workspacePath(card.to)} className="creation-studio-card" data-studio={card.id} aria-label={t(card.label)} onPointerMove={handleCardPointerMove}>
+                    {card.id === "canvas" ? <CanvasStudioStage /> : card.id === "image" ? <ImageStudioStage /> : <VideoStudioStage />}
+                    <div className="creation-studio-card-footer">
+                        <div className="creation-studio-card-copy">
+                            <h2>{t(card.label)}</h2>
+                            <p>{t(`create.empty.studios.${card.id}`)}</p>
+                        </div>
+                        <span className="creation-studio-card-arrow" aria-hidden="true">
+                            <ArrowUpRight />
                         </span>
                     </div>
-                    <span className="creation-studio-art" aria-hidden="true">
-                        <img src={`/images/create/${card.id}.webp`} width={480} height={480} alt="" />
-                    </span>
                 </WorkspaceEntryLink>
             ))}
         </nav>
