@@ -93,6 +93,9 @@
         "label": "微信支付 Native",
         "icon": "brand:wechat-pay",
         "checkoutMode": "qr_code",
+        "supportedScenes": [
+          "desktop"
+        ],
         "identityFields": [
           "appId",
           "mchId"

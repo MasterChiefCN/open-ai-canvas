@@ -376,6 +376,7 @@ type ManifestPaymentProvider struct {
 	Label               string                      `json:"label"`
 	Icon                string                      `json:"icon"`
 	CheckoutMode        string                      `json:"checkoutMode"`
+	SupportedScenes     []string                    `json:"supportedScenes,omitempty"`
 	ExpiryPolicy        ManifestPaymentExpiryPolicy `json:"expiryPolicy"`
 	IdentityFields      []string                    `json:"identityFields,omitempty"`
 	NotificationSuccess ManifestPaymentResponse     `json:"notificationSuccess,omitempty"`

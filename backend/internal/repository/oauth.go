@@ -6,6 +6,7 @@ import (
 	"yingce/backend/internal/model"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 func (r *Repository) UserIdentity(provider string, subject string) (*model.UserIdentity, error) {
@@ -26,6 +27,19 @@ func (r *Repository) UserIdentityForUser(userID string, provider string) (*model
 
 func (r *Repository) CreateOAuthState(state *model.OAuthState) error {
 	return r.db.Create(state).Error
+}
+
+// 无 Redis 时复用已有的过期状态表，按付款会话覆盖旧的临时授权。
+func (r *Repository) SavePaymentAuthorization(grant *model.OAuthState) error {
+	return r.db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where("provider = ? AND expires_at <= ?", grant.Provider, time.Now()).Delete(&model.OAuthState{}).Error; err != nil {
+			return err
+		}
+		return tx.Clauses(clause.OnConflict{
+			Columns:   []clause.Column{{Name: "state_hash"}},
+			DoUpdates: clause.AssignmentColumns([]string{"profile_json", "expires_at"}),
+		}).Create(grant).Error
+	})
 }
 
 func (r *Repository) PendingOAuthState(provider, stateHash string) (*model.OAuthState, error) {

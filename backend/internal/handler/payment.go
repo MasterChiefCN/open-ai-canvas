@@ -20,8 +20,9 @@ const paymentNotificationMaxBytes = 1 << 20
 var paymentOrderIDPattern = regexp.MustCompile(`^[a-f0-9]{32}$`)
 
 func RegisterPaymentRoutes(r *gin.RouterGroup, svc *service.Service) {
+	registerWechatPaymentRoutes(r, svc)
 	r.GET("/payments/providers", withUser(svc, func(c *gin.Context, user *model.User) {
-		providers, err := svc.PaymentProviders(user)
+		providers, err := svc.PaymentProviders(user, paymentClient(c))
 		if err != nil {
 			failService(c, err)
 			return
@@ -47,6 +48,10 @@ func RegisterPaymentRoutes(r *gin.RouterGroup, svc *service.Service) {
 			failService(c, err)
 			return
 		}
+		client := paymentClient(c)
+		for i := range result.Orders {
+			svc.FilterPaymentCheckout(client, &result.Orders[i])
+		}
 		ok(c, result)
 	}))
 	r.POST("/payments/orders", withUser(svc, func(c *gin.Context, user *model.User) {
@@ -54,10 +59,11 @@ func RegisterPaymentRoutes(r *gin.RouterGroup, svc *service.Service) {
 			return
 		}
 		var request service.CreatePaymentOrderRequest
-		if err := c.ShouldBindJSON(&request); err != nil {
+		if err := decodeStrictJSON(c, &request, 16<<10); err != nil {
 			failBind(c, err)
 			return
 		}
+		request.Client = paymentClient(c)
 		order, err := svc.CreatePaymentOrder(c.Request.Context(), user, request)
 		if err != nil {
 			failService(c, err)
@@ -71,6 +77,7 @@ func RegisterPaymentRoutes(r *gin.RouterGroup, svc *service.Service) {
 			failService(c, err)
 			return
 		}
+		svc.FilterPaymentCheckout(paymentClient(c), order)
 		ok(c, gin.H{"order": order})
 	}))
 	r.POST("/payments/orders/:id/query", withUser(svc, func(c *gin.Context, user *model.User) {
@@ -82,6 +89,7 @@ func RegisterPaymentRoutes(r *gin.RouterGroup, svc *service.Service) {
 			failService(c, err)
 			return
 		}
+		svc.FilterPaymentCheckout(paymentClient(c), order)
 		ok(c, gin.H{"order": order})
 	}))
 	r.POST("/payments/orders/:id/close", withUser(svc, func(c *gin.Context, user *model.User) {
@@ -93,10 +101,11 @@ func RegisterPaymentRoutes(r *gin.RouterGroup, svc *service.Service) {
 			failService(c, err)
 			return
 		}
+		svc.FilterPaymentCheckout(paymentClient(c), order)
 		ok(c, gin.H{"order": order})
 	}))
 	r.GET("/payments/orders/:id/checkout", withUser(svc, func(c *gin.Context, user *model.User) {
-		target, err := svc.PaymentCheckout(user, c.Param("id"))
+		target, err := svc.PaymentCheckout(user, c.Param("id"), paymentClient(c))
 		if err != nil {
 			failService(c, err)
 			return
@@ -107,7 +116,7 @@ func RegisterPaymentRoutes(r *gin.RouterGroup, svc *service.Service) {
 		if !enforceRateLimit(c, "payment-checkout-refresh:"+user.ID+":"+c.Param("id"), 5, time.Hour) {
 			return
 		}
-		order, err := svc.RefreshPaymentCheckout(c.Request.Context(), user, c.Param("id"))
+		order, err := svc.RefreshPaymentCheckout(c.Request.Context(), user, c.Param("id"), paymentClient(c))
 		if err != nil {
 			failService(c, err)
 			return

@@ -226,7 +226,7 @@ function paymentFooter(order: PaymentOrder | null, loading: boolean, close: () =
                 {translate("account.payment.paid")}
             </Button>,
         ];
-    if (order?.status === "create_failed")
+    if (order?.status === "create_failed" && (order.checkout.mode === "qr_code" || order.checkout.mode === "redirect"))
         return [
             <Button key="cancel" danger disabled={loading} onClick={() => void cancel()}>
                 {translate("account.payment.closeOrder")}

@@ -28,6 +28,7 @@ type Descriptor struct {
 	Name                string               `json:"name"`
 	Icon                string               `json:"icon"`
 	CheckoutMode        string               `json:"checkoutMode"`
+	SupportedScenes     []string             `json:"supportedScenes,omitempty"`
 	IdentityFields      []string             `json:"identityFields,omitempty"`
 	NotificationSuccess NotificationResponse `json:"notificationSuccess,omitempty"`
 	NotificationFailure NotificationResponse `json:"notificationFailure,omitempty"`
@@ -51,6 +52,19 @@ type CreateRequest struct {
 	ExpiresAt       time.Time
 	NotifyURL       string
 	ReturnURL       string
+	// 仅供微信 JSAPI。由宿主从当前授权和同一订单快照取得，不能来自客户端。
+	PayerOpenID     string     `json:",omitempty"`
+	PrepayID        string     `json:",omitempty"`
+	PrepayExpiresAt *time.Time `json:",omitempty"`
+}
+
+type JSAPIParams struct {
+	AppID     string `json:"appId"`
+	TimeStamp string `json:"timeStamp"`
+	NonceStr  string `json:"nonceStr"`
+	Package   string `json:"package"`
+	SignType  string `json:"signType"`
+	PaySign   string `json:"paySign"`
 }
 
 type Checkout struct {

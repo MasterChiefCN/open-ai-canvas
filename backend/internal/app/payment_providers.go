@@ -61,12 +61,19 @@ func PaymentNotificationResponseForWithRegistry(registry *payment.Registry, prov
 
 // PaymentProviders 不再要求积分功能：关闭积分后存储空间商品仍可在线购买。
 // 每个渠道附带结算货币和已启用的支付方式，用户端据此展示按钮并预估跨币种实付金额。
-func (s *Service) PaymentProviders(actor *model.User) ([]PaymentProviderView, error) {
+func (s *Service) PaymentProviders(actor *model.User, client PaymentClient) ([]PaymentProviderView, error) {
 	if actor == nil {
 		return nil, Unauthorized("请先登录")
 	}
+	scene, err := client.scene()
+	if err != nil {
+		return nil, err
+	}
 	items := make([]PaymentProviderView, 0)
 	for _, descriptor := range s.paymentRegistry.Descriptors() {
+		if !supportsPaymentScene(descriptor, scene) {
+			continue
+		}
 		view, config, err := s.paymentProviderView(descriptor)
 		if err != nil {
 			return nil, err
@@ -77,6 +84,9 @@ func (s *Service) PaymentProviders(actor *model.User) ([]PaymentProviderView, er
 		values, err := s.decryptPaymentConfig(config)
 		if err != nil {
 			return nil, err
+		}
+		if descriptor.ID == PaymentProviderWeChatJSAPI && validateWechatPaymentConfig(values) != nil {
+			continue
 		}
 		options, err := s.paymentProviderOptions(descriptor.ID, values)
 		if err != nil {
@@ -252,6 +262,7 @@ func (s *Service) UpdatePaymentProviderConfig(actor *model.User, providerID stri
 	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, err
 	}
+	oldMPSecret := values["mpAppSecret"]
 	for _, field := range manifest.Configuration.Fields {
 		value, supplied := request.Values[field.Name]
 		value = strings.TrimSpace(value)
@@ -271,6 +282,9 @@ func (s *Service) UpdatePaymentProviderConfig(actor *model.User, providerID stri
 		}
 	}
 	if changedIdentityField != "" {
+		if descriptor.ID == PaymentProviderWeChatJSAPI && previousIdentity["appId"] != values["appId"] && oldMPSecret != "" && oldMPSecret == values["mpAppSecret"] {
+			return nil, BadAuthRequest("更换公众号 AppID 时请同时填写对应的新 AppSecret")
+		}
 		orderCount, err := s.repo.PaymentOrderCountForProvider(providerID)
 		if err != nil {
 			return nil, err
@@ -290,6 +304,11 @@ func (s *Service) UpdatePaymentProviderConfig(actor *model.User, providerID stri
 	if request.Enabled {
 		if strings.TrimSpace(values["publicBaseUrl"]) == "" {
 			return nil, BadAuthRequest("启用支付渠道前必须填写服务器公网地址")
+		}
+		if descriptor.ID == PaymentProviderWeChatJSAPI {
+			if err := validateWechatPaymentConfig(values); err != nil {
+				return nil, err
+			}
 		}
 		if err := provider.ValidateConfig(values); err != nil {
 			return nil, BadAuthRequest(err.Error())
@@ -331,6 +350,7 @@ func (s *Service) UpdatePaymentProviderConfig(actor *model.User, providerID stri
 
 func (s *Service) paymentProviderView(descriptor payment.Descriptor) (PaymentProviderView, *model.PaymentProviderConfig, error) {
 	view := PaymentProviderView{ID: descriptor.ID, PluginID: descriptor.PluginID, Name: descriptor.Name, Icon: descriptor.Icon, CheckoutMode: descriptor.CheckoutMode}
+	view.SupportedScenes = paymentScenes(descriptor)
 	if manifest, ok := s.paymentManifestForProvider(descriptor.ID); ok {
 		if policy, found := paymentExpiryPolicy(manifest, descriptor.ID); found {
 			view.CloseAfterMinutes = policy.DefaultMinutes

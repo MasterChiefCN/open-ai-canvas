@@ -67,7 +67,8 @@ export type PluginPaymentProviderContribution = {
     id: string;
     label: string;
     icon: string;
-    checkoutMode: "qr_code" | "redirect";
+    checkoutMode: "qr_code" | "redirect" | "jsapi";
+    supportedScenes?: ("desktop" | "mobile_browser" | "wechat_browser")[];
     expiryPolicy: { defaultMinutes: number; minMinutes: number; maxMinutes: number };
 };
 export type PluginCanvasNodeContribution = {

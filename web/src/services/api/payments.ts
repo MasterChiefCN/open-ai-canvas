@@ -5,7 +5,8 @@ export type PaymentProvider = {
     pluginId: string;
     name: string;
     icon: string;
-    checkoutMode: "qr_code" | "redirect";
+    checkoutMode: "qr_code" | "redirect" | "jsapi";
+    supportedScenes?: ("desktop" | "mobile_browser" | "wechat_browser")[];
     enabled: boolean;
     pluginEnabled: boolean;
     configured: boolean;
@@ -98,7 +99,7 @@ export type PaymentOrder = {
     providerStatus?: string;
     providerTradeNo?: string;
     checkout: {
-        mode: "qr_code" | "redirect" | "";
+        mode: "qr_code" | "redirect" | "jsapi" | "";
         value?: string;
         url?: string;
         expiresAt?: string;

@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"maps"
 	"net/http"
 	"os"
 	"os/exec"
@@ -87,6 +88,12 @@ type rpcResponse struct {
 func (p *RPCProvider) call(ctx context.Context, request rpcRequest, output any) error {
 	if p == nil {
 		return errors.New("payment plugin runtime is unavailable")
+	}
+	// 公众号密钥仅供宿主换取 OpenID，任何支付 RPC 都不应收到该凭证。
+	if p.descriptor.ID == "wechat-jsapi" {
+		request.Config = maps.Clone(request.Config)
+		delete(request.Config, "mpAppSecret")
+		delete(request.Config, "h5BaseUrl")
 	}
 	command, err := p.executable()
 	if err != nil {

@@ -13,6 +13,7 @@ export type PaymentOption = {
 /** 把渠道列表展开成按钮：声明了支付方式的渠道每种方式一个入口，其余渠道一个入口。 */
 export function paymentOptionsFromProviders(providers: PaymentProvider[]): PaymentOption[] {
     return providers.flatMap((provider): PaymentOption[] => {
+        if (provider.checkoutMode === "jsapi" || (provider.supportedScenes?.length && !provider.supportedScenes.includes("desktop"))) return [];
         const settlementCurrency = provider.settlementCurrency || "CNY";
         const methods = provider.methods || [];
         if (!methods.length) return [{ key: provider.id, providerId: provider.id, name: provider.name, icon: provider.icon, settlementCurrency }];

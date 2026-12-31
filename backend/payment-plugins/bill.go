@@ -24,7 +24,13 @@ const (
 )
 
 func parseWeChatTradeBill(raw []byte) ([]BillRecord, error) {
+	return parseWeChatTradeBillFor(raw, "", "", "")
+}
+
+// 同一商户的日账单可能包含 Native、JSAPI 和其他应用的订单。
+func parseWeChatTradeBillFor(raw []byte, appID, mchID, tradeType string) ([]BillRecord, error) {
 	var columns map[string]int
+	var appColumn, merchantColumn, tradeColumn int
 	amountColumn, currencyColumn, paidAtColumn := -1, -1, -1
 	records := make([]BillRecord, 0, 1024)
 	err := forEachBillCSVRow(raw, func(_ int, row []string) error {
@@ -34,6 +40,14 @@ func parseWeChatTradeBill(raw []byte) ([]BillRecord, error) {
 				return nil
 			}
 			columns = cols
+			if tradeType != "" {
+				appColumn = firstBillColumn(columns, "公众账号ID", "公众帐号ID")
+				merchantColumn = firstBillColumn(columns, "商户号")
+				tradeColumn = firstBillColumn(columns, "交易类型")
+				if appColumn < 0 || merchantColumn < 0 || tradeColumn < 0 {
+					return errors.New("微信交易账单缺少应用、商户或交易类型")
+				}
+			}
 			amountColumn = firstBillColumn(columns, "订单金额", "总金额", "应结订单金额")
 			if amountColumn < 0 {
 				return errors.New("微信交易账单缺少订单金额")
@@ -44,6 +58,9 @@ func parseWeChatTradeBill(raw []byte) ([]BillRecord, error) {
 		}
 		status := billCell(row, columns["交易状态"])
 		if status != "SUCCESS" {
+			return nil
+		}
+		if tradeType != "" && (billCell(row, appColumn) != appID || billCell(row, merchantColumn) != mchID || billCell(row, tradeColumn) != tradeType) {
 			return nil
 		}
 		merchantOrderNo := billCell(row, columns["商户订单号"])

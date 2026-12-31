@@ -577,12 +577,18 @@ export default function AdminPaymentsPage() {
             key: "provider",
             render: (_, provider) => (
                 <div className="flex items-center gap-3">
-                    <PaymentBrandIcon providerId={provider.id} />
+                    <PaymentBrandIcon providerId={provider.id} icon={provider.icon} />
                     <AdminRecordCell primary={provider.name} secondary={provider.id} />
                 </div>
             ),
         },
-        { title: "支付方式", dataIndex: "checkoutMode", width: 120, render: (value) => <AdminFieldTag>{value === "qr_code" ? "扫码支付" : "网站跳转"}</AdminFieldTag> },
+        { title: "支付方式", dataIndex: "checkoutMode", width: 120, render: (value) => <AdminFieldTag>{value === "jsapi" ? "微信收银台" : value === "qr_code" ? "扫码支付" : "网站跳转"}</AdminFieldTag> },
+        {
+            title: "适用场景",
+            key: "supportedScenes",
+            width: 140,
+            render: (_, provider) => (provider.supportedScenes ?? ["desktop"]).map((scene) => ({ desktop: "PC 网页", mobile_browser: "手机浏览器", wechat_browser: "手机微信内" })[scene]).join("、"),
+        },
         {
             title: "状态",
             key: "status",
@@ -929,7 +935,7 @@ export default function AdminPaymentsPage() {
                     {
                         key: "providers",
                         label: "支付渠道",
-                        children: <AdminDataTable table={{ rowKey: "id", loading, columns: providerColumns, dataSource: providers, pagination: false, scroll: { x: 980 } }} empty={<AdminTableEmpty title="没有发现支付渠道插件" />} />,
+                        children: <AdminDataTable table={{ rowKey: "id", loading, columns: providerColumns, dataSource: providers, pagination: false, scroll: { x: 1120 } }} empty={<AdminTableEmpty title="没有发现支付渠道插件" />} />,
                     },
                     {
                         key: "products",

@@ -328,7 +328,7 @@ export default function AdminPluginsPage() {
 }
 
 function PluginBrandIcon({ pluginId }: { pluginId: string }) {
-    if (pluginId === "official-payment-wechat-native") {
+    if (pluginId === "official-payment-wechat-native" || pluginId === "official-payment-wechat-jsapi") {
         return (
             <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-[#07c160]/10 text-[#07c160]">
                 <WechatFilled className="text-lg" aria-hidden />

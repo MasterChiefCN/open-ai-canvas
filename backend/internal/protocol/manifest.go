@@ -636,8 +636,23 @@ func validatePaymentProviderContributions(manifest Manifest) error {
 		}
 		switch provider.CheckoutMode {
 		case "qr_code", "redirect":
+			if provider.ID == "wechat-jsapi" || manifest.Metadata.ID == "official-payment-wechat-jsapi" {
+				return fmt.Errorf("WeChat JSAPI requires jsapi checkout mode")
+			}
+		case "jsapi":
+			if provider.ID != "wechat-jsapi" || manifest.Metadata.ID != "official-payment-wechat-jsapi" || len(provider.SupportedScenes) != 1 || provider.SupportedScenes[0] != "wechat_browser" {
+				return fmt.Errorf("payment provider %q requires the WeChat JSAPI plugin and wechat_browser scene", provider.ID)
+			}
 		default:
 			return fmt.Errorf("payment provider contribution %q has unsupported checkout mode %q", provider.ID, provider.CheckoutMode)
+		}
+		scenes := make(map[string]bool)
+		for _, scene := range provider.SupportedScenes {
+			valid := scene == "desktop" || scene == "mobile_browser" || (scene == "wechat_browser" && provider.CheckoutMode == "jsapi")
+			if scenes[scene] || !valid {
+				return fmt.Errorf("payment provider %q has invalid or duplicate scene %q", provider.ID, scene)
+			}
+			scenes[scene] = true
 		}
 		policy := provider.ExpiryPolicy
 		if policy.MinMinutes <= 0 || policy.DefaultMinutes < policy.MinMinutes || policy.MaxMinutes < policy.DefaultMinutes {

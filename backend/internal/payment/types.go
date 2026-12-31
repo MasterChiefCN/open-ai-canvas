@@ -10,6 +10,7 @@ type Descriptor = paymentsdk.Descriptor
 type NotificationResponse = paymentsdk.NotificationResponse
 type CreateRequest = paymentsdk.CreateRequest
 type Checkout = paymentsdk.Checkout
+type JSAPIParams = paymentsdk.JSAPIParams
 type QueryRequest = paymentsdk.QueryRequest
 type CloseRequest = paymentsdk.CloseRequest
 type Result = paymentsdk.Result
@@ -28,6 +29,7 @@ func DescriptorFromManifest(manifest protocol.Manifest, provider protocol.Manife
 	return Descriptor{
 		ID: provider.ID, PluginID: manifest.Metadata.ID, PluginVersion: manifest.Metadata.Version, Name: provider.Label,
 		Icon: provider.Icon, CheckoutMode: provider.CheckoutMode,
+		SupportedScenes:     append([]string(nil), provider.SupportedScenes...),
 		IdentityFields:      append([]string(nil), provider.IdentityFields...),
 		NotificationSuccess: NotificationResponse{Status: provider.NotificationSuccess.Status, ContentType: provider.NotificationSuccess.ContentType, Body: provider.NotificationSuccess.Body},
 		NotificationFailure: NotificationResponse{Status: provider.NotificationFailure.Status, ContentType: provider.NotificationFailure.ContentType, Body: provider.NotificationFailure.Body},

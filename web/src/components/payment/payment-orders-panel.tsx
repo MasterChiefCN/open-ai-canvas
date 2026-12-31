@@ -83,6 +83,7 @@ export function PaymentOrdersPanel({ onOpen, embedded = false }: { onOpen: (id: 
                     <ul className="wc-orders-list">
                         {query.data.orders.map((order) => {
                             const orderNo = order.merchantOrderNo;
+                            const canContinue = order.status === "pending" && (order.checkout.mode === "qr_code" || order.checkout.mode === "redirect");
                             const isCopied = copiedId === orderNo;
                             return (
                                 <li key={order.id} className="wc-order-card">
@@ -104,8 +105,8 @@ export function PaymentOrdersPanel({ onOpen, embedded = false }: { onOpen: (id: 
                                     </div>
                                     <div className="wc-order-side">
                                         <span className="wc-order-amount">{formatPaymentAmount(order.amountFen, order.currency)}</span>
-                                        <button type="button" className={cn("wc-ghost-btn", order.status === "pending" && "is-accent")} onClick={() => onOpen(order.id)}>
-                                            {t(order.status === "pending" ? "account.payment.continuePayment" : "account.payment.viewOrder")}
+                                        <button type="button" className={cn("wc-ghost-btn", canContinue && "is-accent")} onClick={() => onOpen(order.id)}>
+                                            {t(canContinue ? "account.payment.continuePayment" : "account.payment.viewOrder")}
                                         </button>
                                     </div>
                                 </li>

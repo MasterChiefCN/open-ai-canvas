@@ -94,6 +94,10 @@ var officialApplicationPolicies = map[string]PluginManagementView{
 }
 
 var systemPaymentPolicies = map[string]PluginManagementView{
+	PaymentPluginWeChatJSAPI: {
+		Origin: PluginOriginSystem, Kind: PluginKindPayment,
+		ActivationScope: PluginScopeSystem, ConfigurationScope: PluginConfigurationSystem,
+	},
 	PaymentPluginWeChatNative: {
 		Origin: PluginOriginSystem, Kind: PluginKindPayment,
 		ActivationScope: PluginScopeSystem, ConfigurationScope: PluginConfigurationSystem,
