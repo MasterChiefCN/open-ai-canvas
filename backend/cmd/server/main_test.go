@@ -108,3 +108,124 @@ func TestRedactCanvasSharePath(t *testing.T) {
 		t.Fatalf("unrelated path changed: %s", got)
 	}
 }
+
+func TestCORSAllowsNativeAppOriginsWithoutCredentialsByDefault(t *testing.T) {
+	t.Setenv("CANVAS_CORS_ORIGINS", "https://app.example.com")
+	middleware, err := cors()
+	if err != nil {
+		t.Fatal(err)
+	}
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	router.Use(middleware)
+	router.GET("/api/auth/session", func(c *gin.Context) { c.String(200, "ok") })
+
+	for _, origin := range []string{"https://localhost", "capacitor://localhost", "ionic://localhost"} {
+		req := httptest.NewRequest("GET", "/api/auth/session", nil)
+		req.Header.Set("Origin", origin)
+		out := httptest.NewRecorder()
+		router.ServeHTTP(out, req)
+		if out.Code != 200 {
+			t.Fatalf("origin %s returned status=%d body=%s", origin, out.Code, out.Body.String())
+		}
+		if got := out.Header().Get("Access-Control-Allow-Origin"); got != origin {
+			t.Fatalf("origin %s ACAO=%q", origin, got)
+		}
+		if got := out.Header().Get("Access-Control-Allow-Credentials"); got != "" {
+			t.Fatalf("implicit app origin %s should not allow credentials: ACAC=%q", origin, got)
+		}
+	}
+}
+
+func TestCORSNativeAppOriginsCanBeDisabledAndValidated(t *testing.T) {
+	t.Setenv("CANVAS_CORS_ORIGINS", "https://app.example.com")
+	t.Setenv("CANVAS_ALLOW_APP_ORIGINS", "false")
+	context, _ := gin.CreateTestContext(httptest.NewRecorder())
+	context.Request = httptest.NewRequest("GET", "http://backend/api/health", nil)
+	if allowedOrigin(context, "capacitor://localhost") {
+		t.Fatal("disabled CANVAS_ALLOW_APP_ORIGINS should reject implicit capacitor origin")
+	}
+	if allowedOrigin(context, "https://localhost") {
+		t.Fatal("disabled CANVAS_ALLOW_APP_ORIGINS should reject implicit https://localhost")
+	}
+	if _, err := parseCORSPolicy("capacitor://localhost, https://localhost"); err != nil {
+		t.Fatalf("explicit native app origins should be accepted in CANVAS_CORS_ORIGINS: %v", err)
+	}
+	if _, err := parseCORSPolicy("capacitor://evil.example"); err == nil {
+		t.Fatal("non-localhost capacitor origin should be rejected")
+	}
+}
+
+func TestCORSEmptyAllowlistHandlesNativeAppOriginsBeforeLocalhostFallback(t *testing.T) {
+	t.Setenv("CANVAS_CORS_ORIGINS", "")
+	t.Setenv("CANVAS_ALLOW_APP_ORIGINS", "true")
+	middleware, err := cors()
+	if err != nil {
+		t.Fatal(err)
+	}
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	router.Use(middleware)
+	router.GET("/api/auth/session", func(c *gin.Context) { c.String(200, "ok") })
+
+	// 空白名单下，原生 App 来源（含 Android 默认 https://localhost）必须走无凭证模式，绝不回退到带 Cookie 的 localhost 规则
+	for _, origin := range []string{"https://localhost", "capacitor://localhost", "ionic://localhost"} {
+		req := httptest.NewRequest("GET", "http://api.example.com/api/auth/session", nil)
+		req.Header.Set("Origin", origin)
+		out := httptest.NewRecorder()
+		router.ServeHTTP(out, req)
+		if out.Code != 200 {
+			t.Fatalf("empty allowlist origin %s status=%d", origin, out.Code)
+		}
+		if got := out.Header().Get("Access-Control-Allow-Origin"); got != origin {
+			t.Fatalf("empty allowlist origin %s ACAO=%q", origin, got)
+		}
+		if got := out.Header().Get("Access-Control-Allow-Credentials"); got != "" {
+			t.Fatalf("empty allowlist native origin %s must not allow credentials: ACAC=%q", origin, got)
+		}
+	}
+
+	// 普通本地开发端口（如 http://localhost:3001）仍保留原有开发回退（允许携带 Cookie）
+	devReq := httptest.NewRequest("GET", "http://api.example.com/api/auth/session", nil)
+	devReq.Header.Set("Origin", "http://localhost:3001")
+	devOut := httptest.NewRecorder()
+	router.ServeHTTP(devOut, devReq)
+	if devOut.Header().Get("Access-Control-Allow-Origin") != "http://localhost:3001" ||
+		devOut.Header().Get("Access-Control-Allow-Credentials") != "true" {
+		t.Fatalf("dev localhost origin should remain allowed with credentials: ACAO=%q ACAC=%q",
+			devOut.Header().Get("Access-Control-Allow-Origin"),
+			devOut.Header().Get("Access-Control-Allow-Credentials"))
+	}
+}
+
+func TestCORSEmptyAllowlistRejectsNativeAppOriginsWhenDisabled(t *testing.T) {
+	t.Setenv("CANVAS_CORS_ORIGINS", "")
+	t.Setenv("CANVAS_ALLOW_APP_ORIGINS", "false")
+	middleware, err := cors()
+	if err != nil {
+		t.Fatal(err)
+	}
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	router.Use(middleware)
+	router.GET("/api/auth/session", func(c *gin.Context) { c.String(200, "ok") })
+
+	for _, origin := range []string{"https://localhost", "capacitor://localhost", "ionic://localhost"} {
+		req := httptest.NewRequest("GET", "http://api.example.com/api/auth/session", nil)
+		req.Header.Set("Origin", origin)
+		out := httptest.NewRecorder()
+		router.ServeHTTP(out, req)
+		if got := out.Header().Get("Access-Control-Allow-Origin"); got != "" {
+			t.Fatalf("disabled CANVAS_ALLOW_APP_ORIGINS must reject %s even with empty allowlist: ACAO=%q", origin, got)
+		}
+	}
+
+	// 本地开发端口依然不受影响
+	devReq := httptest.NewRequest("GET", "http://api.example.com/api/auth/session", nil)
+	devReq.Header.Set("Origin", "http://localhost:5173")
+	devOut := httptest.NewRecorder()
+	router.ServeHTTP(devOut, devReq)
+	if got := devOut.Header().Get("Access-Control-Allow-Origin"); got != "http://localhost:5173" {
+		t.Fatalf("dev localhost port should still be allowed: ACAO=%q", got)
+	}
+}

@@ -249,17 +249,18 @@ func envDuration(key string, fallback time.Duration) (time.Duration, error) {
 	return parsed, nil
 }
 
-const corsAllowedHeaders = "Accept, Content-Type, Authorization, X-Requested-With, X-Canvas-Scene, X-Idempotency-Key, X-Canvas-Expected-User, X-Canvas-Trace-ID, X-Canvas-Upstream-URL, X-Canvas-Upstream-Format, X-Canvas-Upstream-Base-URL"
+const corsAllowedHeaders = "Accept, Content-Type, Authorization, X-Requested-With, X-Canvas-Scene, X-Canvas-Auth-Mode, X-Idempotency-Key, X-Canvas-Expected-User, X-Canvas-Trace-ID, X-Canvas-Upstream-URL, X-Canvas-Upstream-Format, X-Canvas-Upstream-Base-URL"
 
 const corsAllowedMethods = "GET, POST, PUT, PATCH, DELETE, OPTIONS"
 
 type corsPolicy struct {
-	origins  map[string]struct{}
-	allowAny bool
+	origins         map[string]struct{}
+	allowAny        bool
+	allowAppOrigins bool
 }
 
 func cors() (gin.HandlerFunc, error) {
-	policy, err := parseCORSPolicy(os.Getenv("CANVAS_CORS_ORIGINS"))
+	policy, err := loadCORSPolicy()
 	if err != nil {
 		return nil, err
 	}
@@ -275,15 +276,16 @@ func cors() (gin.HandlerFunc, error) {
 			c.Header("Access-Control-Allow-Origin", "*")
 		} else {
 			origin := strings.TrimSpace(c.GetHeader("Origin"))
-			if origin != "" && !allowedOriginWithPolicy(c, origin, policy) {
-				c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"code": http.StatusForbidden, "data": nil, "msg": "不允许的跨域来源"})
-				return
-			}
 			if origin != "" {
+				allowed, allowCredentials := evaluateOriginWithPolicy(c, origin, policy)
+				if !allowed {
+					c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"code": http.StatusForbidden, "data": nil, "msg": "不允许的跨域来源"})
+					return
+				}
 				c.Header("Access-Control-Allow-Origin", origin)
-				// 凭证必须随具体 Origin 一并收紧：allowAny 时下发 Allow-Credentials 会让任意站点
-				// 用受害者 Cookie 读取响应，因此通配配置下只保留匿名读取。
-				if !policy.allowAny {
+				// 凭证必须随具体 Origin 一并收紧：通配或隐式 App 来源仅用于 Bearer 令牌调用，
+				// 不下发 Allow-Credentials，避免第三方站点借浏览器 Cookie 读取响应。
+				if allowCredentials {
 					c.Header("Access-Control-Allow-Credentials", "true")
 				}
 				c.Header("Vary", "Origin, Access-Control-Request-Method, Access-Control-Request-Headers")
@@ -301,6 +303,19 @@ func cors() (gin.HandlerFunc, error) {
 	}, nil
 }
 
+func loadCORSPolicy() (corsPolicy, error) {
+	policy, err := parseCORSPolicy(os.Getenv("CANVAS_CORS_ORIGINS"))
+	if err != nil {
+		return corsPolicy{}, err
+	}
+	allowAppOrigins, err := envBool("CANVAS_ALLOW_APP_ORIGINS", true)
+	if err != nil {
+		return corsPolicy{}, fmt.Errorf("CANVAS_ALLOW_APP_ORIGINS is invalid: %w", err)
+	}
+	policy.allowAppOrigins = allowAppOrigins
+	return policy, nil
+}
+
 func isPublicCacheableResourceCORSRequest(c *gin.Context) bool {
 	if !strings.HasPrefix(c.Request.URL.Path, "/api/public/resources/") {
 		return false
@@ -314,7 +329,7 @@ func isPublicCacheableResourceCORSRequest(c *gin.Context) bool {
 }
 
 func allowedOrigin(c *gin.Context, origin string) bool {
-	policy, err := parseCORSPolicy(os.Getenv("CANVAS_CORS_ORIGINS"))
+	policy, err := loadCORSPolicy()
 	if err != nil {
 		return false
 	}
@@ -322,7 +337,10 @@ func allowedOrigin(c *gin.Context, origin string) bool {
 }
 
 func parseCORSPolicy(raw string) (corsPolicy, error) {
-	policy := corsPolicy{origins: make(map[string]struct{})}
+	policy := corsPolicy{
+		origins:         make(map[string]struct{}),
+		allowAppOrigins: true,
+	}
 	for _, value := range strings.Split(raw, ",") {
 		value = strings.TrimSpace(value)
 		if value == "" {
@@ -347,40 +365,72 @@ func normalizeCORSOrigin(raw string) (string, error) {
 		return "", fmt.Errorf("origin is empty")
 	}
 	parsed, err := url.Parse(value)
-	if err != nil || parsed.Host == "" || parsed.User != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") {
-		return "", fmt.Errorf("origin must be an http or https origin")
+	if err != nil || parsed.Host == "" || parsed.User != nil {
+		return "", fmt.Errorf("origin must be a valid origin")
+	}
+	scheme := strings.ToLower(parsed.Scheme)
+	switch scheme {
+	case "http", "https":
+	case "capacitor", "ionic":
+		if parsed.Port() != "" || !strings.EqualFold(parsed.Hostname(), "localhost") {
+			return "", fmt.Errorf("app origin must target localhost without port")
+		}
+	default:
+		return "", fmt.Errorf("origin must be an http, https, or app origin")
 	}
 	if parsed.Path != "" && parsed.Path != "/" || parsed.RawQuery != "" || parsed.Fragment != "" {
 		return "", fmt.Errorf("origin must not contain a path, query, or fragment")
 	}
-	return strings.ToLower(parsed.Scheme) + "://" + strings.ToLower(parsed.Host), nil
+	return scheme + "://" + strings.ToLower(parsed.Host), nil
+}
+
+func isNativeAppOrigin(normalizedOrigin string) bool {
+	switch normalizedOrigin {
+	case "capacitor://localhost", "ionic://localhost", "https://localhost":
+		return true
+	default:
+		return false
+	}
 }
 
 func allowedOriginWithPolicy(c *gin.Context, origin string, policy corsPolicy) bool {
+	allowed, _ := evaluateOriginWithPolicy(c, origin, policy)
+	return allowed
+}
+
+func evaluateOriginWithPolicy(c *gin.Context, origin string, policy corsPolicy) (allowed bool, allowCredentials bool) {
 	normalizedOrigin, err := normalizeCORSOrigin(origin)
 	if err != nil {
-		return false
+		return false, false
 	}
 	parsed, err := url.Parse(normalizedOrigin)
 	if err != nil {
-		return false
+		return false, false
 	}
 	requestHost := c.Request.Host
 	if forwardedHost := strings.TrimSpace(c.GetHeader("X-Forwarded-Host")); forwardedHost != "" {
 		requestHost = strings.TrimSpace(strings.Split(forwardedHost, ",")[0])
 	}
-	if strings.EqualFold(parsed.Host, strings.TrimSpace(requestHost)) {
-		return true
+	if (parsed.Scheme == "http" || parsed.Scheme == "https") && strings.EqualFold(parsed.Host, strings.TrimSpace(requestHost)) {
+		return true, !policy.allowAny
 	}
 	if policy.allowAny {
-		return true
+		return true, false
 	}
 	if _, ok := policy.origins[normalizedOrigin]; ok {
-		return true
+		return true, true
 	}
-	if len(policy.origins) > 0 {
-		return false
+	if isNativeAppOrigin(normalizedOrigin) {
+		if policy.allowAppOrigins {
+			return true, false
+		}
+		return false, false
 	}
-	host := strings.ToLower(parsed.Hostname())
-	return (host == "localhost" || host == "127.0.0.1" || host == "::1") && (parsed.Scheme == "http" || parsed.Scheme == "https")
+	if len(policy.origins) == 0 {
+		host := strings.ToLower(parsed.Hostname())
+		if (host == "localhost" || host == "127.0.0.1" || host == "::1") && (parsed.Scheme == "http" || parsed.Scheme == "https") {
+			return true, true
+		}
+	}
+	return false, false
 }

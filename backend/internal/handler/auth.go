@@ -51,8 +51,7 @@ func RegisterAuthRoutes(r *gin.RouterGroup, svc *service.Service) {
 			failService(c, err)
 			return
 		}
-		setSessionCookie(c, result.Session, result.MaxAgeSecs)
-		ok(c, gin.H{"user": result.User})
+		ok(c, issueAuthSession(c, gin.H{"user": result.User}, result.Session, result.MaxAgeSecs))
 	})
 	r.POST("/auth/email-code", func(c *gin.Context) {
 		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 16<<10)
@@ -149,8 +148,7 @@ func RegisterAuthRoutes(r *gin.RouterGroup, svc *service.Service) {
 			failService(c, err)
 			return
 		}
-		setSessionCookie(c, result.Session, result.MaxAgeSecs)
-		ok(c, gin.H{"user": result.User})
+		ok(c, issueAuthSession(c, gin.H{"user": result.User}, result.Session, result.MaxAgeSecs))
 	})
 	r.GET("/auth/linuxdo/start", func(c *gin.Context) {
 		if !enforceRateLimit(c, "linuxdo-start:"+c.ClientIP(), 20, 10*time.Minute) {
@@ -171,7 +169,9 @@ func RegisterAuthRoutes(r *gin.RouterGroup, svc *service.Service) {
 			failService(c, err)
 			return
 		}
-		clearSessionCookie(c)
+		if hasCookieSession(c) || extractBearerToken(c.GetHeader("Authorization")) == "" {
+			clearSessionCookie(c)
+		}
 		ok(c, gin.H{"ok": true})
 	})
 	r.GET("/auth/session", func(c *gin.Context) {
@@ -691,9 +691,40 @@ func currentUser(c *gin.Context, svc *service.Service) (*model.User, error) {
 	return user, nil
 }
 
+const authModeHeader = "X-Canvas-Auth-Mode"
+
+func wantsBearerSession(c *gin.Context) bool {
+	return strings.EqualFold(strings.TrimSpace(c.GetHeader(authModeHeader)), "bearer")
+}
+
+// 普通网页/H5 登录只下发 HttpOnly Cookie；
+// 原生 App 显式通过 X-Canvas-Auth-Mode: bearer 声明令牌模式时，只返回 sessionToken 且不下发 Cookie，避免双重凭证歧义。
+func issueAuthSession(c *gin.Context, payload gin.H, session string, maxAgeSecs int) gin.H {
+	if session == "" {
+		return payload
+	}
+	if wantsBearerSession(c) {
+		c.Header("Cache-Control", "no-store")
+		payload["sessionToken"] = session
+		payload["sessionMaxAgeSecs"] = maxAgeSecs
+		return payload
+	}
+	setSessionCookie(c, session, maxAgeSecs)
+	return payload
+}
+
+func hasCookieSession(c *gin.Context) bool {
+	value, err := c.Cookie(service.SessionCookieName)
+	return err == nil && strings.TrimSpace(value) != ""
+}
+
+// 优先读取浏览器的 HttpOnly 会话 Cookie（确保自定义渠道中转携带上游 Authorization API Key 时不受干扰），
+// 无 Cookie 时再回退读取原生 App 通过 Authorization: Bearer 携带的会话令牌。
 func sessionCookie(c *gin.Context) string {
-	value, _ := c.Cookie(service.SessionCookieName)
-	return value
+	if value, err := c.Cookie(service.SessionCookieName); err == nil && strings.TrimSpace(value) != "" {
+		return value
+	}
+	return extractBearerToken(c.GetHeader("Authorization"))
 }
 
 func passwordResetRateLimitSubject(value string) string {
