@@ -4,7 +4,7 @@ import "gorm.io/gorm"
 
 // 主迁移保留上游编号。只搬移名称、校验值和版本均匹配的旧记录，
 // 保留首次执行时间。目标编号冲突时整个升级事务回滚。
-func reconcileSimpleMigrations(tx *gorm.DB) error {
+func reconcileAIGCMigrations(tx *gorm.DB) error {
 	for _, move := range []struct {
 		from, to int64
 		main     bool

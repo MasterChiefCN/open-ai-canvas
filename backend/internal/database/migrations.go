@@ -1309,7 +1309,7 @@ func MigrateSchema(db *gorm.DB) error {
 		if err := normalizeLegacyWorkbenchMigration(tx); err != nil {
 			return err
 		}
-		if err := reconcileSimpleMigrations(tx); err != nil {
+		if err := reconcileAIGCMigrations(tx); err != nil {
 			return err
 		}
 		plan, err := migrationsForDatabase(tx)

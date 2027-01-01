@@ -101,7 +101,7 @@ func TestMigrateChannelModelProtocolLengthPreservesExistingRows(t *testing.T) {
 	}
 }
 
-func TestMigrateSchemaUpgradesSimpleWorkbenchHistoryV122(t *testing.T) {
+func TestMigrateSchemaUpgradesAIGCWorkbenchHistoryV122(t *testing.T) {
 	db, err := Open(Config{Driver: "sqlite", DSN: ":memory:"})
 	if err != nil {
 		t.Fatal(err)
@@ -132,8 +132,8 @@ func TestMigrateSchemaUpgradesSimpleWorkbenchHistoryV122(t *testing.T) {
 	}
 }
 
-func TestMigrateSchemaReconcilesSimpleAndUpstreamLedgers(t *testing.T) {
-	for _, source := range []string{"simple", "upstream"} {
+func TestMigrateSchemaReconcilesAIGCAndUpstreamLedgers(t *testing.T) {
+	for _, source := range []string{"aigc", "upstream"} {
 		t.Run(source, func(t *testing.T) {
 			db, err := Open(Config{Driver: "sqlite", DSN: ":memory:"})
 			if err != nil {
@@ -144,7 +144,7 @@ func TestMigrateSchemaReconcilesSimpleAndUpstreamLedgers(t *testing.T) {
 			}
 			stamp := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
 			var statements []string
-			if source == "simple" {
+			if source == "aigc" {
 				statements = []string{
 					"DELETE FROM schema_migrations WHERE version >= 127",
 					"INSERT INTO schema_migrations (version, name, checksum, applied_at) SELECT version+115, name, checksum, applied_at FROM yingce_schema_migrations WHERE version IN (12,13)",
@@ -170,7 +170,7 @@ func TestMigrateSchemaReconcilesSimpleAndUpstreamLedgers(t *testing.T) {
 				}
 			}
 			first := 10
-			if source == "simple" {
+			if source == "aigc" {
 				first = 12
 			}
 			var kept int64
