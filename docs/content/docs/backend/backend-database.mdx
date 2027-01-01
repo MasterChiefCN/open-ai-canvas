@@ -5,7 +5,7 @@ description: 影策后端核心持久化表与状态边界
 
 # 后端数据库
 
-## simple 分支升级与限时积分来源
+## aigc 分支升级与限时积分来源
 
 主迁移使用上游 v133。升级事务会把名称和校验值匹配的工作台历史删除记录（原主迁移 v122 或 v127）及视频工具成片名称记录（原 v128）移入独立迁移表 v12、v13，保留执行时间。上游独立迁移中的素材解析和音色绑定从 v6、v7 移到 v10、v11。其他身份冲突会使事务回滚。升级前备份数据库，执行 `migrate-schema up` 后用 `verify` 核对两个迁移表。
 
@@ -82,7 +82,7 @@ description: 影策后端核心持久化表与状态边界
 
 ## 工作台历史（Schema 127）
 
-版本 127 `workbench_history_deletion` 为 `tasks` 增加可空的 `workbench_history_deleted_at`。旧版 simple 已执行此迁移的数据库会在升级事务中将对应记录从 122 移至 127，随后执行上游资源对象等迁移。工作台历史查询只展示该列为空的记录，任务详情、素材和账务查询可照常使用。
+版本 127 `workbench_history_deletion` 为 `tasks` 增加可空的 `workbench_history_deleted_at`。旧版 aigc 已执行此迁移的数据库会在升级事务中将对应记录从 122 移至 127，随后执行上游资源对象等迁移。工作台历史查询只展示该列为空的记录，任务详情、素材和账务查询可照常使用。
 
 ## 发现广场与模板复刻（Schema 121）
 
@@ -211,7 +211,7 @@ unzip database-backup.zip -d database-backup
 
 ## 图片 Token 计费（`yingceSchemaMigrations` v8）
 
-`simple` 分支在独立迁移账本 `yingceSchemaMigrations` 版本 8 `image_token_billing`（保持主 `schemaMigrations` 版本 128 不变，避免占用上游迁移号）增加可空 JSON 文本列：`channel_model_price_tiers.image_token_pricing`、`cost_image_token_pricing`，`logical_models.image_token_pricing`，`billing_orders.image_token_pricing`、`cost_image_token_pricing`、`image_token_usage`，以及 `api_call_logs.image_token_usage`。迁移只添加缺少的列，支持重复执行；历史订单和调用日志保持空值，不反推或重算费用。售价与内部成本分别保存，成本字段不向用户端序列化。
+`aigc` 分支在独立迁移账本 `yingceSchemaMigrations` 版本 8 `image_token_billing`（保持主 `schemaMigrations` 版本 128 不变，避免占用上游迁移号）增加可空 JSON 文本列：`channel_model_price_tiers.image_token_pricing`、`cost_image_token_pricing`，`logical_models.image_token_pricing`，`billing_orders.image_token_pricing`、`cost_image_token_pricing`、`image_token_usage`，以及 `api_call_logs.image_token_usage`。迁移只添加缺少的列，支持重复执行；历史订单和调用日志保持空值，不反推或重算费用。售价与内部成本分别保存，成本字段不向用户端序列化。
 
 ## 图片用量计费（Schema 105）
 
