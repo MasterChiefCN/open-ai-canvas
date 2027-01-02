@@ -26,8 +26,8 @@ const (
 	defaultSiteBrandName   = "影策"
 	defaultSiteTitle       = "影策"
 	defaultSiteDescription = "影策，面向 AI 影视与短剧创作的工作台。"
-	defaultSiteIcon        = "/favicon.ico"
-	defaultSiteTouchIcon   = "/apple-touch-icon.png"
+	defaultSiteIcon        = "/favicon.ico?v=2"
+	defaultSiteTouchIcon   = "/apple-touch-icon.png?v=2"
 )
 
 // indexTemplate 缓存构建产物 index.html，并依据 mtime/size 变化重载：

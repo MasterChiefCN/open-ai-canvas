@@ -13,8 +13,8 @@ func TestRenderSiteMetadataDefaults(t *testing.T) {
 		`<title>影策</title>`,
 		`<meta name="description" content="影策，面向 AI 影视与短剧创作的工作台。" />`,
 		`<link rel="canonical" href="https://canvas.example/" />`,
-		`<link rel="icon" href="/favicon.ico" />`,
-		`<link rel="apple-touch-icon" href="/apple-touch-icon.png" />`,
+		`<link rel="icon" href="/favicon.ico?v=2" />`,
+		`<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2" />`,
 	} {
 		if !strings.Contains(block, want) {
 			t.Fatalf("default metadata missing %q in:\n%s", want, block)

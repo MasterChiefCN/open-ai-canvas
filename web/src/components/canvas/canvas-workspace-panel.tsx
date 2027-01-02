@@ -425,15 +425,7 @@ export function CanvasWorkspacePanel({
             >
                 <nav className="canvas-workspace-rail" aria-label="画布工作区菜单" data-canvas-wheel-scroll>
                     <Link to={workspacePath("/")} className="canvas-workspace-rail-home" aria-label="工作区入口" title="工作区入口" onPointerEnter={dismiss}>
-                        <BrandLogo
-                            className="size-6"
-                            fallback={
-                                <svg width="22" height="18" viewBox="0 0 22 18" aria-hidden fill="currentColor">
-                                    <path d="M6 1h13.5A2.5 2.5 0 0 1 22 3.5V12h-2V4a1 1 0 0 0-1-1H6Z" />
-                                    <path fillRule="evenodd" d="M0 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2Zm7 1v6l5-3Z" />
-                                </svg>
-                            }
-                        />
+                        <BrandLogo className="size-6" />
                     </Link>
                     <div className="canvas-workspace-rail-items">
                         {entries.map(({ id, label, icon: Icon, group }) => (

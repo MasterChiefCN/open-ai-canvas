@@ -15,9 +15,9 @@ describe("app icon bootstrap", () => {
         expect(indexHtml).not.toContain('href="data:,"');
         expect(indexHtml).toContain("<!--site-metadata:start-->");
         expect(indexHtml).toContain("<!--site-metadata:end-->");
-        expect(indexHtml).toContain('<link rel="icon" href="/favicon.ico"');
-        expect(indexHtml).toContain('<link rel="icon" href="/favicon-32x32.png" type="image/png"');
-        expect(indexHtml).toContain('<link rel="apple-touch-icon" href="/apple-touch-icon.png" />');
+        expect(indexHtml).toContain('<link rel="icon" href="/favicon.ico?v=2"');
+        expect(indexHtml).toContain('<link rel="icon" href="/favicon-32x32.png?v=2" type="image/png"');
+        expect(indexHtml).toContain('<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2" />');
     });
 
     test("the static default never points at the runtime brand logo", () => {

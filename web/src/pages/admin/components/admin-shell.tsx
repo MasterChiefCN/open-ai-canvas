@@ -12,7 +12,6 @@ import {
     FileClock,
     HardDrive,
     Home,
-    Infinity as InfinityIcon,
     LibraryBig,
     Moon,
     Palette,
@@ -428,14 +427,7 @@ function AdminShellLayout() {
                                 <AdminTooltip title={collapsed ? (appearance.updates?.enabled ? "查看更新公告" : "查看更新日志") : undefined} placement="right">
                                     <AppChangelogButton
                                         className={cn("admin-sidebar-brand-button", collapsed && "is-collapsed")}
-                                        icon={
-                                            <BrandLogoFrame
-                                                className="admin-sidebar-brand-mark grid shrink-0 place-items-center bg-foreground text-background"
-                                                logoClassName="size-4 object-contain"
-                                                alt=""
-                                                fallback={<InfinityIcon className="size-3.5" />}
-                                            />
-                                        }
+                                        icon={<BrandLogoFrame className="admin-sidebar-brand-mark grid shrink-0 place-items-center bg-foreground text-background" logoClassName="size-4 object-contain" alt="" />}
                                         label={appearance.brandName}
                                         showLabel={!collapsed}
                                         showVersion={!collapsed}
