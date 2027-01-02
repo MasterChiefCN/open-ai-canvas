@@ -9,13 +9,14 @@ import (
 )
 
 // The legacy fixtures record already-applied migrations instead of replaying them.
-// Provide the existing tables the subsequent additive membership migration alters.
+// Include the v75 groups and order fields read by the immediate membership migration.
 func createPreMembershipTables(t *testing.T, db *gorm.DB) {
 	t.Helper()
 	for _, sql := range []string{
 		"CREATE TABLE users (id text PRIMARY KEY,user_group text)",
+		"CREATE TABLE user_groups (id text PRIMARY KEY,code text UNIQUE)",
 		"CREATE TABLE topup_products (id text PRIMARY KEY,kind text,enabled boolean DEFAULT false)",
-		"CREATE TABLE payment_orders (id text PRIMARY KEY,product_kind text,credits_microcredits bigint)",
+		"CREATE TABLE payment_orders (id text PRIMARY KEY,user_id text,product_kind text,status text,credits_microcredits bigint)",
 	} {
 		if err := db.Exec(sql).Error; err != nil {
 			t.Fatal(err)
@@ -37,7 +38,7 @@ func TestMembershipMigrationPreservesExistingPurchases(t *testing.T) {
 	for _, sql := range []string{
 		"INSERT INTO users VALUES ('partner','studio')",
 		"INSERT INTO topup_products (id,kind) VALUES ('space','storage')",
-		"INSERT INTO payment_orders VALUES ('paid','credits',25000000)",
+		"INSERT INTO payment_orders (id,user_id,product_kind,status,credits_microcredits) VALUES ('paid','partner','credits','credited',25000000)",
 	} {
 		if err := db.Exec(sql).Error; err != nil {
 			t.Fatal(err)
@@ -54,7 +55,8 @@ func TestMembershipMigrationPreservesExistingPurchases(t *testing.T) {
 	if err := db.Take(&user).Error; err != nil || user.UserGroup != "studio" || user.MembershipUntil != nil {
 		t.Fatalf("user: %+v %v", user, err)
 	}
-	if err := db.Take(&order).Error; err != nil || order.CreditsMicrocredits != 25000000 || order.MembershipEndsAt != nil || order.ProductKind != model.TopupProductKindCredits {
+	if err := db.Take(&order).Error; err != nil || order.UserID != user.ID || order.Status != model.PaymentOrderCredited ||
+		order.CreditsMicrocredits != 25000000 || order.MembershipEndsAt != nil || order.ProductKind != model.TopupProductKindCredits {
 		t.Fatalf("order: %+v %v", order, err)
 	}
 	if err := db.Take(&product).Error; err != nil || product.Kind != model.TopupProductKindStorage || product.MembershipGroup != "" {
