@@ -67,18 +67,19 @@ type UserGroupView struct {
 
 // UserGroupRequest 是创建/更新分组的入参。编码创建后不可修改。
 type UserGroupRequest struct {
-	Code             string                         `json:"code"`
-	Name             string                         `json:"name"`
-	Description      string                         `json:"description"`
-	BadgeLabel       string                         `json:"badgeLabel"`
-	BadgeStyle       string                         `json:"badgeStyle"`
-	SortOrder        int                            `json:"sortOrder"`
-	RatioBasisPoints int64                          `json:"ratioBasisPoints"`
-	PointsPerUSD     int64                          `json:"pointsPerUsdMicrocredits"`
-	PointsPerCNY     int64                          `json:"pointsPerCnyMicrocredits"`
-	AllChannels      bool                           `json:"allChannels"`
-	ChannelIDs       []string                       `json:"channelIds"`
-	ModelOverrides   []model.UserGroupModelOverride `json:"modelOverrides"`
+	Code               string                         `json:"code"`
+	Name               string                         `json:"name"`
+	Description        string                         `json:"description"`
+	BadgeLabel         string                         `json:"badgeLabel"`
+	BadgeStyle         string                         `json:"badgeStyle"`
+	MembershipPriority *int                           `json:"membershipPriority"`
+	SortOrder          int                            `json:"sortOrder"`
+	RatioBasisPoints   int64                          `json:"ratioBasisPoints"`
+	PointsPerUSD       int64                          `json:"pointsPerUsdMicrocredits"`
+	PointsPerCNY       int64                          `json:"pointsPerCnyMicrocredits"`
+	AllChannels        bool                           `json:"allChannels"`
+	ChannelIDs         []string                       `json:"channelIds"`
+	ModelOverrides     []model.UserGroupModelOverride `json:"modelOverrides"`
 }
 
 // PublicUserGroup 是用户端会话里的分组展示信息，不含渠道绑定。
@@ -487,7 +488,7 @@ func (s *Service) CreateUserGroup(actor *model.User, req UserGroupRequest) (*Use
 	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, err
 	}
-	group := &model.UserGroup{ID: newID(), Code: code}
+	group := &model.UserGroup{ID: newID(), Code: code, MembershipPriority: model.DefaultMembershipPriority(code)}
 	channelIDs, err := s.applyUserGroupRequest(group, req)
 	if err != nil {
 		return nil, err
@@ -621,6 +622,12 @@ func (s *Service) applyUserGroupRequest(group *model.UserGroup, req UserGroupReq
 	group.Description = description
 	group.BadgeLabel = badgeLabel
 	group.BadgeStyle = badgeStyle
+	if req.MembershipPriority != nil {
+		if *req.MembershipPriority < 0 || *req.MembershipPriority > 1000000 {
+			return nil, BadAuthRequest("会员优先级需为 0 到 1000000 之间的整数")
+		}
+		group.MembershipPriority = *req.MembershipPriority
+	}
 	group.SortOrder = req.SortOrder
 	group.RatioBasisPoints = req.RatioBasisPoints
 	group.PointsPerUSD = req.PointsPerUSD
@@ -664,7 +671,7 @@ func userGroupAuditMetadata(group *model.UserGroup, channelIDs []string) map[str
 	return map[string]any{
 		"code": group.Code, "ratioBasisPoints": group.RatioBasisPoints,
 		"pointsPerUsdMicrocredits": group.PointsPerUSD, "pointsPerCnyMicrocredits": group.PointsPerCNY,
-		"allChannels": group.AllChannels, "channelIds": channelIDs, "badgeStyle": group.BadgeStyle,
+		"allChannels": group.AllChannels, "channelIds": channelIDs, "badgeStyle": group.BadgeStyle, "membershipPriority": group.MembershipPriority,
 	}
 }
 

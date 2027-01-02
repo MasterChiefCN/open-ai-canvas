@@ -18,6 +18,7 @@ export type UserGroupFormValues = {
     badgeLabel?: string;
     badgeStyle: UserGroupBadgeStyle;
     sortOrder: number;
+    membershipPriority?: number;
     ratio: number;
     pointsPerUsd: number;
     pointsPerCny: number;
@@ -38,6 +39,7 @@ export function userGroupFormValues(group: UserGroup): UserGroupFormValues {
         badgeLabel: group.badgeLabel,
         badgeStyle: group.badgeStyle,
         sortOrder: group.sortOrder,
+        membershipPriority: group.membershipPriority ?? 0,
         ratio: group.ratioBasisPoints / BPS,
         pointsPerUsd: group.pointsPerUsdMicrocredits / MICRO,
         pointsPerCny: group.pointsPerCnyMicrocredits / MICRO,
@@ -64,6 +66,7 @@ export function userGroupInput(values: UserGroupFormValues): UserGroupInput {
         badgeLabel: values.badgeLabel?.trim() || "",
         badgeStyle: values.badgeStyle,
         sortOrder: values.sortOrder || 0,
+        membershipPriority: values.membershipPriority ?? undefined,
         ratioBasisPoints: toUnits(values.ratio, BPS),
         pointsPerUsdMicrocredits: toUnits(values.pointsPerUsd, MICRO),
         pointsPerCnyMicrocredits: toUnits(values.pointsPerCny, MICRO),

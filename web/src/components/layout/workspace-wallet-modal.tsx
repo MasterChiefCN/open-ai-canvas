@@ -18,6 +18,7 @@ import { formatCredits } from "@/constant/credits";
 import { useAccountFileStorageUsage } from "@/hooks/use-account-file-storage-usage";
 import { currentLocale } from "@/i18n";
 import { accountFileStorageUsageQueryKey, accountStorageMeter } from "@/lib/account-storage-usage";
+import { beijingTime } from "@/lib/credit-expiry";
 import { estimatePaymentCharge, paymentOptionsFromProviders, type PaymentOption } from "@/lib/payment-options";
 import { cn } from "@/lib/utils";
 import { openWorkspaceWallet, WORKSPACE_WALLET_OPEN_EVENT, type WorkspaceWalletOpenDetail } from "@/lib/workspace-wallet";
@@ -173,6 +174,38 @@ export function WorkspaceWalletModal({
         queryFn: getMembership,
         enabled: open && creditsEnabled && (Boolean(membershipEnd) || products.some((p) => p.kind === "membership")),
     });
+    // 即使积分已经用完，短卡到期时也要移除对应的持有标识。
+    useEffect(() => {
+        if (!open || !membership.data?.periods.length) return;
+        const soonest = membership.data.periods.reduce((end, p) => Math.min(end, Date.parse(p.endsAt)), Infinity);
+        if (!Number.isFinite(soonest)) return;
+        const timer = window.setTimeout(
+            () => {
+                void queryClient.invalidateQueries({ queryKey: [...membershipQueryKey, userId] });
+            },
+            Math.min(2_000_000_000, Math.max(1000, soonest - Date.now() + 200)),
+        );
+        return () => window.clearTimeout(timer);
+    }, [open, membership.dataUpdatedAt, userId, queryClient]);
+
+    const previousGroup = useRef(userGroup?.code);
+    useEffect(() => {
+        const changed = previousGroup.current !== userGroup?.code;
+        previousGroup.current = userGroup?.code;
+        if (!open || !changed) return;
+        let cancelled = false;
+        void listTopupProducts()
+            .then(({ products: next }) => {
+                if (!cancelled) setProducts(next.filter((item) => item.enabled));
+            })
+            .catch((error) => {
+                if (!cancelled) message.error(error instanceof Error ? error.message : t("account.wallet.configLoadFailed"));
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [open, userGroup?.code, userId]);
+
     const grantsQuery = useQuery({ queryKey: storageGrantsQueryKey, queryFn: listMyStorageGrants, enabled: open });
     const storageMeter = accountStorageMeter(storageQuery.data);
 
@@ -270,6 +303,7 @@ export function WorkspaceWalletModal({
                 listTopupProducts().then(({ products: next }) => setProducts(next.filter((item) => item.enabled))),
                 announceWalletUpdated(),
                 membership.refetch({ throwOnError: true }),
+                queryClient.invalidateQueries({ queryKey: ["credit-grants", "self", userId] }),
                 refreshMembershipAccess(),
                 queryClient.invalidateQueries({ queryKey: ["drama-models"] }),
             ]);
@@ -406,9 +440,10 @@ export function WorkspaceWalletModal({
     const totalPages = Math.max(1, Math.ceil((historyWallet?.total || 0) / 20));
 
     const now = Date.now();
-    const activePeriod = membership.data?.periods.find((p) => Date.parse(p.startsAt) <= now && Date.parse(p.endsAt) > now);
+    const activePeriod = membership.data?.periods.find((p) => p.membershipGroup === membership.data?.effectiveGroup && p.endsAt === membership.data.effectiveEndsAt && Date.parse(p.endsAt) > now);
+    const latestEnd = (membership.data?.periods || []).reduce((end, period) => Math.max(end, Date.parse(period.endsAt)), now);
     const totalMembershipDays = remainingMembershipDays(membership.data?.periods, now);
-    const passTierLabel = activePeriod ? `${activePeriod.productName} · ${activePeriod.membershipGroupName || activePeriod.membershipGroup}` : userGroup?.name || t("account.wallet.standardAccount");
+    const passTierLabel = activePeriod ? activePeriod.membershipGroupName || activePeriod.membershipGroup : userGroup?.name || t("account.wallet.standardAccount");
 
     const usedBytes = storageQuery.data?.usedBytes || 0;
     const ringPercent = usedBytes > 0 ? Math.max(6, Math.min(100, storageMeter.percent)) : 0;
@@ -457,7 +492,8 @@ export function WorkspaceWalletModal({
 
     const cleanCode = normalizeRedeemCode(code);
     const codeReady = cleanCode.length === 32;
-    const expiring72 = wallet?.policy?.expiring72 || 0;
+    const expiring72 = (wallet?.policy?.expiring24 || 0) + (wallet?.policy?.expiring72 || 0);
+    const nextExpiry = wallet?.policy?.nextExpiry;
     const dateFormatter = useMemo(() => new Intl.DateTimeFormat(currentLocale(), { dateStyle: "medium" }), []);
 
     const formatRedeemRange = (m: RedeemedMembership) => `${dateFormatter.format(new Date(m.startsAt))} – ${dateFormatter.format(new Date(m.endsAt))}`;
@@ -621,15 +657,36 @@ export function WorkspaceWalletModal({
                                     })}
                                 </nav>
 
-                                {creditsEnabled && (totalMembershipDays > 0 || expiring72 > 0) ? (
+                                {creditsEnabled && (totalMembershipDays > 0 || nextExpiry || expiring72 > 0) ? (
                                     <div className="wc-rail-foot">
+                                        {activePeriod && Date.parse(activePeriod.endsAt) < latestEnd && (
+                                            <div className="wc-rail-foot-row">
+                                                <span>{t("membership.tierUntil")}</span>
+                                                <strong>{beijingTime(activePeriod.endsAt).slice(0, 16)}</strong>
+                                            </div>
+                                        )}
+                                        {latestEnd > now && (
+                                            <div className="wc-rail-foot-row">
+                                                <span>{t("membership.memberUntil")}</span>
+                                                <strong>{beijingTime(new Date(latestEnd).toISOString()).slice(0, 16)}</strong>
+                                            </div>
+                                        )}
                                         {totalMembershipDays > 0 && membership.data ? (
                                             <div className="wc-rail-foot-row">
                                                 <span>{t("account.wallet.restoreGroupLabel")}</span>
                                                 <strong>{membership.data.baseGroupName || membership.data.baseGroup}</strong>
                                             </div>
                                         ) : null}
-                                        {expiring72 > 0 ? (
+                                        {nextExpiry ? (
+                                            <div className="wc-rail-foot-row">
+                                                <span>
+                                                    {t("membership.nextExpiry")} · {beijingTime(nextExpiry).slice(5, 10)}
+                                                </span>
+                                                <strong title={beijingTime(nextExpiry) + " UTC+8"} className={Date.parse(nextExpiry) - now <= 72 * 3600000 ? "is-warn" : ""}>
+                                                    {formatCredits(wallet?.policy?.nextExpiryMicrocredits || 0, 6)}
+                                                </strong>
+                                            </div>
+                                        ) : expiring72 > 0 ? (
                                             <div className="wc-rail-foot-row">
                                                 <span>{t("account.wallet.expiringSoonLabel")}</span>
                                                 <strong className="is-warn">{formatCredits(expiring72, 6)}</strong>
@@ -722,17 +779,22 @@ export function WorkspaceWalletModal({
                                                                 {redeemResult.kind === "membership" ? (
                                                                     <>
                                                                         <h3>
-                                                                            {t(Date.parse(redeemResult.membership.startsAt) <= Date.now() + 60_000 ? "account.wallet.redeemMembershipDoneTitle" : "account.wallet.redeemMembershipQueuedTitle", {
+                                                                            {t("account.wallet.redeemMembershipDoneTitle", {
                                                                                 name: redeemResult.membership.productName,
                                                                             })}
                                                                         </h3>
-                                                                        <p>{t(Date.parse(redeemResult.membership.startsAt) <= Date.now() + 60_000 ? "account.wallet.redeemInstantNote" : "account.wallet.redeemQueuedNote")}</p>
+                                                                        <p>{t("account.wallet.redeemInstantNote")}</p>
                                                                         <div className="wc-ticket-result-meta">
                                                                             <span>
                                                                                 {t("membership.months", { n: redeemResult.membership.membershipMonths })} · {redeemResult.membership.membershipGroupName || redeemResult.membership.membershipGroup}
                                                                             </span>
                                                                             <span>{t("account.wallet.redeemPeriodRange", { range: formatRedeemRange(redeemResult.membership) })}</span>
-                                                                            {redeemResult.membership.creditsMicrocredits > 0 ? <span>{t("membership.monthly", { credits: formatCredits(redeemResult.membership.creditsMicrocredits, 6) })}</span> : null}
+                                                                            {redeemResult.membership.firstExpiresAt && (
+                                                                                <span>
+                                                                                    {t("membership.grants")} · {beijingTime(redeemResult.membership.firstExpiresAt)} UTC+8
+                                                                                </span>
+                                                                            )}
+                                                                            {redeemResult.membership.creditsMicrocredits > 0 ? <span>{t("membership.instant", { credits: formatCredits(redeemResult.membership.creditsMicrocredits, 6) })}</span> : null}
                                                                         </div>
                                                                     </>
                                                                 ) : (
@@ -757,9 +819,7 @@ export function WorkspaceWalletModal({
                                                                     className="wc-ghost-btn"
                                                                     onClick={() => {
                                                                         setRedeemResult(null);
-                                                                        setFocusKind(undefined);
-                                                                        setStoreCategory("all");
-                                                                        setSection("store");
+                                                                        switchSection("grants");
                                                                     }}
                                                                 >
                                                                     {t("account.wallet.redeemViewSchedule")}

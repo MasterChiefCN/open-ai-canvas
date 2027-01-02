@@ -6,7 +6,7 @@ import { Trans, useTranslation } from "react-i18next";
 
 import { AnimatedAmount, updateSpotlight, WALLET_EASE } from "@/components/layout/workspace-wallet-motion";
 import { PaymentBrandIcon } from "@/components/payment-brand-icons";
-import { MembershipSchedule } from "@/components/payment/membership";
+import { MembershipPurchasePreview } from "@/components/payment/membership";
 import { formatCredits } from "@/constant/credits";
 import { currentLocale, translate } from "@/i18n";
 import { accountStorageMeter, accountStorageStateMessage, formatStorageCapacity, formatStorageDate, formatStorageDuration } from "@/lib/account-storage-usage";
@@ -125,13 +125,13 @@ function ProductCard({ product, selected, layout, storageTotalBytes, onSelect }:
     );
 }
 
-function MembershipCard({ product, selected, isCurrent, onSelect }: { product: TopupProduct; selected: boolean; isCurrent: boolean; onSelect: () => void }) {
+function MembershipCard({ product, selected, activeCount, onSelect }: { product: TopupProduct; selected: boolean; activeCount: number; onSelect: () => void }) {
     const { t } = useTranslation();
     const availability = productAvailability(product);
     return (
         <button
             type="button"
-            className={cn("wc-spot-card wallet-membership-card", isCurrent && "is-featured", selected && "is-selected")}
+            className={cn("wc-spot-card wallet-membership-card", activeCount > 0 && "is-featured", selected && "is-selected")}
             data-plan={product.membershipMonths}
             aria-pressed={selected}
             disabled={!product.canPurchase}
@@ -142,7 +142,7 @@ function MembershipCard({ product, selected, isCurrent, onSelect }: { product: T
                 <span className="wc-plan-title-wrap">
                     <span className="wc-plan-title-row">
                         <strong>{product.name}</strong>
-                        {isCurrent ? <span className="wc-pill is-accent">{t("account.wallet.currentPlan")}</span> : null}
+                        {activeCount > 0 ? <span className="wc-pill is-accent">{t("account.wallet.currentPlan", { count: activeCount })}</span> : null}
                         {availability ? <span className="wc-pill">{availability}</span> : null}
                     </span>
                     {product.description ? <span className="wc-plan-desc">{product.description}</span> : null}
@@ -181,7 +181,7 @@ function TopupGroup({
     kind,
     products,
     selectedProductId,
-    activePeriod,
+    activePeriods,
     storageTotalBytes,
     onSelectProduct,
     belowCards,
@@ -190,7 +190,7 @@ function TopupGroup({
     kind: TopupProductKind;
     products: TopupProduct[];
     selectedProductId: string;
-    activePeriod?: MembershipPeriod;
+    activePeriods: MembershipPeriod[];
     storageTotalBytes: number;
     onSelectProduct: (id: string) => void;
     belowCards?: ReactNode;
@@ -223,7 +223,7 @@ function TopupGroup({
                                 key={product.id}
                                 product={product}
                                 selected={selectedProductId === product.id}
-                                isCurrent={Boolean(activePeriod && activePeriod.productName === product.name && activePeriod.membershipGroup === product.membershipGroup)}
+                                activeCount={activePeriods.filter((period) => period.productId === product.id).length}
                                 onSelect={() => onSelectProduct(product.id)}
                             />
                         ))}
@@ -377,7 +377,7 @@ export function WalletTopupPanel({
     const visibleKinds = activeCategory !== "all" && availableKinds.includes(activeCategory) ? [activeCategory] : availableKinds;
 
     const now = Date.now();
-    const activePeriod = membership?.periods.find((p) => Date.parse(p.startsAt) <= now && Date.parse(p.endsAt) > now);
+    const activePeriods = membership?.periods.filter((p) => Date.parse(p.startsAt) <= now && Date.parse(p.endsAt) > now) ?? [];
     const selectedKind = selectedProduct ? KIND_META[selectedProduct.kind] : null;
     const SelectedIcon = selectedKind?.icon;
     const selectedKindTone = selectedProduct?.kind === "credits" ? "is-credits" : selectedProduct?.kind === "storage" ? "is-storage" : "";
@@ -400,10 +400,10 @@ export function WalletTopupPanel({
                             kind={kind}
                             products={byKind[kind]}
                             selectedProductId={selectedProduct?.id || ""}
-                            activePeriod={activePeriod}
+                            activePeriods={activePeriods}
                             storageTotalBytes={storageUsage?.totalBytes || 0}
                             onSelectProduct={onSelectProduct}
-                            belowCards={kind === "membership" && (membershipError ? <p role="alert">{membershipError}</p> : membership && <MembershipSchedule state={membership} selected={selectedProduct} />)}
+                            belowCards={kind === "membership" && (membershipError ? <p role="alert">{membershipError}</p> : <MembershipPurchasePreview selected={selectedProduct} />)}
                         >
                             {kind === "storage" ? <StorageSummary usage={storageUsage} grants={storageGrants} selectedAddBytes={selectedProduct?.kind === "storage" ? selectedProduct.storageBytes : 0} onCleanAssets={onCleanAssets} /> : null}
                         </TopupGroup>

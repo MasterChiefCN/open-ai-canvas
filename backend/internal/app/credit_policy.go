@@ -30,6 +30,8 @@ type CreditPolicy struct {
 }
 
 type PublicCreditPolicy struct {
+	NextExpiry               *time.Time `json:"nextExpiry,omitempty"`
+	NextExpiryMicrocredits   int64      `json:"nextExpiryMicrocredits"`
 	CheckinExpiry            string     `json:"checkinExpiry"`
 	NextChange               *time.Time `json:"nextChange,omitempty"`
 	Expiring24               int64      `json:"expiring24"`
@@ -195,8 +197,8 @@ func (s *Service) publicCreditPolicy(userID string) (PublicCreditPolicy, error) 
 	if err != nil {
 		return PublicCreditPolicy{}, err
 	}
-	next, one, three, err := s.repo.CreditOutlook(userID, time.Now().UTC())
-	return PublicCreditPolicy{CheckinExpiry: policy.Expiry["checkin"], NextChange: next, Expiring24: one, Expiring72: three, SignupBonusMicrocredits: policy.SignupBonusMicrocredits, CheckinBonusMicrocredits: policy.CheckinBonusMicrocredits, CheckedInToday: checked}, err
+	outlook, err := s.repo.CreditOutlook(userID, time.Now().UTC())
+	return PublicCreditPolicy{CheckinExpiry: policy.Expiry["checkin"], NextChange: outlook.NextChange, NextExpiry: outlook.NextExpiry, NextExpiryMicrocredits: outlook.NextAmount, Expiring24: outlook.Expiring24, Expiring72: outlook.Expiring72, SignupBonusMicrocredits: policy.SignupBonusMicrocredits, CheckinBonusMicrocredits: policy.CheckinBonusMicrocredits, CheckedInToday: checked}, err
 }
 
 // 单价、数量和倍率全程使用整数并向上取整，避免浮点误差造成少扣积分。

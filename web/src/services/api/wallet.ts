@@ -2,6 +2,7 @@ import { http } from "@/services/api/request";
 export type RedeemBatchKind = "credits" | "membership";
 
 export type RedeemedMembership = {
+    firstExpiresAt?: string;
     productName: string;
     membershipGroup: string;
     membershipGroupName?: string;
@@ -100,6 +101,7 @@ export type CreditLedgerEntry = {
 };
 
 export type WalletBillingEntry = {
+    grantCharges?: { grantId: string; label: string; expiresAt: string; chargedMicrocredits: number }[];
     id: string;
     type: "billing";
     billingOrderId: string;
@@ -132,6 +134,8 @@ export type WalletSummary = {
         checkinBonusMicrocredits: number;
         checkinExpiry?: string;
         nextChange?: string;
+        nextExpiry?: string;
+        nextExpiryMicrocredits?: number;
         expiring24?: number;
         expiring72?: number;
         checkedInToday: boolean;
@@ -150,7 +154,17 @@ export function checkinCredits() {
     return http.post<{ account: CreditAccount; granted: boolean }>("/wallet/checkin");
 }
 
+export type MembershipInstallment = {
+    id: string;
+    paymentOrderId: string;
+    redeemCodeId?: string;
+    sequence: number;
+    startsAt: string;
+    productName: string;
+    amountMicrocredits: number;
+};
 export type CreditGrant = {
+    installment?: MembershipInstallment;
     id: string;
     source: string;
     label: string;
@@ -165,7 +179,7 @@ export type CreditGrant = {
 };
 export function listCreditGrants(page: number, userId?: string) {
     const prefix = userId ? "/admin/users/" + encodeURIComponent(userId) + "/credits" : "/wallet";
-    return http.get<{ grants: CreditGrant[]; total: number; next?: { startsAt: string; productName: string; amountMicrocredits: number } }>(prefix + "/grants", { params: { page, pageSize: 6 } });
+    return http.get<{ grants: CreditGrant[]; total: number; upcoming: MembershipInstallment[] }>(prefix + "/grants", { params: { page, pageSize: 6 } });
 }
 export function changeCreditExpiry(userId: string, grant: CreditGrant, expiresAt: string, reason: string) {
     return http.patch<{ ok: boolean }>("/admin/users/" + encodeURIComponent(userId) + "/credits/grants/" + encodeURIComponent(grant.id), { version: grant.version, expiresAt, reason });

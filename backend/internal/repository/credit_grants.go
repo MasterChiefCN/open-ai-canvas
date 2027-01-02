@@ -3,9 +3,11 @@ package repository
 import (
 	"encoding/json"
 	"errors"
+	"strings"
+	"time"
+
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
-	"time"
 	"yingce/backend/internal/model"
 )
 
@@ -167,22 +169,37 @@ func (r *Repository) RefreshDueCredits(users []string) error {
 	return failure
 }
 
+type CreditOutlook struct {
+	NextChange *time.Time
+	NextExpiry *time.Time
+	NextAmount int64
+	Expiring24 int64
+	Expiring72 int64
+}
+
 // Next balance change or reminder boundary. Only unspent paid credits
 // participate in the reminder. Other grants still schedule a balance refresh.
-func (r *Repository) CreditOutlook(user string, now time.Time) (*time.Time, int64, int64, error) {
+func (r *Repository) CreditOutlook(user string, now time.Time) (CreditOutlook, error) {
+	var out CreditOutlook
 	var grants []model.CreditGrant
 	if err := r.db.Select("source,expires_at,available_microcredits").Where("user_id = ? AND available_microcredits > 0", user).Find(&grants).Error; err != nil {
-		return nil, 0, 0, err
+		return out, err
 	}
-	var next *time.Time
-	var one, three int64
 	consider := func(at time.Time) {
-		if at.After(now) && (next == nil || at.Before(*next)) {
-			next = &at
+		if at.After(now) && (out.NextChange == nil || at.Before(*out.NextChange)) {
+			out.NextChange = &at
 		}
 	}
 	for _, g := range grants {
 		consider(g.ExpiresAt)
+		if g.ExpiresAt.After(now) {
+			if out.NextExpiry == nil || g.ExpiresAt.Before(*out.NextExpiry) {
+				out.NextExpiry = &g.ExpiresAt
+				out.NextAmount = g.AvailableMicrocredits
+			} else if g.ExpiresAt.Equal(*out.NextExpiry) {
+				out.NextAmount += g.AvailableMicrocredits
+			}
+		}
 		if (g.Source != "membership" && g.Source != "credits") || !g.ExpiresAt.After(now) {
 			continue
 		}
@@ -190,9 +207,9 @@ func (r *Repository) CreditOutlook(user string, now time.Time) (*time.Time, int6
 		consider(g.ExpiresAt.Add(-24 * time.Hour))
 		switch remaining := g.ExpiresAt.Sub(now); {
 		case remaining <= 24*time.Hour:
-			one += g.AvailableMicrocredits
+			out.Expiring24 += g.AvailableMicrocredits
 		case remaining <= 72*time.Hour:
-			three += g.AvailableMicrocredits
+			out.Expiring72 += g.AvailableMicrocredits
 		}
 	}
 	var period model.SubscriptionPeriod
@@ -200,13 +217,14 @@ func (r *Repository) CreditOutlook(user string, now time.Time) (*time.Time, int6
 	if res.RowsAffected > 0 {
 		consider(period.StartsAt)
 	}
-	return next, one, three, res.Error
+	return out, res.Error
 }
 
 type GrantPage struct {
-	Grants []model.CreditGrant       `json:"grants"`
-	Total  int64                     `json:"total"`
-	Next   *model.SubscriptionPeriod `json:"next,omitempty"`
+	Upcoming []model.SubscriptionPeriod `json:"upcoming"`
+	Grants   []model.CreditGrant        `json:"grants"`
+	Total    int64                      `json:"total"`
+	Next     *model.SubscriptionPeriod  `json:"next,omitempty"`
 }
 
 func (r *Repository) ListCreditGrants(user string, page, size int) (GrantPage, error) {
@@ -229,12 +247,37 @@ func (r *Repository) ListCreditGrants(user string, page, size int) (GrantPage, e
 			return out, err
 		}
 	}
-	var next model.SubscriptionPeriod
-	res := r.db.Where("user_id = ? AND granted_at IS NULL", user).Order("starts_at").Limit(1).Find(&next)
-	if res.RowsAffected > 0 {
-		out.Next = &next
+	// 仅关联本页的已发批次，不把内部流水引用作为客户端协议。
+	var ids []string
+	for _, grant := range out.Grants {
+		if id, ok := strings.CutPrefix(grant.ReferenceKey, "installment:"); ok {
+			ids = append(ids, id)
+		}
 	}
-	return out, res.Error
+	if len(ids) > 0 {
+		var issued []model.SubscriptionPeriod
+		if err := r.db.Where("user_id = ? AND id IN ?", user, ids).Find(&issued).Error; err != nil {
+			return out, err
+		}
+		byRef := make(map[string]*model.SubscriptionPeriod, len(issued))
+		for i := range issued {
+			byRef["installment:"+issued[i].ID] = &issued[i]
+		}
+		for i := range out.Grants {
+			out.Grants[i].Installment = byRef[out.Grants[i].ReferenceKey]
+		}
+	}
+
+	// 每份仍在发放的订阅各取下一期，同一时刻的多笔发放也全部返回。
+	next := r.db.Model(&model.SubscriptionPeriod{}).Select("payment_order_id, redeem_code_id, MIN(sequence) AS seq").
+		Where("user_id = ? AND granted_at IS NULL", user).Group("payment_order_id, redeem_code_id")
+	err := r.db.Table("subscription_periods AS p").Select("p.*").
+		Joins("JOIN (?) AS n ON p.payment_order_id = n.payment_order_id AND p.redeem_code_id = n.redeem_code_id AND p.sequence = n.seq", next).
+		Where("p.user_id = ? AND p.granted_at IS NULL", user).Order("p.starts_at, p.id").Find(&out.Upcoming).Error
+	if len(out.Upcoming) > 0 {
+		out.Next = &out.Upcoming[0]
+	}
+	return out, err
 }
 
 func (r *Repository) SetCreditExpiry(user, id, actor, reason string, version int64, end time.Time) error {

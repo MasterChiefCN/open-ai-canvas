@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 
 import { formatCredits } from "@/constant/credits";
 import { currentLocale } from "@/i18n";
+import { beijingTime } from "@/lib/credit-expiry";
 import { generationErrorMessage } from "@/lib/generation-error";
 import { cn } from "@/lib/utils";
 import type { WalletCreditEntry, WalletHistoryEntry } from "@/services/api/wallet";
@@ -71,6 +72,18 @@ export function WalletHistoryRow({ entry }: { entry: WalletHistoryEntry }) {
                 <strong>{summary ? `${title} · ${summary}` : title}</strong>
                 {detail ? <span className="workspace-wallet-ledger-detail">{detail}</span> : null}
                 {description ? <span title={description}>{description}</span> : null}
+                {billing?.grantCharges?.length ? (
+                    <details className="wc-grant-charges">
+                        <summary>
+                            {t("membership.charges")} · {billing.grantCharges.length}
+                        </summary>
+                        {billing.grantCharges.map((part) => (
+                            <div key={part.grantId}>
+                                {part.label} · #{part.grantId.slice(-6)} · {beijingTime(part.expiresAt)} UTC+8 · {t("account.wallet.ledger.actualCharge", { amount: formatCredits(part.chargedMicrocredits, 6) })}
+                            </div>
+                        ))}
+                    </details>
+                ) : null}
             </div>
             <time dateTime={entry.createdAt}>{new Date(entry.createdAt).toLocaleString(currentLocale(), { hour12: false })}</time>
             {entry.type !== "billing" ? (

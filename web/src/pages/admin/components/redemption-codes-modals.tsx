@@ -182,7 +182,7 @@ export function CreateRedeemBatchDrawer({
                     <section className="admin-redemption-drawer-section">
                         <div className="admin-redemption-drawer-section-heading">
                             <h3>批次参数</h3>
-                            <p>{isMembership ? "核销后立即开通会员订阅，续费或换档将顺延至现有会员时段结束后生效；单批最多生成 5,000 个兑换码。" : "积分最多保留 6 位小数；单批最多生成 5,000 个兑换码。"}</p>
+                            <p>{isMembership ? "核销后立即生效。积分可叠加，每批独立到期。单批最多生成 5,000 个兑换码。" : "积分最多保留 6 位小数；单批最多生成 5,000 个兑换码。"}</p>
                         </div>
                         <Form.Item name="kind" label="兑换码类型">
                             <Segmented
@@ -206,7 +206,7 @@ export function CreateRedeemBatchDrawer({
                                 <Form.Item
                                     name="membershipProductName"
                                     label="会员套餐名称"
-                                    extra="将展示在用户的会员排期、积分有效期与充值记录中。"
+                                    extra="将展示在用户的订阅明细、积分有效期与充值记录中。"
                                     rules={[
                                         { required: true, whitespace: true, message: "请填写会员套餐名称" },
                                         { max: 120, message: "会员套餐名称不能超过 120 个字符" },

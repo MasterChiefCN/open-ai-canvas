@@ -18,10 +18,12 @@ var membershipCards = map[string]struct {
 }
 
 type MembershipStatus struct {
-	SalesEnabled  bool                     `json:"salesEnabled"`
-	BaseGroup     string                   `json:"baseGroup"`
-	BaseGroupName string                   `json:"baseGroupName,omitempty"`
-	Periods       []model.MembershipPeriod `json:"periods"`
+	SalesEnabled    bool                     `json:"salesEnabled"`
+	BaseGroup       string                   `json:"baseGroup"`
+	BaseGroupName   string                   `json:"baseGroupName,omitempty"`
+	EffectiveGroup  string                   `json:"effectiveGroup,omitempty"`
+	EffectiveEndsAt *time.Time               `json:"effectiveEndsAt,omitempty"`
+	Periods         []model.MembershipPeriod `json:"periods"`
 }
 
 func (s *Service) membershipSalesEnabled() (bool, error) {
@@ -86,12 +88,16 @@ func (s *Service) MembershipStatus(user *model.User) (*MembershipStatus, error) 
 	for i := range rows {
 		rows[i].MembershipGroupName = lookupUserGroupName(names, rows[i].MembershipGroup)
 	}
-	return &MembershipStatus{
+	status := &MembershipStatus{
 		SalesEnabled:  enabled,
 		BaseGroup:     baseGroup,
 		BaseGroupName: lookupUserGroupName(names, baseGroup),
 		Periods:       rows,
-	}, nil
+	}
+	if len(rows) > 0 {
+		status.EffectiveGroup, status.EffectiveEndsAt = rows[0].MembershipGroup, &rows[0].MembershipEndsAt
+	}
+	return status, nil
 }
 
 func (s *Service) effectiveMembershipGroup(user *model.User, now time.Time) (*resolvedUserGroup, *time.Time, error) {

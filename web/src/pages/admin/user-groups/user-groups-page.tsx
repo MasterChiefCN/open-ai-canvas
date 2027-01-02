@@ -79,7 +79,7 @@ export default function UserGroupsPage() {
                                 {group.isDefault ? <AdminFieldTag>默认</AdminFieldTag> : null}
                             </div>
                         }
-                        secondary={[group.code, group.description].filter(Boolean).join(" · ")}
+                        secondary={[group.code, `会员优先级 ${group.membershipPriority ?? 0}`, group.description].filter(Boolean).join(" · ")}
                     />
                 ),
             },

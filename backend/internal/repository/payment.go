@@ -365,7 +365,7 @@ func (r *Repository) CompletePaymentOrder(providerID, merchantOrderNo string, ev
 			return ErrPaymentTradeNoConflict
 		}
 		referenceKey := "payment:" + providerID + ":" + merchantOrderNo
-		now := time.Now()
+		now := time.Now().UTC().Truncate(time.Microsecond)
 		if storageOrder {
 			if err := grantPaymentStorage(tx, &order, referenceKey, now); err != nil {
 				return err

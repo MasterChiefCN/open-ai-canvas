@@ -833,6 +833,7 @@ var yingceSchemaMigrations = []migration{
 		}
 		return ensureColumns(tx, &model.BillingCreditAllocation{}, "SourceBucket")
 	}},
+	{version: 15, name: "immediate_memberships", checksum: "sha256:aigc-immediate-memberships-v1", apply: migrateImmediateMemberships},
 }
 
 // migrateDramaCastVoiceLooks 为短剧设定补角色声音（声音库条目与样本音频）和造型（所属角色、造型名、默认适用章节）。

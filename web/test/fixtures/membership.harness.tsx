@@ -115,13 +115,19 @@ async function renderWallet() {
                         { ...product, id: "membership-quarter", name: "季卡", membershipMonths: 3, amountFen: 4990, creditsMicrocredits: 600_000_000, effectiveExpiry: "days:15", termsVersion: "terms-quarter-v1" },
                     ],
                 });
-            case "/payments/membership":
+            case "/payments/membership": {
+                const effectiveEndsAt = new Date(Date.now() + 86_400_000).toISOString();
                 return response({
                     salesEnabled: true,
                     baseGroup: "partner",
                     baseGroupName: "合作伙伴",
-                    periods: [{ productName: "周卡", membershipGroup: "basic", membershipGroupName: "基础会员", startsAt: new Date(Date.now() - 86_400_000).toISOString(), endsAt: new Date(Date.now() + 86_400_000).toISOString() }],
+                    effectiveGroup: "basic",
+                    effectiveEndsAt,
+                    periods: [
+                        { id: "pass1", source: "payment", productId: "membership-month", productName: "月卡", membershipGroup: "basic", membershipGroupName: "基础会员", startsAt: new Date(Date.now() - 86_400_000).toISOString(), endsAt: effectiveEndsAt },
+                    ],
                 });
+            }
             case "/payments/orders":
                 orders.push(JSON.parse(request.data));
                 return response({
@@ -188,7 +194,7 @@ async function clickButton(label: string) {
     await act(async () => button!.click());
 }
 
-test("wallet shows the queued switch and sends the displayed membership offer to checkout", async () => {
+test("wallet shows the immediate grant and sends the displayed membership offer to checkout", async () => {
     const modal = await renderWallet();
     try {
         await act(async () => {
@@ -211,10 +217,11 @@ test("wallet shows the queued switch and sends the displayed membership offer to
         expect(quarter.getAttribute("aria-pressed")).toBe("true");
         await act(async () => month.click());
         expect(month.getAttribute("aria-pressed")).toBe("true");
-        expect(document.body.textContent).toContain("周卡 · 基础会员");
-        expect(document.body.textContent).toContain("全部会员时段结束后恢复分组 合作伙伴");
+        expect(document.body.textContent).toContain("基础会员");
+        expect(document.body.textContent).toContain("已持有 1 份");
         expect(document.body.textContent).toContain("1 个月 · VIP 权益 · 每月 500 积分 · 本期结束清零");
-        expect(document.body.textContent).toContain("预计生效");
+        expect(document.body.textContent).toContain("立即到账 500 积分");
+        expect(document.body.textContent).not.toContain("时段衔接");
         await clickButton("立即支付");
         expect(modal.orders).toHaveLength(1);
         expect(modal.orders[0]).toMatchObject({ productId: "membership-month", providerId: "provider", membershipVersion: "terms-month-v1" });

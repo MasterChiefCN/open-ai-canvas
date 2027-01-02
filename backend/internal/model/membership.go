@@ -14,6 +14,9 @@ type MembershipTerms struct {
 }
 
 type MembershipPeriod struct {
+	ID                  string    `json:"id"`
+	ProductID           string    `json:"productId,omitempty"`
+	Source              string    `json:"source"`
 	ProductName         string    `json:"productName"`
 	MembershipGroup     string    `json:"membershipGroup"`
 	MembershipGroupName string    `json:"membershipGroupName,omitempty" gorm:"-"`

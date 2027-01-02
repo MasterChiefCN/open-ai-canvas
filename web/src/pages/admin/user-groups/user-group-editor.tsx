@@ -183,6 +183,9 @@ export function UserGroupEditor({ open, group, onClose, onSaved }: { open: boole
                     )}
                 </Form.List>
 
+                <Form.Item name="membershipPriority" label="会员权益优先级" className="mt-4" extra="数字越大越优先，同级取到期较晚的分组。新建分组留空时，编码 vip 默认 10，svip 默认 20，其他默认 0。">
+                    <InputNumber className="w-40" placeholder="自动" min={0} max={1000000} precision={0} />
+                </Form.Item>
                 <Form.Item name="sortOrder" label="排序" className="mt-4" extra="数字越小越靠前。">
                     <InputNumber className="w-40" min={-100000} max={100000} />
                 </Form.Item>

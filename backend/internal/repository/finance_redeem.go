@@ -119,13 +119,14 @@ func (r *Repository) AdjustCredits(userID string, actorUserID string, amount int
 }
 
 type RedeemedMembership struct {
-	ProductName         string    `json:"productName"`
-	MembershipGroup     string    `json:"membershipGroup"`
-	MembershipGroupName string    `json:"membershipGroupName,omitempty"`
-	MembershipMonths    int       `json:"membershipMonths"`
-	CreditsMicrocredits int64     `json:"creditsMicrocredits"`
-	StartsAt            time.Time `json:"startsAt"`
-	EndsAt              time.Time `json:"endsAt"`
+	FirstExpiresAt      *time.Time `json:"firstExpiresAt,omitempty"`
+	ProductName         string     `json:"productName"`
+	MembershipGroup     string     `json:"membershipGroup"`
+	MembershipGroupName string     `json:"membershipGroupName,omitempty"`
+	MembershipMonths    int        `json:"membershipMonths"`
+	CreditsMicrocredits int64      `json:"creditsMicrocredits"`
+	StartsAt            time.Time  `json:"startsAt"`
+	EndsAt              time.Time  `json:"endsAt"`
 }
 
 type RedeemCodeResult struct {
@@ -261,7 +262,7 @@ func (r *Repository) RedeemCodeWithResult(userID string, codeHash string, redeem
 		// 与 grantMembership 保持一致的锁顺序（users -> credit_accounts），避免并发支付回调与会员兑换死锁。
 		var user model.User
 		if isMembership {
-			if err := tx.Select("id", "membership_until").Clauses(clause.Locking{Strength: "UPDATE"}).First(&user, "id = ?", userID).Error; err != nil {
+			if err := tx.Select("id").Clauses(clause.Locking{Strength: "UPDATE"}).First(&user, "id = ?", userID).Error; err != nil {
 				return err
 			}
 		}
@@ -297,9 +298,6 @@ func (r *Repository) RedeemCodeWithResult(userID string, codeHash string, redeem
 				return ErrRedeemCodeInvalid
 			}
 			start := now
-			if user.MembershipUntil != nil && user.MembershipUntil.After(start) {
-				start = user.MembershipUntil.UTC()
-			}
 			end := model.CreditMonth(start, batch.MembershipMonths)
 			query := tx.Model(&model.RedeemCode{}).Where("id = ? AND status = ?", code.ID, model.RedeemCodeUnused)
 			if code.ExpiresAt != nil {
@@ -319,32 +317,19 @@ func (r *Repository) RedeemCodeWithResult(userID string, codeHash string, redeem
 			if productName == "" {
 				productName = "会员订阅"
 			}
+			var firstExpiresAt *time.Time
 			if batch.AmountMicrocredits > 0 {
 				rule := strings.TrimSpace(batch.CreditExpiry)
 				if rule == "" {
 					rule = "period"
 				}
-				periods := make([]model.SubscriptionPeriod, 0, batch.MembershipMonths)
-				for i := 0; i < batch.MembershipMonths; i++ {
-					from, to := model.CreditMonth(start, i), model.CreditMonth(start, i+1)
-					deadline, err := model.CreditDeadline(rule, from, to)
-					if err != nil {
-						return err
-					}
-					periods = append(periods, model.SubscriptionPeriod{
-						ID: newRepositoryID(), UserID: userID, PaymentOrderID: "", RedeemCodeID: code.ID,
-						Sequence: i + 1, ProductName: productName, AmountMicrocredits: batch.AmountMicrocredits,
-						StartsAt: from, EndsAt: to, ExpiresAt: deadline,
-					})
-				}
-				if err := tx.CreateInBatches(&periods, 50).Error; err != nil {
+				first := model.SubscriptionPeriod{UserID: userID, RedeemCodeID: code.ID, ProductName: productName, AmountMicrocredits: batch.AmountMicrocredits, StartsAt: start}
+				if err := activateMembership(tx, &account, &first, batch.MembershipMonths, rule); err != nil {
 					return err
 				}
-				if err := refreshLockedAccount(tx, &account, now); err != nil {
-					return err
-				}
+				firstExpiresAt = &first.ExpiresAt
 			}
-			if err := tx.Table("users").Where("id = ?", userID).Update("membership_until", end).Error; err != nil {
+			if err := extendMembershipUntil(tx, userID, end); err != nil {
 				return err
 			}
 			if err := tx.First(&account, "user_id = ?", userID).Error; err != nil {
@@ -354,6 +339,7 @@ func (r *Repository) RedeemCodeWithResult(userID string, codeHash string, redeem
 				Account: account,
 				Kind:    model.RedeemBatchKindMembership,
 				Membership: &RedeemedMembership{
+					FirstExpiresAt:      firstExpiresAt,
 					ProductName:         productName,
 					MembershipGroup:     batch.MembershipGroup,
 					MembershipMonths:    batch.MembershipMonths,

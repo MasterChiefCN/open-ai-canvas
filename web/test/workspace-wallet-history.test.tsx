@@ -29,6 +29,18 @@ describe("wallet order history", () => {
         expect(html.match(/<article/g)).toHaveLength(1);
     });
 
+    test("shows the individual grant deductions without splitting a billing row", () => {
+        const parts = [
+            { grantId: "grant-1", label: "新卡", expiresAt: "2027-01-08T02:00:00Z", chargedMicrocredits: 3000 },
+            { grantId: "grant-2", label: "旧卡", expiresAt: "2027-01-22T02:00:00Z", chargedMicrocredits: 904 },
+        ];
+        const html = renderToStaticMarkup(<WalletHistoryRow entry={{ ...settled, grantCharges: parts }} />);
+        expect(html).toContain("积分批次扣费明细");
+        expect(html).toContain("0.003 积分");
+        expect(html).toContain("0.000904 积分");
+        expect(html.match(/<article/g)).toHaveLength(1);
+    });
+
     test("keeps microcredit precision and zero-cost settlements", () => {
         const tiny = renderToStaticMarkup(<WalletHistoryRow entry={{ ...settled, reservedMicrocredits: 55, chargedMicrocredits: 5, refundedMicrocredits: 50 }} />);
         expect(tiny).toContain("实际消耗 0.000005 积分");

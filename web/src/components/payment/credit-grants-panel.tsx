@@ -10,7 +10,7 @@ import { beijingTime } from "@/lib/credit-expiry";
 import { cn } from "@/lib/utils";
 import type { MembershipPeriod } from "@/services/api/membership";
 import { redeemCapabilityLabel } from "@/services/api/admin-finance";
-import { changeCreditExpiry, listCreditGrants, type CreditGrant } from "@/services/api/wallet";
+import { changeCreditExpiry, listCreditGrants, type CreditGrant, type MembershipInstallment } from "@/services/api/wallet";
 
 export function CreditGrantsPanel({ adminUserId, ownerId, expiring72Microcredits = 0, membershipPeriods }: { adminUserId?: string; ownerId?: string; expiring72Microcredits?: number; membershipPeriods?: MembershipPeriod[] }) {
     const { t } = useTranslation();
@@ -28,6 +28,11 @@ export function CreditGrantsPanel({ adminUserId, ownerId, expiring72Microcredits
         refetchInterval: 30000,
     });
 
+    const installmentLabel = (p: MembershipInstallment) => {
+        const source = p.redeemCodeId ? t("membership.redeemed") : t("membership.paid");
+        const id = p.redeemCodeId || p.paymentOrderId;
+        return `${source} · ${id.slice(-6)} · ${t("membership.installment", { n: p.sequence })}`;
+    };
     const save = async () => {
         if (!edit || !adminUserId) return;
         const date = new Date(end + "+08:00");
@@ -49,6 +54,7 @@ export function CreditGrantsPanel({ adminUserId, ownerId, expiring72Microcredits
         }
     };
 
+    const upcoming = data?.upcoming ?? [];
     if (isLoading) return adminUserId ? <Spin /> : <Skeleton active paragraph={{ rows: 6 }} />;
     if (error || !data) return <span role="alert">{error?.message}</span>;
 
@@ -59,16 +65,16 @@ export function CreditGrantsPanel({ adminUserId, ownerId, expiring72Microcredits
                     <h3 className="font-semibold">{t("membership.grants")}</h3>
                     <p className="text-foreground/65">{t("membership.guide")}</p>
                 </div>
-                {data.next ? (
-                    <div className="rounded-lg border p-3">
+                {upcoming.map((p) => (
+                    <div key={p.id} className="rounded-lg border p-3">
                         <strong>
-                            {t("membership.next")} · {beijingTime(data.next.startsAt)}
+                            {t("membership.next")} · {beijingTime(p.startsAt)}
                         </strong>
                         <div>
-                            {data.next.productName} · +{formatCredits(data.next.amountMicrocredits, 6)}
+                            {p.productName} · +{formatCredits(p.amountMicrocredits, 6)} · {installmentLabel(p)}
                         </div>
                     </div>
-                ) : null}
+                ))}
                 {data.grants.length === 0 ? <p>{t("membership.emptyGrants")}</p> : null}
                 {data.grants.map((g) => {
                     const left = Date.parse(g.expiresAt) - Date.now();
@@ -82,6 +88,10 @@ export function CreditGrantsPanel({ adminUserId, ownerId, expiring72Microcredits
                                     </strong>
                                     <div className="text-xs text-foreground/65">
                                         {beijingTime(g.startsAt)} – {beijingTime(g.expiresAt)}
+                                        <div>
+                                            #{g.id.slice(-6)}
+                                            {g.installment && " · " + installmentLabel(g.installment)}
+                                        </div>
                                     </div>
                                     {left <= 3 * 86400000 ? <span className="text-xs text-amber-600">{t(left <= 0 ? "membership.expired" : "membership.soon")}</span> : null}
                                 </div>
@@ -141,19 +151,24 @@ export function CreditGrantsPanel({ adminUserId, ownerId, expiring72Microcredits
     const now = Date.now();
     const activePeriods = (membershipPeriods || []).filter((p) => Date.parse(p.endsAt) > now);
     const totalMembershipDays = remainingMembershipDays(activePeriods, now);
-    const showKpis = Boolean(data.next || expiring72Microcredits > 0 || activePeriods.length > 0);
+    const showKpis = Boolean(upcoming.length || expiring72Microcredits > 0 || activePeriods.length > 0);
 
     return (
         <section className="wc-grants-wrap">
             {showKpis ? (
                 <div className="wc-grants-kpis">
-                    {data.next ? (
+                    {upcoming.length > 0 ? (
                         <div className="wc-kpi-card">
                             <div className="wc-kpi-label">{t("membership.next")}</div>
-                            <div className="wc-kpi-value is-accent">+{formatCredits(data.next.amountMicrocredits, 6)}</div>
-                            <div className="wc-kpi-sub">
-                                {data.next.productName} · {beijingTime(data.next.startsAt)}
-                            </div>
+                            {upcoming.map((p) => (
+                                <div key={p.id}>
+                                    <div className="wc-kpi-value is-accent">+{formatCredits(p.amountMicrocredits, 6)}</div>
+                                    <div className="wc-kpi-sub">
+                                        {p.productName} · {beijingTime(p.startsAt)}
+                                    </div>
+                                    <div className="wc-kpi-sub">{installmentLabel(p)}</div>
+                                </div>
+                            ))}
                         </div>
                     ) : null}
                     <div className="wc-kpi-card">
@@ -165,7 +180,11 @@ export function CreditGrantsPanel({ adminUserId, ownerId, expiring72Microcredits
                         <div className="wc-kpi-card">
                             <div className="wc-kpi-label">{t("account.wallet.activePeriodsLabel")}</div>
                             <div className="wc-kpi-value">{t("account.wallet.activePeriodsValue", { count: activePeriods.length, days: totalMembershipDays })}</div>
-                            <div className="wc-kpi-sub">{activePeriods[0]?.productName}</div>
+                            {activePeriods.map((p) => (
+                                <div key={p.source + p.id} className="wc-kpi-sub">
+                                    {p.productName} · {p.membershipGroupName || p.membershipGroup} · {beijingTime(p.endsAt)}
+                                </div>
+                            ))}
                         </div>
                     ) : null}
                 </div>
@@ -215,6 +234,10 @@ export function CreditGrantsPanel({ adminUserId, ownerId, expiring72Microcredits
                                         </div>
                                         <div className="wc-grant-dates">
                                             {beijingTime(g.startsAt)} – {beijingTime(g.expiresAt)}
+                                            <div>
+                                                #{g.id.slice(-6)}
+                                                {g.installment && " · " + installmentLabel(g.installment)}
+                                            </div>
                                         </div>
                                     </div>
                                     <div className="wc-grant-amount">

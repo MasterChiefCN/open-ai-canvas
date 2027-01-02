@@ -247,7 +247,7 @@ func TestMembershipRedeemBatchLifecycle(t *testing.T) {
 		t.Fatal("expected second redeem in onePerUser membership batch to fail")
 	}
 
-	// 核销第二批自定义会员卡（0 月度积分，仅分组权益），验证顺延衔接。
+	// 核销第二批自定义会员卡（0 月度积分，仅分组权益），验证同时生效，短卡不缩短原有效期。
 	customBatch, err := s.AdminCreateRedeemBatch(admin, CreateRedeemBatchRequest{
 		Kind:                  model.RedeemBatchKindMembership,
 		MembershipProductName: "工作室体验卡",
@@ -263,15 +263,18 @@ func TestMembershipRedeemBatchLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RedeemCode(second membership) error = %v", err)
 	}
-	if !res2.Membership.StartsAt.Equal(res1.Membership.EndsAt) || !res2.Membership.EndsAt.Equal(model.CreditMonth(res1.Membership.EndsAt, 1)) {
-		t.Fatalf("second membership did not chain after first: first=%+v second=%+v", res1.Membership, res2.Membership)
+	if !res2.Membership.StartsAt.Before(res1.Membership.EndsAt) || !res2.Membership.EndsAt.Equal(model.CreditMonth(res2.Membership.StartsAt, 1)) {
+		t.Fatalf("second membership did not start immediately: first=%+v second=%+v", res1.Membership, res2.Membership)
+	}
+	if latest, err := s.repo.User(user.ID); err != nil || latest.MembershipUntil == nil || !latest.MembershipUntil.Equal(res1.Membership.EndsAt) {
+		t.Fatalf("short redemption truncated the existing membership: %+v, %v", latest, err)
 	}
 	// 0 月度积分不新增 SubscriptionPeriod。
 	if err := db.Model(&model.SubscriptionPeriod{}).Where("user_id = ?", user.ID).Count(&totalPeriods).Error; err != nil || totalPeriods != 3 {
 		t.Fatalf("zero-credit membership should not create subscription periods, got %d (err=%v)", totalPeriods, err)
 	}
 	status, err := s.MembershipStatus(reloadedUser)
-	if err != nil || len(status.Periods) != 2 || status.Periods[0].MembershipGroupName != "VIP 会员" || status.Periods[1].MembershipGroupName != "工作室版" || !status.Periods[0].MembershipEndsAt.Equal(status.Periods[1].MembershipStartsAt) {
+	if err != nil || len(status.Periods) != 2 || status.Periods[0].MembershipGroupName != "VIP 会员" || status.Periods[1].MembershipGroupName != "工作室版" || !status.Periods[1].MembershipStartsAt.Before(status.Periods[0].MembershipEndsAt) || status.EffectiveGroup != "vip" {
 		t.Fatalf("MembershipStatus = %+v, err = %v", status, err)
 	}
 	codePage, err := s.AdminRedeemCodePage(admin, created.Batch.ID, "redeemed", 1, 50)

@@ -5,13 +5,22 @@ import { useTranslation } from "react-i18next";
 
 import { PaymentCheckoutCode } from "@/components/payment-checkout-code";
 import { AppModal } from "@/components/ui/product/app-modal";
+import { formatCredits } from "@/constant/credits";
 import { translate } from "@/i18n";
 import { createClientUUID } from "@/lib/client-id";
+import { beijingTime, exampleDeadline } from "@/lib/credit-expiry";
 import { paymentOrderGrantLabel } from "@/lib/payment-order-grant";
 import { closePaymentOrder, createPaymentOrder, formatPaymentAmount, getPaymentOrder, queryPaymentOrder, refreshPaymentCheckout, type PaymentOrder } from "@/services/api/payments";
 
 function grantedText(order: PaymentOrder) {
-    if (order.productKind === "membership") return translate("membership.confirmed");
+    if (order.productKind === "membership") {
+        if (order.membershipStartsAt && order.membershipMonths && order.creditsMicrocredits > 0) {
+            const deadline = exampleDeadline(Date.parse(order.membershipStartsAt), order.creditExpiry || "period");
+            const expiry = Number.isFinite(deadline) ? " · " + translate("membership.grants") + " " + beijingTime(new Date(deadline).toISOString()) + " UTC+8" : "";
+            return translate("membership.instant", { credits: formatCredits(order.creditsMicrocredits, 6) }) + expiry;
+        }
+        return translate("membership.confirmed");
+    }
     return order.productKind === "storage" ? translate("account.payment.grantedStorage") : translate("account.payment.grantedCredits");
 }
 
@@ -180,7 +189,7 @@ export function usePaymentOrderFlow({ onGranted }: { onGranted: (order: PaymentO
                     </p>
                     {order.membershipStartsAt && order.membershipEndsAt && (
                         <p>
-                            {new Date(order.membershipStartsAt).toLocaleString()} – {new Date(order.membershipEndsAt).toLocaleString()}
+                            {beijingTime(order.membershipStartsAt)} – {beijingTime(order.membershipEndsAt)} UTC+8
                         </p>
                     )}
                     {order.status === "pending" && order.checkout.mode === "qr_code" && order.checkout.value ? (

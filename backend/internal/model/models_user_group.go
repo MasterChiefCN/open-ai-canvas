@@ -20,6 +20,17 @@ const (
 	UserGroupBadgeSVIP = "svip"
 )
 
+func DefaultMembershipPriority(code string) int {
+	switch code {
+	case "svip":
+		return 20
+	case "vip":
+		return 10
+	default:
+		return 0
+	}
+}
+
 // UserGroup 是用户分组：统一折扣倍率、货币兑换积分比例和可见渠道范围。
 // RatioBasisPoints 10000 = 1.0（不打折），8000 = 8 折。
 // PointsPerUSD/PointsPerCNY 以微积分（1 积分 = 1_000_000）表示 1 单位货币可兑换的积分。
@@ -30,6 +41,7 @@ type UserGroup struct {
 	Description        string    `json:"description" gorm:"size:500;not null;default:''"`
 	BadgeLabel         string    `json:"badgeLabel" gorm:"size:16;not null;default:''"`
 	BadgeStyle         string    `json:"badgeStyle" gorm:"size:16;not null;default:none"`
+	MembershipPriority int       `json:"membershipPriority" gorm:"not null;default:0"`
 	SortOrder          int       `json:"sortOrder" gorm:"not null;default:0"`
 	RatioBasisPoints   int64     `json:"ratioBasisPoints" gorm:"not null;default:10000"`
 	PointsPerUSD       int64     `json:"pointsPerUsdMicrocredits" gorm:"column:points_per_usd;not null;default:0"`

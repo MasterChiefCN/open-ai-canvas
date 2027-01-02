@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { WalletTopupPanel } from "@/components/layout/workspace-wallet-topup";
-import { MembershipSchedule } from "@/components/payment/membership";
+import { MembershipPurchasePreview, remainingMembershipDays } from "@/components/payment/membership";
 import type { TopupProduct } from "@/services/api/payments";
 
 const now = Date.now();
@@ -40,20 +40,25 @@ function makeProduct(overrides: Partial<TopupProduct>): TopupProduct {
 }
 
 describe("wallet center redesign", () => {
-    test("collapses more than 4 stacked membership periods with a proportional bar", () => {
-        const periods = Array.from({ length: 5 }, (_, index) => ({
+    test("overlapping memberships count only through the latest expiry and show the first grant", () => {
+        const periods = [31, 21].map((days) => ({
+            id: String(days),
+            source: "payment" as const,
+            productId: "p-1",
             productName: "进阶版",
             membershipGroup: "vip",
-            membershipGroupName: "VIP",
-            startsAt: new Date(now + (index * 30 - 1) * day).toISOString(),
-            endsAt: new Date(now + (index + 1) * 30 * day).toISOString(),
+            startsAt: new Date(now - day).toISOString(),
+            endsAt: new Date(now + days * day).toISOString(),
         }));
-        const html = renderToStaticMarkup(<MembershipSchedule state={{ salesEnabled: true, baseGroup: "default", baseGroupName: "默认分组", periods }} selected={makeProduct({ membershipMonths: 3 })} />);
-        expect(html).toContain("wc-tl-bar");
-        expect(html).toContain("+ 展开中间 3 段");
-        expect(html).toContain("共 5 段");
-        expect(html).toContain("全部会员时段结束后恢复分组 默认分组。");
-        expect(html).not.toContain("VIP202");
+        expect(remainingMembershipDays(periods, now)).toBe(31);
+        expect(remainingMembershipDays(periods, now + 21 * day)).toBe(10);
+        expect(remainingMembershipDays(periods, now + 31 * day)).toBe(0);
+        const html = renderToStaticMarkup(<MembershipPurchasePreview selected={makeProduct({ membershipMonths: 3, effectiveExpiry: "days:7" })} />);
+        expect(html).toContain("本次购买预览");
+        expect(html).toContain("立即到账 1,650 积分");
+        expect(html).toContain("下次发放");
+        expect(html).not.toContain("wc-tl-bar");
+        expect(html).toContain("原有积分有效期不变");
     });
 
     test("renders single-item hero cards, omits per-credit unit price, and offers redeem CTA without providers", () => {

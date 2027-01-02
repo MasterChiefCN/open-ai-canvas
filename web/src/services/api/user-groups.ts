@@ -22,6 +22,7 @@ export type UserGroup = {
     badgeLabel: string;
     badgeStyle: UserGroupBadgeStyle;
     sortOrder: number;
+    membershipPriority?: number;
     /** 10000 = 1.0（不打折）。 */
     ratioBasisPoints: number;
     /** 1 USD 可兑换的微积分（1 积分 = 1_000_000）。 */
@@ -36,7 +37,10 @@ export type UserGroup = {
     updatedAt: string;
 };
 
-export type UserGroupInput = Pick<UserGroup, "code" | "name" | "description" | "badgeLabel" | "badgeStyle" | "sortOrder" | "ratioBasisPoints" | "pointsPerUsdMicrocredits" | "pointsPerCnyMicrocredits" | "allChannels" | "channelIds" | "modelOverrides">;
+export type UserGroupInput = Pick<
+    UserGroup,
+    "code" | "name" | "description" | "badgeLabel" | "badgeStyle" | "sortOrder" | "membershipPriority" | "ratioBasisPoints" | "pointsPerUsdMicrocredits" | "pointsPerCnyMicrocredits" | "allChannels" | "channelIds" | "modelOverrides"
+>;
 
 /** 会话里的分组展示信息，不含渠道绑定。 */
 export type PublicUserGroup = {

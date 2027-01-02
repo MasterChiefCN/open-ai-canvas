@@ -303,9 +303,9 @@ paths:
         "503": { $ref: "#/components/responses/Error" }
   /payments/membership:
     get:
-      summary: 查询本人当前与后续会员时段
+      summary: 查询本人所有生效订阅和当前会员分组
       responses:
-        "200": { description: "data 包含 salesEnabled、baseGroup、periods，每个时段含 productName、membershipGroup、startsAt、endsAt" }
+        "200": { description: "data 包含 salesEnabled、baseGroup、periods，生效时含 effectiveGroup、effectiveEndsAt。每份订阅含 id、source、productId（可选）、productName、membershipGroup、startsAt、endsAt" }
         "401": { $ref: "#/components/responses/Error" }
   /admin/payments/membership/sales:
     put:
@@ -427,6 +427,12 @@ paths:
                 modelMultiplierBasisPoints: { type: object, additionalProperties: { type: integer, format: int64 } }
       responses:
         "200": { description: 已更新 }
+  /wallet:
+    get:
+      summary: 查询本人可用积分、到期提醒和收支记录
+      responses:
+        "200": { description: "policy 的 nextExpiry 和 nextExpiryMicrocredits 表示最近到期时间和金额。已结算订单的 grantCharges 列出各限时批次实际扣款。" }
+        "401": { $ref: "#/components/responses/Error" }
   /wallet/grants:
     get:
       summary: 查询本人的积分批次与下次发放
@@ -434,7 +440,7 @@ paths:
         - { in: query, name: page, schema: { type: integer, minimum: 1 } }
         - { in: query, name: pageSize, schema: { type: integer, minimum: 1 } }
       responses:
-        "200": { description: 返回 grants、total 和可选的 next }
+        "200": { description: 返回 grants、total、每份订阅的下一期 upcoming 和可选的最近一期 next。会员积分批次含 installment }
   /admin/users/{id}/credits/grants:
     get:
       tags: [admin]
@@ -444,7 +450,7 @@ paths:
         - { in: query, name: page, schema: { type: integer, minimum: 1 } }
         - { in: query, name: pageSize, schema: { type: integer, minimum: 1 } }
       responses:
-        "200": { description: 返回 grants、total 和可选的 next }
+        "200": { description: 返回 grants、total、每份订阅的下一期 upcoming 和可选的最近一期 next。会员积分批次含 installment }
   /admin/users/{id}/credits/grants/{grant}:
     patch:
       tags: [admin]

@@ -894,18 +894,19 @@ Token 报价的 `estimated` 为 `true`，`quantity` 是预留 Token 数。`inten
 
 | 方法与路径（前缀 `/api`） | 合同 |
 | --- | --- |
-| `GET /payments/membership` | 返回当前账号的 `salesEnabled`、`baseGroup` 和按起点排序的当前及后续 `periods[]`，每项含商品名、分组、起止时间。 |
+| `GET /payments/membership` | 返回 `salesEnabled`、`baseGroup` 和所有生效订阅 `periods[]`，按分组优先级和到期时间降序排列。每项含 `id`、`source`（payment 或 redeem）、可选 `productId`、商品名、分组、起止时间。有有效会员时返回 `effectiveGroup`、`effectiveEndsAt`。 |
 | `PUT /admin/payments/membership/sales` | 管理员提交 `{ enabled: boolean }` 切换销售。停止新建订单，继续履约已创建订单。 |
 | `POST /admin/payments/products`、`PUT /admin/payments/products/{id}` | 会员商品传 `kind=membership`、`membershipMonths`（1–120）、`membershipGroup`、每期 `creditsMicrocredits`。加量包传 `kind=credits`、单笔额度和 `purchaseEligibility`（member、all、group:组编码）。`creditExpiry` 留空跟随来源默认。 |
 | `PATCH /admin/payments/products/{id}/enabled`、`DELETE /admin/payments/products/{id}` | 提交布尔值 `enabled` 切换上下架。删除返回 `archived`，有订单时归档。管理员商品列表传 `archived=true` 仅查归档项。 |
 | `POST /payments/orders` | 会员与加量包必须提交商品的 `termsVersion` 作为 `membershipVersion`。展示 `effectiveExpiry`，条款变更后须刷新。下单保存实际规则和权益快照。 |
-| `GET /wallet/grants`、`GET /admin/users/{id}/credits/grants` | 按到期顺序分页，返回 `grants`、`total` 和可选的下一期 `next`。 |
+| `GET /wallet` | `policy.nextExpiry` 和 `nextExpiryMicrocredits` 表示最近一个到期时刻和该时刻将失效的可用金额。已结算订单的 `grantCharges[]` 列出各限时批次实际扣款及批次标识，无批次的历史余额计入总额。 |
+| `GET /wallet/grants`、`GET /admin/users/{id}/credits/grants` | 按到期顺序分页，返回 `grants`、`total`、每份订阅各自的下一期 `upcoming[]` 和最近一期 `next`（如有）。会员积分批次含 `installment`，标明对应订单或兑换记录及期次。 |
 | `PATCH /admin/users/{id}/credits/grants/{grant}` | 管理员提交 `version`、未来的 `expiresAt`（RFC 3339）和 `reason`，仅修改有效且有可用或冻结积分的批次。 |
 | `GET /admin/settings/credits`、`PATCH /admin/settings/credits` | 原策略增加 `expiry`，键为 signup、checkin、membership、credits、activity、referral、redeem、admin。保留原有金额和倍率字段。 |
 
 时效值为 `day`（当日结束）、`hours:N`、`days:N`。会员可选 `period`（本期末）、`cap:N`（最多 N 天且不跨期）或 `days:N`。N 为 1–3650 的整数。具体加量包、调账和兑换码可用 `until:RFC3339时间戳`。正向调账可另传 `source=activity`。兑换码的 `expiresAt` 控制兑换截止，`creditExpiry` 控制到账积分。
 
-已到账会员订单返回 `membershipStartsAt` 与 `membershipEndsAt`。会话的 `userGroup` 为生效组，会员期间另带 `membershipEndsAt`（当前时段终点）。换卡与续费产生独立时段；已有账单沿用自己的价格快照。
+已到账会员订单返回 `membershipStartsAt` 与 `membershipEndsAt`。会话的 `userGroup` 为生效组，会员期间另带 `membershipEndsAt`（当前生效分组的到期时间）。复购、换档与会员兑换均立即生效，现有账单沿用自己的价格快照。会员兑换结果的 `membership.firstExpiresAt` 是首期积分的实际到期时间，零积分卡不返回。管理员创建或更新用户分组可传整数 `membershipPriority`（0 至 1000000），优先使用数值较大的分组，同分时取到期较晚者，再按分组编码排序。
 
 ## 用户分组与多币种计价
 

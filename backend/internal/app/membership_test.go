@@ -22,8 +22,8 @@ func TestMembershipPaidLifecycle(t *testing.T) {
 	if err := s.EnsureDefaultUserGroup(); err != nil {
 		t.Fatal(err)
 	}
-	for _, group := range []struct{ code, name string }{{"vip", "VIP 会员"}, {"studio", "工作室版"}} {
-		if _, err := s.CreateUserGroup(admin, UserGroupRequest{Code: group.code, Name: group.name, RatioBasisPoints: 8000, AllChannels: true}); err != nil {
+	for i, group := range []struct{ code, name string }{{"vip", "VIP 会员"}, {"studio", "工作室版"}} {
+		if _, err := s.CreateUserGroup(admin, UserGroupRequest{Code: group.code, Name: group.name, MembershipPriority: &i, RatioBasisPoints: 8000, AllChannels: true}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -128,8 +128,8 @@ func TestMembershipPaidLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	renew = pay(renew)
-	if !renew.MembershipStartsAt.Equal(*first.MembershipEndsAt) || !renew.MembershipEndsAt.Equal(model.CreditMonth(*renew.MembershipStartsAt, 1)) {
-		t.Fatalf("renewal did not append 1 month: %+v", renew)
+	if !renew.MembershipStartsAt.Before(*first.MembershipEndsAt) || !renew.MembershipEndsAt.Equal(model.CreditMonth(*renew.MembershipStartsAt, 1)) {
+		t.Fatalf("renewal did not start immediately: %+v", renew)
 	}
 	if _, err := s.UpdateTopupProduct(admin, yearPlan.ID, planReq("年卡", 12, "studio", 200*CreditScale)); err != nil {
 		t.Fatal(err)
@@ -148,7 +148,7 @@ func TestMembershipPaidLifecycle(t *testing.T) {
 		t.Fatal("sale after shutdown")
 	}
 	change = pay(change)
-	if !change.MembershipStartsAt.Equal(*renew.MembershipEndsAt) || change.MembershipGroup != "studio" || change.MembershipGroupName != "工作室版" || change.CreditsMicrocredits != 200*CreditScale || change.MembershipMonths != 12 || !change.MembershipEndsAt.Equal(model.CreditMonth(*change.MembershipStartsAt, 12)) {
+	if !change.MembershipStartsAt.Before(*renew.MembershipEndsAt) || change.MembershipGroup != "studio" || change.MembershipGroupName != "工作室版" || change.CreditsMicrocredits != 200*CreditScale || change.MembershipMonths != 12 || !change.MembershipEndsAt.Equal(model.CreditMonth(*change.MembershipStartsAt, 12)) {
 		t.Fatalf("change snapshot: %+v", change)
 	}
 	// 重复确认从与通知、对账相同的完成入口进入。
@@ -166,10 +166,10 @@ func TestMembershipPaidLifecycle(t *testing.T) {
 	if err != nil || status.SalesEnabled || len(status.Periods) != 3 {
 		t.Fatalf("schedule: %+v %v", status, err)
 	}
-	if status.BaseGroupName != "默认分组" || status.Periods[0].MembershipGroupName != "VIP 会员" || status.Periods[2].MembershipGroupName != "工作室版" {
+	if status.BaseGroupName != "默认分组" || status.EffectiveGroup != "studio" || status.Periods[2].MembershipGroupName != "VIP 会员" || status.Periods[0].MembershipGroupName != "工作室版" {
 		t.Fatalf("expected group display names on membership status: %+v", status)
 	}
-	if g := s.PublicUserGroupFor(actor); g == nil || g.Code != "vip" {
+	if g := s.PublicUserGroupFor(actor); g == nil || g.Code != "studio" {
 		t.Fatalf("session: %+v", g)
 	}
 	quote, err := s.QuoteChannelModel("user", ChannelModelQuoteRequest{ChannelID: "channel", ModelKey: "text-test", Intent: ModelRequestIntent{Capability: "text", Operation: "text_generation"}})
@@ -194,21 +194,21 @@ func TestMembershipPaidLifecycle(t *testing.T) {
 		t.Fatalf("restore: %+v %v", expired, err)
 	}
 	var bonuses []model.CreditLedgerEntry
-	if err := db.Where("type = ?", model.CreditLedgerMembershipBonus).Find(&bonuses).Error; err != nil || len(bonuses) != 1 {
+	if err := db.Where("type = ?", model.CreditLedgerMembershipBonus).Find(&bonuses).Error; err != nil || len(bonuses) != 3 {
 		t.Fatalf("bonuses: %v %v", len(bonuses), err)
 	}
 	var totalPeriods, grantedPeriods, pendingPeriods int64
 	if err := db.Model(&model.SubscriptionPeriod{}).Count(&totalPeriods).Error; err != nil || totalPeriods != 14 {
 		t.Fatalf("total periods: %d %v", totalPeriods, err)
 	}
-	if err := db.Model(&model.SubscriptionPeriod{}).Where("granted_at IS NOT NULL").Count(&grantedPeriods).Error; err != nil || grantedPeriods != 1 {
+	if err := db.Model(&model.SubscriptionPeriod{}).Where("granted_at IS NOT NULL").Count(&grantedPeriods).Error; err != nil || grantedPeriods != 3 {
 		t.Fatalf("granted periods: %d %v", grantedPeriods, err)
 	}
-	if err := db.Model(&model.SubscriptionPeriod{}).Where("granted_at IS NULL").Count(&pendingPeriods).Error; err != nil || pendingPeriods != 13 {
+	if err := db.Model(&model.SubscriptionPeriod{}).Where("granted_at IS NULL").Count(&pendingPeriods).Error; err != nil || pendingPeriods != 11 {
 		t.Fatalf("pending periods: %d %v", pendingPeriods, err)
 	}
 	var account model.CreditAccount
-	if err := db.First(&account, "user_id = ?", "user").Error; err != nil || account.AvailableMicrocredits != 10000+500*CreditScale {
+	if err := db.First(&account, "user_id = ?", "user").Error; err != nil || account.AvailableMicrocredits != 10000+1200*CreditScale {
 		t.Fatalf("wallet: %+v %v", account, err)
 	}
 	if _, err := s.CreateTopupProduct(admin, TopupProductRequest{Name: "积分包", Kind: model.TopupProductKindCredits, Currency: "CNY", AmountFen: 100, CreditsMicrocredits: CreditScale, Enabled: true}); err != nil {

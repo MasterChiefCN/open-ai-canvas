@@ -6,8 +6,17 @@ import (
 	"yingce/backend/internal/model"
 )
 
+type WalletGrantCharge struct {
+	BillingOrderID      string    `json:"-"`
+	GrantID             string    `json:"grantId"`
+	Label               string    `json:"label"`
+	ExpiresAt           time.Time `json:"expiresAt"`
+	ChargedMicrocredits int64     `json:"chargedMicrocredits"`
+}
+
 // WalletHistoryEntry is a read projection: one billing order or one standalone credit entry.
 type WalletHistoryEntry struct {
+	GrantCharges         []WalletGrantCharge `json:"grantCharges,omitempty" gorm:"-"`
 	ID                   string              `json:"id"`
 	Type                 string              `json:"type"`
 	AmountMicrocredits   int64               `json:"amountMicrocredits"`
@@ -67,5 +76,32 @@ func (r *Repository) WalletHistory(userID string, entryType string, limit int, o
 	}
 	items := make([]WalletHistoryEntry, 0)
 	err := query.Order("created_at DESC, id DESC").Limit(limit).Offset(offset).Find(&items).Error
-	return items, total, err
+	if err != nil {
+		return nil, 0, err
+	}
+	var ids []string
+	byID := make(map[string]*WalletHistoryEntry)
+	for i := range items {
+		row := &items[i]
+		if row.BillingStatus == model.BillingStatusSettled && row.ChargedMicrocredits > 0 {
+			ids = append(ids, row.BillingOrderID)
+			byID[row.BillingOrderID] = row
+		}
+	}
+	// 只查询本页个人订单的实际批次扣款。无批次的历史余额仍计入订单总额。
+	if len(ids) > 0 {
+		var parts []WalletGrantCharge
+		if err := r.db.Table("billing_credit_allocations AS a").
+			Select("a.billing_order_id, a.grant_id, g.label, g.expires_at, SUM(a.charged) AS charged_microcredits").
+			Joins("JOIN credit_grants AS g ON g.id = a.grant_id AND g.user_id = ?", userID).
+			Where("a.billing_order_id IN ? AND a.charged > 0", ids).
+			Group("a.billing_order_id, a.grant_id, g.label, g.expires_at").Order("MIN(a.id)").Scan(&parts).Error; err != nil {
+			return nil, 0, err
+		}
+		for _, part := range parts {
+			entry := byID[part.BillingOrderID]
+			entry.GrantCharges = append(entry.GrantCharges, part)
+		}
+	}
+	return items, total, nil
 }

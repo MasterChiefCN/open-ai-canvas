@@ -38,21 +38,22 @@ type SubscriptionPeriod struct {
 }
 
 type CreditGrant struct {
-	ID                    string    `gorm:"primaryKey;size:36" json:"id"`
-	UserID                string    `gorm:"index:idx_user_grant_expiry;size:36" json:"-"`
-	ReferenceKey          string    `gorm:"uniqueIndex;size:200" json:"-"`
-	Source                string    `json:"source"`
-	SourceBucket          uint8     `gorm:"not null;default:0" json:"-"`
-	Label                 string    `json:"label"`
-	Capability            string    `json:"capability"`
-	AmountMicrocredits    int64     `json:"amountMicrocredits"`
-	AvailableMicrocredits int64     `json:"availableMicrocredits"`
-	ReservedMicrocredits  int64     `json:"reservedMicrocredits"`
-	ExpiredMicrocredits   int64     `json:"expiredMicrocredits"`
-	StartsAt              time.Time `json:"startsAt"`
-	OriginalExpiresAt     time.Time `json:"originalExpiresAt"`
-	ExpiresAt             time.Time `gorm:"index:idx_user_grant_expiry;index" json:"expiresAt"`
-	Version               int64     `json:"version"`
+	Installment           *SubscriptionPeriod `gorm:"-" json:"installment,omitempty"`
+	ID                    string              `gorm:"primaryKey;size:36" json:"id"`
+	UserID                string              `gorm:"index:idx_user_grant_expiry;size:36" json:"-"`
+	ReferenceKey          string              `gorm:"uniqueIndex;size:200" json:"-"`
+	Source                string              `json:"source"`
+	SourceBucket          uint8               `gorm:"not null;default:0" json:"-"`
+	Label                 string              `json:"label"`
+	Capability            string              `json:"capability"`
+	AmountMicrocredits    int64               `json:"amountMicrocredits"`
+	AvailableMicrocredits int64               `json:"availableMicrocredits"`
+	ReservedMicrocredits  int64               `json:"reservedMicrocredits"`
+	ExpiredMicrocredits   int64               `json:"expiredMicrocredits"`
+	StartsAt              time.Time           `json:"startsAt"`
+	OriginalExpiresAt     time.Time           `json:"originalExpiresAt"`
+	ExpiresAt             time.Time           `gorm:"index:idx_user_grant_expiry;index" json:"expiresAt"`
+	Version               int64               `json:"version"`
 }
 
 // A blank GrantID denotes a pre-migration balance. Sequence preserves freeze order.
@@ -65,6 +66,21 @@ type BillingCreditAllocation struct {
 	Reserved       int64
 	Charged        int64
 	Released       int64
+}
+
+// SetWindow 基于同一订阅起点计算每期边界，避免短月改变后续发放日。
+func (p *SubscriptionPeriod) SetWindow(start time.Time, rule string) error {
+	if p.Sequence < 1 || p.Sequence > 120 {
+		return errors.New("无效的会员期次")
+	}
+	p.StartsAt = CreditMonth(start, p.Sequence-1)
+	p.EndsAt = CreditMonth(start, p.Sequence)
+	end, err := CreditDeadline(rule, p.StartsAt, p.EndsAt)
+	if err != nil {
+		return err
+	}
+	p.ExpiresAt = end
+	return nil
 }
 
 func CreditMonth(start time.Time, offset int) time.Time {
